@@ -261,12 +261,13 @@ export function createPlazaProps(): PropEntity[] {
       id: 'plaza_fountain_jars',
       kind: 'crate',
       x: 2838,
-      y: 168,
-      w: 50,
-      h: 36,
+      y: 172,
+      w: 42,
+      h: 30,
       sortY: 206,
       solid: true,
-      collider: { x: 2838, y: 170, w: 48, h: 32 },
+      // Hugs the twin terracotta amphora bases tightly so the cobblestone alley to the right stays wide open
+      collider: { x: 2838, y: 174, w: 40, h: 26 },
     },
 
     // Upper-left castle wall & tight individual stall footprints
@@ -330,11 +331,12 @@ export function createPlazaProps(): PropEntity[] {
       kind: 'plaza_shop',
       x: 2540,
       y: -84,
-      w: 162,
+      w: 194,
       h: 120,
       sortY: 36,
       solid: true,
-      collider: { x: 2550, y: -26, w: 142, h: 60 },
+      // Covers upper-left butcher stall, barrel & flower bush beside the north archway
+      collider: { x: 2550, y: -26, w: 182, h: 60 },
     },
 
     // Upper-right castle wall & tight individual stall footprints
@@ -352,13 +354,14 @@ export function createPlazaProps(): PropEntity[] {
     {
       id: 'plaza_upper_right_row',
       kind: 'plaza_shop',
-      x: 2896,
+      x: 2868,
       y: -82,
-      w: 146,
+      w: 174,
       h: 118,
       sortY: 34,
       solid: true,
-      collider: { x: 2912, y: -28, w: 122, h: 62 },
+      // Covers flower bush, barrel & red/white tailor stall counter cleanly
+      collider: { x: 2868, y: -28, w: 172, h: 62 },
       interactableId: 'shop_tailor',
     },
     {
@@ -389,10 +392,23 @@ export function createPlazaProps(): PropEntity[] {
       x: 3154,
       y: -26,
       w: 84,
-      h: 122,
-      sortY: 96,
+      h: 88,
+      sortY: 62,
       solid: true,
-      collider: { x: 3156, y: -26, w: 82, h: 122 },
+      // Upper diagonal orange fruit stall body (keeps diagonal cobblestone lane below-left wide open)
+      collider: { x: 3156, y: -26, w: 82, h: 86 },
+    },
+    {
+      id: 'plaza_far_right_lantern_bush',
+      kind: 'crate',
+      x: 3196,
+      y: 60,
+      w: 42,
+      h: 44,
+      sortY: 104,
+      solid: true,
+      // Tight footprint around the lantern flower bush & lower stall corner beside the east pillar
+      collider: { x: 3196, y: 60, w: 42, h: 44 },
     },
 
     // Left Island Market Cluster (blue conical tent, left barrels, green bakery stall, potion shelf & forward Mage)
@@ -432,6 +448,18 @@ export function createPlazaProps(): PropEntity[] {
       collider: { x: 2410, y: 178, w: 34, h: 34 },
     },
     {
+      id: 'shop_bakery_cloth_rack',
+      kind: 'crate',
+      x: 2426,
+      y: 216,
+      w: 56,
+      h: 74,
+      sortY: 288,
+      solid: true,
+      // Covers the colorful fabric-bolt rack & front red-apple basket on the left side of the green stall
+      collider: { x: 2426, y: 216, w: 56, h: 74 },
+    },
+    {
       id: 'shop_bakery',
       kind: 'plaza_shop',
       x: 2432,
@@ -448,13 +476,14 @@ export function createPlazaProps(): PropEntity[] {
     {
       id: 'shop_bakery_baskets',
       kind: 'crate',
-      x: 2604,
+      x: 2602,
       y: 214,
-      w: 26,
-      h: 72,
-      sortY: 286,
+      w: 38,
+      h: 76,
+      sortY: 288,
       solid: true,
-      collider: { x: 2604, y: 214, w: 26, h: 72 },
+      // Covers the fabric bolts & all three orange-apple baskets on the right side of the green stall
+      collider: { x: 2602, y: 214, w: 38, h: 76 },
     },
     {
       id: 'shop_alchemy',
@@ -496,45 +525,184 @@ export function createPlazaProps(): PropEntity[] {
       interactableId: 'shop_alchemy',
     },
 
-    // Right Island Market Cluster (red & beige tents, striped scribe stall, blacksmith forge & anvil)
+    // Right Island Market Cluster (red & beige tents, guy-rope stand, striped scribe stall, blacksmith forge & anvil)
     {
       id: 'plaza_right_tents',
       kind: 'plaza_shop',
       x: 2910,
       y: 74,
-      w: 256,
-      h: 122,
+      w: 236,
+      h: 118,
       sortY: 190,
       solid: true,
-      collider: { x: 2918, y: 114, w: 228, h: 78 },
+      // Stops cleanly at the beige tent canvas edge (x=3144) so the northeast cobblestone corridor to the East Exit is wide open
+      collider: { x: 2918, y: 114, w: 226, h: 74 },
+    },
+    {
+      id: 'plaza_right_tent_post',
+      kind: 'crate',
+      x: 3150,
+      y: 168,
+      w: 24,
+      h: 58,
+      sortY: 226,
+      solid: true,
+      // Tight footprint strictly on the wooden guy-rope support post (leaves 52px+ open cobblestones all around to the East Exit)
+      collider: { x: 3150, y: 168, w: 24, h: 58 },
     },
     {
       id: 'shop_books',
       kind: 'plaza_shop',
-      x: 2894,
-      y: 178,
-      w: 148,
-      h: 120,
+      x: 2910,
+      y: 184,
+      w: 132,
+      h: 114,
       sortY: 296,
       solid: true,
       variant: 5,
-      // Sealed upward to y=182 (overlapping plaza_right_tents) & right to x=3044 so player cannot walk onto the striped roof
-      collider: { x: 2902, y: 182, w: 142, h: 112 },
+      // Tightly hugs the striped scribe stall counter & roof, opening a 36px cobblestone lane beside the fountain jars
+      collider: { x: 2914, y: 194, w: 126, h: 100 },
       interactableId: 'shop_books',
+    },
+    {
+      id: 'shop_books_baskets',
+      kind: 'crate',
+      x: 2894,
+      y: 254,
+      w: 24,
+      h: 38,
+      sortY: 292,
+      solid: true,
+      // Covers the pair of fruit baskets at the lower-left corner of the striped stall without blocking the upper lane
+      collider: { x: 2894, y: 254, w: 24, h: 38 },
     },
     {
       id: 'shop_blacksmith',
       kind: 'plaza_shop',
       x: 3036,
       y: 148,
-      w: 146,
+      w: 148,
       h: 150,
       sortY: 262,
       solid: true,
       variant: 1,
-      // Sealed upward to y=182 to bridge cleanly with plaza_right_tents & shop_books
-      collider: { x: 3040, y: 182, w: 140, h: 112 },
+      // Main forge tent, anvil, blacksmith & left-front fence post (ends at x=3136 where fence slopes up-right)
+      collider: { x: 3040, y: 182, w: 96, h: 112 },
       interactableId: 'shop_blacksmith',
+    },
+    {
+      id: 'shop_blacksmith_fence_mid',
+      kind: 'crate',
+      x: 3136,
+      y: 182,
+      w: 24,
+      h: 94,
+      sortY: 276,
+      solid: true,
+      // Middle stepped segment following the blacksmith's diagonal wooden fence slope
+      collider: { x: 3136, y: 182, w: 24, h: 94 },
+    },
+    {
+      id: 'shop_blacksmith_fence_end',
+      kind: 'crate',
+      x: 3160,
+      y: 182,
+      w: 20,
+      h: 80,
+      sortY: 262,
+      solid: true,
+      // Far-right stepped segment of the blacksmith's diagonal wooden fence (keeps cobblestones below wide open!)
+      collider: { x: 3160, y: 182, w: 20, h: 80 },
+    },
+
+    // South perimeter corner flower bushes & stone battlement pillars (keeps feet cleanly on cobblestones)
+    {
+      id: 'plaza_west_lower_bush',
+      kind: 'crate',
+      x: 2320,
+      y: 204,
+      w: 54,
+      h: 58,
+      sortY: 262,
+      solid: true,
+      collider: { x: 2320, y: 204, w: 54, h: 58 },
+    },
+    {
+      id: 'plaza_sw_corner_bush',
+      kind: 'crate',
+      x: 2320,
+      y: 300,
+      w: 72,
+      h: 56,
+      sortY: 356,
+      solid: true,
+      collider: { x: 2320, y: 300, w: 72, h: 56 },
+    },
+    {
+      id: 'plaza_east_lower_bush',
+      kind: 'crate',
+      x: 3226,
+      y: 204,
+      w: 54,
+      h: 58,
+      sortY: 262,
+      solid: true,
+      collider: { x: 3226, y: 204, w: 54, h: 58 },
+    },
+    {
+      id: 'plaza_se_corner_bush',
+      kind: 'crate',
+      x: 3208,
+      y: 300,
+      w: 72,
+      h: 56,
+      sortY: 356,
+      solid: true,
+      collider: { x: 3208, y: 300, w: 72, h: 56 },
+    },
+    {
+      id: 'plaza_south_pillar_1',
+      kind: 'plaza_shop',
+      x: 2394,
+      y: 322,
+      w: 54,
+      h: 76,
+      sortY: 398,
+      solid: true,
+      collider: { x: 2394, y: 322, w: 54, h: 76 },
+    },
+    {
+      id: 'plaza_south_pillar_2',
+      kind: 'plaza_shop',
+      x: 2628,
+      y: 322,
+      w: 52,
+      h: 76,
+      sortY: 398,
+      solid: true,
+      collider: { x: 2628, y: 322, w: 52, h: 76 },
+    },
+    {
+      id: 'plaza_south_pillar_3',
+      kind: 'plaza_shop',
+      x: 2920,
+      y: 322,
+      w: 52,
+      h: 76,
+      sortY: 398,
+      solid: true,
+      collider: { x: 2920, y: 322, w: 52, h: 76 },
+    },
+    {
+      id: 'plaza_south_pillar_4',
+      kind: 'plaza_shop',
+      x: 3158,
+      y: 322,
+      w: 52,
+      h: 76,
+      sortY: 398,
+      solid: true,
+      collider: { x: 3158, y: 322, w: 52, h: 76 },
     },
   ];
 }
@@ -546,6 +714,8 @@ export function createPlazaInteractables(): Interactable[] {
       label: 'Falar com o Mercador da Tenda Verde',
       x: 2538,
       y: 296,
+      cueX: 2562,
+      cueY: 226,
       radius: 72,
       hitBox: { x: 2472, y: 192, w: 156, h: 100 },
       kind: 'plaza_shop',
@@ -555,6 +725,8 @@ export function createPlazaInteractables(): Interactable[] {
       label: 'Falar com o Mago das Poções',
       x: 2642,
       y: 206,
+      cueX: 2674,
+      cueY: 168,
       radius: 72,
       hitBox: { x: 2562, y: 80, w: 116, h: 136 },
       kind: 'plaza_shop',
@@ -564,6 +736,8 @@ export function createPlazaInteractables(): Interactable[] {
       label: 'Falar na Tenda Branca e Vermelha',
       x: 2966,
       y: 44,
+      cueX: 2990,
+      cueY: -32,
       radius: 74,
       hitBox: { x: 2902, y: -76, w: 136, h: 118 },
       kind: 'plaza_shop',
@@ -573,6 +747,8 @@ export function createPlazaInteractables(): Interactable[] {
       label: 'Falar com o Mercador da Tenda Listrada',
       x: 2968,
       y: 300,
+      cueX: 2992,
+      cueY: 230,
       radius: 70,
       hitBox: { x: 2898, y: 186, w: 128, h: 112 },
       kind: 'plaza_shop',
@@ -582,6 +758,8 @@ export function createPlazaInteractables(): Interactable[] {
       label: 'Falar com o Ferreiro na Bigorna',
       x: 3098,
       y: 300,
+      cueX: 3122,
+      cueY: 244,
       radius: 74,
       hitBox: { x: 3040, y: 162, w: 140, h: 136 },
       kind: 'plaza_shop',
@@ -591,6 +769,8 @@ export function createPlazaInteractables(): Interactable[] {
       label: 'Observar a Fonte Central de Pedra',
       x: 2798,
       y: 160,
+      cueX: 2798,
+      cueY: 110,
       radius: 92,
       hitBox: { x: 2722, y: 82, w: 154, h: 122 },
       kind: 'plaza_fountain',
@@ -602,6 +782,8 @@ export function createPlazaInteractables(): Interactable[] {
       label: 'Olhar para o Grande Portão em Arco',
       x: 2800,
       y: -24,
+      cueX: 2800,
+      cueY: -66,
       radius: 68,
       hitBox: { x: 2740, y: -120, w: 120, h: 96 },
       kind: 'plaza_gateway',
@@ -615,7 +797,8 @@ export function clampPlazaPlayerPosition(x: number, y: number): Vec2 {
   const minMainX = PLAZA_MAP_X + 34; // 2354
   const maxMainX = PLAZA_MAP_X + PLAZA_MAP_W - 34; // 3246
   const minMainY = PLAZA_MAP_Y + 116; // -26
-  const maxMainY = PLAZA_MAP_Y + PLAZA_MAP_H - 72; // 326
+  // Stops player feet cleanly on the cobblestones north of the south stone wall & all 4 battlement pillars
+  const maxMainY = PLAZA_MAP_Y + PLAZA_MAP_H - 84; // 314
 
   // Open brick exit lanes directly below the left & right golden fleur-de-lis stone pillars
   const inWestMouth = y >= 134 && y <= 186;
@@ -927,4 +1110,53 @@ export function clampCastleCourtyardPlayerPosition(x: number, y: number): Vec2 {
     y: CASTLE_COURTYARD_MAP_Y + ly,
   };
 }
+
+// ============================================================================
+// East Medieval Street ("Rua Medieval — Ala Leste") connected via East Golden Exit
+// ============================================================================
+export const EAST_STREET_MAP_W = 960;
+export const EAST_STREET_MAP_H = 540;
+export const EAST_STREET_CENTER_X = 18000;
+export const EAST_STREET_CENTER_Y = 270;
+export const EAST_STREET_MAP_X = EAST_STREET_CENTER_X - EAST_STREET_MAP_W / 2; // 17520
+export const EAST_STREET_MAP_Y = EAST_STREET_CENTER_Y - EAST_STREET_MAP_H / 2; // 0
+
+export const EAST_STREET_SPAWN_WEST_X = EAST_STREET_MAP_X + 62; // 17582
+export const EAST_STREET_SPAWN_Y = 320;
+
+export function clampEastStreetPlayerPosition(x: number, y: number): Vec2 {
+  let lx = Math.max(10, Math.min(EAST_STREET_MAP_W - 10, x - EAST_STREET_MAP_X));
+  let ly = Math.max(246, Math.min(432, y - EAST_STREET_MAP_Y));
+
+  // Curved east cobblestone cul-de-sac keeps feet cleanly inside the rounded stone curb
+  const culCx = 824;
+  const culCy = 326;
+  const culR = 72;
+  if (lx > culCx) {
+    const dx = lx - culCx;
+    const dy = ly - culCy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > culR) {
+      lx = culCx + (dx / dist) * culR;
+      ly = culCy + (dy / dist) * culR;
+    }
+  }
+
+  // Keep south sidewalk clear of the south-east stone corner pillar & garden wall
+  if (lx > 804 && ly > 398) {
+    const penLeft = lx - 804;
+    const penUp = ly - 398;
+    if (penLeft < penUp) {
+      lx = 804;
+    } else {
+      ly = 398;
+    }
+  }
+
+  return {
+    x: EAST_STREET_MAP_X + lx,
+    y: EAST_STREET_MAP_Y + ly,
+  };
+}
+
 

@@ -6,14 +6,31 @@ export type GamePhase =
   | 'PAUSED'
   | 'LEVEL_COMPLETE';
 
+export type StreetHouseId =
+  | 'house_west_1'
+  | 'house_west_2'
+  | 'house_west_3'
+  | 'house_west_4'
+  | 'house_east_1'
+  | 'house_east_manor_f1';
+
+export type HouseInteriorId =
+  | StreetHouseId
+  | 'house_west_1_f2'
+  | 'house_west_3_f2'
+  | 'house_east_manor_f2'
+  | 'house_east_manor_basement';
+
 export type ZoneId =
   | 'study'
   | 'corridor'
   | 'plaza'
   | 'west_street'
   | 'west_street_2'
+  | 'east_street'
   | 'castle_bridge'
-  | 'castle_courtyard';
+  | 'castle_courtyard'
+  | HouseInteriorId;
 
 export type KeySpotId =
   | 'desk_drawer'
@@ -145,7 +162,13 @@ export interface Interactable {
     | 'plaza_fountain'
     | 'plaza_overlook'
     | 'plaza_alley'
-    | 'plaza_gateway';
+    | 'plaza_gateway'
+    | 'house_door'
+    | 'house_exit'
+    | 'house_stairs';
+  /** Optional world coordinates for the floating interaction button so it never obstructs NPC faces */
+  cueX?: number;
+  cueY?: number;
   /** Default examine message if kind === 'examine' */
   examineText?: string;
 }
@@ -240,6 +263,7 @@ export type PlazaExitSide = 'west' | 'east' | 'north' | 'south';
 export type PlazaExitDestination =
   | 'west_street'
   | 'west_street_2'
+  | 'east_street'
   | 'castle_bridge'
   | 'castle_courtyard'
   | 'plaza'
@@ -255,6 +279,20 @@ export interface PlazaExitTransitionState {
   startX: number;
   startY: number;
   stepAccum: number;
+}
+
+export interface HouseDoorTransitionState {
+  active: boolean;
+  direction: 'enter' | 'exit' | 'stairs';
+  houseId: HouseInteriorId;
+  targetHouseId?: HouseInteriorId;
+  streetZone: 'west_street' | 'west_street_2' | 'east_street';
+  phase: 'none' | 'opening_door' | 'walk_in' | 'step_out' | 'closing_door';
+  timer: number;
+  doorOpenAmount: number;
+  startX: number;
+  startY: number;
+  swapped: boolean;
 }
 
 export type PlazaShopId =

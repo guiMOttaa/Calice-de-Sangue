@@ -3,6 +3,10 @@ import {
   CASTLE_BRIDGE_MAP_W,
   CASTLE_BRIDGE_MAP_X,
   CASTLE_BRIDGE_MAP_Y,
+  EAST_STREET_MAP_H,
+  EAST_STREET_MAP_W,
+  EAST_STREET_MAP_X,
+  EAST_STREET_MAP_Y,
   PLAZA_GATE_LIGHT_X,
   PLAZA_GATE_LIGHT_Y,
   PLAZA_MAP_H,
@@ -19,10 +23,22 @@ import {
   WEST_STREET_2_MAP_Y,
 } from './plazaData';
 import { preloadCourtyardAssets } from './courtyardRenderer';
+import {
+  EAST_STREET_CHIMNEYS,
+  WEST_STREET_2_CHIMNEYS,
+  WEST_STREET_CHIMNEYS,
+} from './houseData';
+import {
+  drawStreetChimneySmokes,
+  drawStreetDoorOverheadArch,
+  drawStreetHouseDoorsLayer,
+  preloadHouseInteriorAssets,
+} from './houseRenderer';
 import { getPlazaVendorSprites, VendorFacing } from './plazaSprites';
 import {
   GATE_FLASH_IN_DURATION,
   GATE_FLASH_OUT_DURATION,
+  HouseDoorTransitionState,
   Interactable,
   IntroCutsceneState,
   KeyBindings,
@@ -77,6 +93,7 @@ export interface PlazaRenderParams {
   activeShopId?: PlazaShopId | null;
   plazaArrival?: PlazaArrivalCutsceneState;
   plazaExit?: PlazaExitTransitionState;
+  houseTransition?: HouseDoorTransitionState;
   keyBindings: KeyBindings;
   deps: PlazaRenderDeps;
 }
@@ -85,6 +102,7 @@ const MARKET_SQUARE_URL = '/assets/aistudio/praca_do_mercado_16x9_ca09766f.png';
 const GATEWAY_FIELD_URL = '/assets/aistudio/image_25ab1da9.png';
 const WEST_STREET_URL = '/assets/aistudio/Rua_Medieval_com_Portal_de_Pedra_Aprimorado_2605ee70.png';
 const WEST_STREET_2_URL = '/assets/aistudio/rua_medieval_curva_final_4c12a883.png';
+const EAST_STREET_URL = '/assets/aistudio/Rua_Medieval_com_Telhados_Vermelhos_8ce56d0d.png';
 const CASTLE_BRIDGE_URL = '/assets/aistudio/Ponte_do_Castelo_com_Estandartes_Azuis_dae21ac4.png';
 
 let cachedMarketImage: HTMLImageElement | null = null;
@@ -100,6 +118,9 @@ let westStreetImageReady = false;
 
 let cachedWestStreet2Image: HTMLImageElement | null = null;
 let westStreet2ImageReady = false;
+
+let cachedEastStreetImage: HTMLImageElement | null = null;
+let eastStreetImageReady = false;
 
 let cachedCastleBridgeImage: HTMLImageElement | null = null;
 let castleBridgeImageReady = false;
@@ -136,6 +157,22 @@ function getWestStreet2Image(): HTMLImageElement | null {
   return westStreet2ImageReady ? cachedWestStreet2Image : null;
 }
 
+function getEastStreetImage(): HTMLImageElement | null {
+  if (typeof Image === 'undefined') return null;
+  if (!cachedEastStreetImage) {
+    const img = new Image();
+    img.onload = () => {
+      eastStreetImageReady = true;
+    };
+    img.src = EAST_STREET_URL;
+    cachedEastStreetImage = img;
+    if (img.complete && img.naturalWidth > 0) {
+      eastStreetImageReady = true;
+    }
+  }
+  return eastStreetImageReady ? cachedEastStreetImage : null;
+}
+
 function getCastleBridgeImage(): HTMLImageElement | null {
   if (typeof Image === 'undefined') return null;
   if (!cachedCastleBridgeImage) {
@@ -152,15 +189,17 @@ function getCastleBridgeImage(): HTMLImageElement | null {
   return castleBridgeImageReady ? cachedCastleBridgeImage : null;
 }
 
-/** Eagerly preload and build the plaza base plate, countryside vista, west streets, castle bridge, and vendor sprites at game boot */
+/** Eagerly preload and build the plaza base plate, countryside vista, medieval streets, castle bridge, and vendor sprites at game boot */
 export function preloadPlazaAssets(): void {
   if (typeof Image === 'undefined') return;
   getCleanMarketSquarePlate();
   getStyledGatewayFieldCanvas();
   getWestStreetImage();
   getWestStreet2Image();
+  getEastStreetImage();
   getCastleBridgeImage();
   preloadCourtyardAssets();
+  preloadHouseInteriorAssets();
   if (typeof document !== 'undefined') {
     getPlazaVendorSprites();
   }
@@ -607,13 +646,15 @@ const STATIC_OCCLUDER_SLICES: Array<{ id: string; spec: DepthSliceSpec }> = [
     spec: {
       sortY: 190,
       poly: [
-        [2912, 98],
+        [2914, 98],
         [2998, 72],
         [3054, 92],
         [3114, 92],
-        [3162, 148],
-        [3164, 192],
-        [2912, 192],
+        [3138, 138],
+        [3154, 166],
+        [3174, 168],
+        [3174, 192],
+        [2914, 192],
       ],
     },
   },
@@ -867,16 +908,6 @@ export function renderPlazaScene(params: PlazaRenderParams): void {
         plazaArrival
       );
     }
-  }
-
-  // 2f. Interactive Target Rim Highlight
-  if (
-    nearestInteractable &&
-    progress.gateFlashPhase !== 'flash_in' &&
-    !plazaArrival?.active &&
-    !plazaExit?.active
-  ) {
-    drawPlazaInteractHighlight(ctx, nearestInteractable, time);
   }
 
   // 2g. Lit Wall Torches flanking the massive arched gateway & side gatepost lanterns
@@ -1479,33 +1510,6 @@ function drawAnimatedFountainDetails(ctx: CanvasRenderingContext2D, time: number
   ctx.restore();
 }
 
-function drawPlazaInteractHighlight(
-  ctx: CanvasRenderingContext2D,
-  target: Interactable,
-  time: number
-): void {
-  const pulse = 0.36 + 0.18 * Math.sin(time * 4.5);
-  ctx.save();
-
-  if (target.id === 'plaza_fountain') {
-    ctx.strokeStyle = `rgba(242, 184, 78, ${pulse + 0.15})`;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.ellipse(2798, 152, 74, 38, 0, 0, Math.PI * 2);
-    ctx.stroke();
-  } else if (target.id === 'plaza_gateway') {
-    ctx.strokeStyle = `rgba(242, 184, 78, ${pulse + 0.16})`;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(2748, -50, 104, 32);
-  } else if (target.kind === 'plaza_shop') {
-    ctx.strokeStyle = `rgba(242, 184, 78, ${pulse})`;
-    ctx.lineWidth = 1.8;
-    ctx.strokeRect(target.x - 24, target.y - 12, 48, 18);
-  }
-
-  ctx.restore();
-}
-
 function drawGatewayWallTorches(ctx: CanvasRenderingContext2D, time: number): void {
   // Archway stone pillar torches + flanking courtyard gatepost lanterns
   const lights = [
@@ -1717,6 +1721,7 @@ export function renderWestStreetScene(params: PlazaRenderParams): void {
     progress,
     nearestInteractable,
     plazaExit,
+    houseTransition,
     keyBindings,
     deps,
   } = params;
@@ -1804,15 +1809,30 @@ export function renderWestStreetScene(params: PlazaRenderParams): void {
     }
   }
 
+  // 2b. Exact Arched Street House Doors (subtle highlight + inward swinging door leaves + warm firelight)
+  drawStreetHouseDoorsLayer(ctx, 'west_street', streetImg, houseTransition, nearestInteractable, time);
+
   // 3. Grounded Daylight Shadow + Live Player Sprite
+  const steppingIntoHouse =
+    houseTransition?.active &&
+    houseTransition.streetZone === 'west_street' &&
+    (houseTransition.phase === 'walk_in' || houseTransition.phase === 'step_out');
+  const doorStepAlpha =
+    steppingIntoHouse && houseTransition.direction === 'enter'
+      ? Math.max(0.18, 1 - Math.max(0, (houseTransition.timer - 0.48) / 0.24) * 0.82)
+      : 1;
+
   ctx.save();
+  ctx.globalAlpha = doorStepAlpha;
   ctx.fillStyle = 'rgba(16, 13, 10, 0.42)';
   ctx.beginPath();
   ctx.ellipse(player.x, player.y + 10, 11, 5.2, 0, 0, Math.PI * 2);
   ctx.fill();
+  deps.drawPixelPlayer(ctx, player, time, undefined, progress.activeHandItemId);
   ctx.restore();
 
-  deps.drawPixelPlayer(ctx, player, time, undefined, progress.activeHandItemId);
+  // 3b. Curved Stone Archway Overhead Lintel masking protagonist cleanly as they enter/exit the door
+  drawStreetDoorOverheadArch(ctx, 'west_street', streetImg, houseTransition);
 
   // 4. 2.5D Foreground South Gable Roofs & Hanging Lantern Posts occluding player along south curb
   if (streetImg) {
@@ -1836,6 +1856,9 @@ export function renderWestStreetScene(params: PlazaRenderParams): void {
       ctx.restore();
     }
   }
+
+  // 4b. Continuous Looping Pixel-Art Chimney Smoke Plumes
+  drawStreetChimneySmokes(ctx, WEST_STREET_CHIMNEYS, time);
 
   // 5. Warm Flickering Hanging Street Lantern & Lit Window Halos
   const lanterns = [
@@ -1863,8 +1886,8 @@ export function renderWestStreetScene(params: PlazaRenderParams): void {
   }
   ctx.restore();
 
-  // 6. World-space Interact Cue (Return to Plaza)
-  if (nearestInteractable && !plazaExit?.active) {
+  // 6. World-space Interact Cue (House Doors)
+  if (nearestInteractable && !plazaExit?.active && !houseTransition?.active) {
     deps.drawInteractCue(ctx, nearestInteractable, null, time, keyBindings);
   }
 
@@ -1945,7 +1968,10 @@ export function renderWestStreet2Scene(params: PlazaRenderParams): void {
     time,
     player,
     progress,
+    nearestInteractable,
     plazaExit,
+    houseTransition,
+    keyBindings,
     deps,
   } = params;
 
@@ -2036,15 +2062,30 @@ export function renderWestStreet2Scene(params: PlazaRenderParams): void {
     }
   }
 
+  // 2b. Exact Arched Street House Doors (subtle highlight + inward swinging door leaves + warm firelight)
+  drawStreetHouseDoorsLayer(ctx, 'west_street_2', streetImg, houseTransition, nearestInteractable, time);
+
   // 3. Grounded Daylight Shadow + Live Player Sprite
+  const steppingIntoHouse =
+    houseTransition?.active &&
+    houseTransition.streetZone === 'west_street_2' &&
+    (houseTransition.phase === 'walk_in' || houseTransition.phase === 'step_out');
+  const doorStepAlpha =
+    steppingIntoHouse && houseTransition.direction === 'enter'
+      ? Math.max(0.18, 1 - Math.max(0, (houseTransition.timer - 0.48) / 0.24) * 0.82)
+      : 1;
+
   ctx.save();
+  ctx.globalAlpha = doorStepAlpha;
   ctx.fillStyle = 'rgba(16, 13, 10, 0.42)';
   ctx.beginPath();
   ctx.ellipse(player.x, player.y + 10, 11, 5.2, 0, 0, Math.PI * 2);
   ctx.fill();
+  deps.drawPixelPlayer(ctx, player, time, undefined, progress.activeHandItemId);
   ctx.restore();
 
-  deps.drawPixelPlayer(ctx, player, time, undefined, progress.activeHandItemId);
+  // 3b. Curved Stone Archway Overhead Lintel masking protagonist cleanly as they enter/exit the door
+  drawStreetDoorOverheadArch(ctx, 'west_street_2', streetImg, houseTransition);
 
   // 4. 2.5D Foreground South Roofs, Bushes & Hanging Lantern Posts
   if (streetImg) {
@@ -2068,6 +2109,9 @@ export function renderWestStreet2Scene(params: PlazaRenderParams): void {
       ctx.restore();
     }
   }
+
+  // 4b. Continuous Looping Pixel-Art Chimney Smoke Plumes
+  drawStreetChimneySmokes(ctx, WEST_STREET_2_CHIMNEYS, time);
 
   // 5. Warm Flickering Hanging Street Lantern & Window Light Halos
   const lanterns = [
@@ -2094,6 +2138,11 @@ export function renderWestStreet2Scene(params: PlazaRenderParams): void {
     ctx.fill();
   }
   ctx.restore();
+
+  // 5b. World-space Interact Cue (House Doors)
+  if (nearestInteractable && !plazaExit?.active && !houseTransition?.active) {
+    deps.drawInteractCue(ctx, nearestInteractable, null, time, keyBindings);
+  }
 
   ctx.restore();
 
@@ -2537,3 +2586,288 @@ export function renderCastleBridgeScene(params: PlazaRenderParams): void {
   ctx.fillStyle = getPlazaEdgeVignette(ctx, width, height);
   ctx.fillRect(0, 0, width, height);
 }
+
+// ============================================================================
+// East Medieval Street ("Rua Medieval — Ala Leste") Renderer
+// ============================================================================
+const EAST_STREET_FOREGROUND_POLYS: Array<Array<[number, number]>> = [
+  // Exact form-fitting silhouette of South-Left Wooden Lamppost + Crossbar + Hanging Lantern
+  [
+    [EAST_STREET_MAP_X + 248, 476],
+    [EAST_STREET_MAP_X + 248, 388],
+    [EAST_STREET_MAP_X + 242, 388],
+    [EAST_STREET_MAP_X + 242, 374],
+    [EAST_STREET_MAP_X + 248, 374],
+    [EAST_STREET_MAP_X + 248, 368],
+    [EAST_STREET_MAP_X + 261, 368],
+    [EAST_STREET_MAP_X + 261, 374],
+    [EAST_STREET_MAP_X + 303, 374],
+    [EAST_STREET_MAP_X + 303, 388],
+    [EAST_STREET_MAP_X + 297, 388],
+    [EAST_STREET_MAP_X + 303, 404],
+    [EAST_STREET_MAP_X + 301, 420],
+    [EAST_STREET_MAP_X + 290, 431],
+    [EAST_STREET_MAP_X + 279, 420],
+    [EAST_STREET_MAP_X + 276, 404],
+    [EAST_STREET_MAP_X + 283, 388],
+    [EAST_STREET_MAP_X + 261, 388],
+    [EAST_STREET_MAP_X + 261, 476],
+  ],
+  // Exact form-fitting silhouette of South-Right Wooden Lamppost + Crossbar + Hanging Lantern
+  [
+    [EAST_STREET_MAP_X + 642, 476],
+    [EAST_STREET_MAP_X + 642, 386],
+    [EAST_STREET_MAP_X + 636, 386],
+    [EAST_STREET_MAP_X + 636, 372],
+    [EAST_STREET_MAP_X + 642, 372],
+    [EAST_STREET_MAP_X + 642, 366],
+    [EAST_STREET_MAP_X + 655, 366],
+    [EAST_STREET_MAP_X + 655, 372],
+    [EAST_STREET_MAP_X + 696, 372],
+    [EAST_STREET_MAP_X + 696, 386],
+    [EAST_STREET_MAP_X + 690, 386],
+    [EAST_STREET_MAP_X + 696, 402],
+    [EAST_STREET_MAP_X + 694, 420],
+    [EAST_STREET_MAP_X + 683, 431],
+    [EAST_STREET_MAP_X + 672, 420],
+    [EAST_STREET_MAP_X + 670, 402],
+    [EAST_STREET_MAP_X + 676, 386],
+    [EAST_STREET_MAP_X + 655, 386],
+    [EAST_STREET_MAP_X + 655, 476],
+  ],
+  // Tight silhouette along South Bushes, Red/Yellow Gable Peaks, Stone Chimneys & SE Stone Pier
+  [
+    [EAST_STREET_MAP_X + 0, 478],
+    [EAST_STREET_MAP_X + 38, 444],
+    [EAST_STREET_MAP_X + 86, 480],
+    [EAST_STREET_MAP_X + 98, 480],
+    [EAST_STREET_MAP_X + 98, 466],
+    [EAST_STREET_MAP_X + 120, 466],
+    [EAST_STREET_MAP_X + 120, 478],
+    [EAST_STREET_MAP_X + 130, 472],
+    [EAST_STREET_MAP_X + 150, 444],
+    [EAST_STREET_MAP_X + 180, 434],
+    [EAST_STREET_MAP_X + 210, 446],
+    [EAST_STREET_MAP_X + 226, 474],
+    [EAST_STREET_MAP_X + 318, 478],
+    [EAST_STREET_MAP_X + 369, 444],
+    [EAST_STREET_MAP_X + 422, 482],
+    [EAST_STREET_MAP_X + 465, 482],
+    [EAST_STREET_MAP_X + 465, 466],
+    [EAST_STREET_MAP_X + 486, 466],
+    [EAST_STREET_MAP_X + 486, 476],
+    [EAST_STREET_MAP_X + 500, 468],
+    [EAST_STREET_MAP_X + 522, 442],
+    [EAST_STREET_MAP_X + 552, 434],
+    [EAST_STREET_MAP_X + 580, 446],
+    [EAST_STREET_MAP_X + 595, 468],
+    [EAST_STREET_MAP_X + 616, 450],
+    [EAST_STREET_MAP_X + 670, 482],
+    [EAST_STREET_MAP_X + 688, 468],
+    [EAST_STREET_MAP_X + 714, 462],
+    [EAST_STREET_MAP_X + 762, 444],
+    [EAST_STREET_MAP_X + 812, 478],
+    [EAST_STREET_MAP_X + 822, 466],
+    [EAST_STREET_MAP_X + 822, 414],
+    [EAST_STREET_MAP_X + 848, 414],
+    [EAST_STREET_MAP_X + 848, 432],
+    [EAST_STREET_MAP_X + 896, 428],
+    [EAST_STREET_MAP_X + 940, 414],
+    [EAST_STREET_MAP_X + 960, 410],
+    [EAST_STREET_MAP_X + 960, 540],
+    [EAST_STREET_MAP_X + 0, 540],
+  ],
+];
+
+export function renderEastStreetScene(params: PlazaRenderParams): void {
+  const {
+    ctx,
+    width,
+    height,
+    cameraX,
+    cameraY,
+    zoom,
+    time,
+    player,
+    progress,
+    nearestInteractable,
+    plazaExit,
+    houseTransition,
+    keyBindings,
+    deps,
+  } = params;
+
+  ctx.fillStyle = '#090a0e';
+  ctx.fillRect(0, 0, width, height);
+
+  ctx.save();
+  ctx.translate(width / 2, height / 2);
+  ctx.scale(zoom, zoom);
+  ctx.translate(-cameraX, -cameraY);
+
+  // 1. Crisp Pixel-Art East Medieval Street Base Artwork (exact locked 960x540 16:9 space)
+  const streetImg = getEastStreetImage();
+  if (streetImg) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(
+      streetImg,
+      EAST_STREET_MAP_X,
+      EAST_STREET_MAP_Y,
+      EAST_STREET_MAP_W,
+      EAST_STREET_MAP_H
+    );
+    ctx.restore();
+  } else {
+    ctx.fillStyle = '#5c4c3c';
+    ctx.fillRect(EAST_STREET_MAP_X, EAST_STREET_MAP_Y, EAST_STREET_MAP_W, EAST_STREET_MAP_H);
+  }
+
+  // 2. Subtle West Return Passage Threshold Shadow + Pulsing Golden Chevron back to Plaza
+  const westX = EAST_STREET_MAP_X;
+  const westGrad = ctx.createLinearGradient(westX, 0, westX + 46, 0);
+  westGrad.addColorStop(0, 'rgba(8, 8, 12, 0.54)');
+  westGrad.addColorStop(0.55, 'rgba(12, 10, 14, 0.18)');
+  westGrad.addColorStop(1, 'rgba(12, 10, 14, 0)');
+  ctx.fillStyle = westGrad;
+  ctx.fillRect(westX, 244, 46, 190);
+
+  if (!plazaExit?.active && !houseTransition?.active) {
+    const distToWest = player.x - westX;
+    if (distToWest < 110) {
+      const prox = Math.max(0, Math.min(1, 1 - distToWest / 110));
+      const drift = Math.sin(time * 5.6) * 2.5;
+      const cx = westX + 20 - drift;
+      const cy = Math.max(262, Math.min(416, player.y));
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(cx + 5, cy - 7);
+      ctx.lineTo(cx - 3, cy);
+      ctx.lineTo(cx + 5, cy + 7);
+      ctx.strokeStyle = `rgba(255, 224, 136, ${(0.35 + 0.55 * prox) * (0.75 + 0.25 * Math.sin(time * 5.2))})`;
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // 2b. Animated Arched Wooden House Doors (Simple Neighbor House & Massive Abandoned Manor)
+  drawStreetHouseDoorsLayer(
+    ctx,
+    'east_street',
+    streetImg,
+    houseTransition,
+    nearestInteractable,
+    time
+  );
+
+  // 3. Grounded Daylight Shadow + Live Player Sprite
+  let doorStepAlpha = 1;
+  if (
+    houseTransition?.active &&
+    houseTransition.streetZone === 'east_street' &&
+    houseTransition.phase === 'walk_in'
+  ) {
+    const stepP = Math.max(0, Math.min(1, (houseTransition.timer - 0.42) / 0.3));
+    doorStepAlpha = Math.max(0.14, 1 - stepP * 0.86);
+  }
+  ctx.save();
+  ctx.globalAlpha = doorStepAlpha;
+  ctx.fillStyle = 'rgba(16, 13, 10, 0.42)';
+  ctx.beginPath();
+  ctx.ellipse(player.x, player.y + 10, 11, 5.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  deps.drawPixelPlayer(ctx, player, time, undefined, progress.activeHandItemId);
+  ctx.restore();
+
+  // 3b. Curved Stone Archway Framing Overhead when stepping inside/out of an East Street door
+  drawStreetDoorOverheadArch(ctx, 'east_street', streetImg, houseTransition);
+
+  // 4. Form-Fitting 2.5D Foreground Occluders (Wooden Lampposts, Hanging Lanterns, South Bushes & Roofs)
+  if (streetImg) {
+    for (const poly of EAST_STREET_FOREGROUND_POLYS) {
+      ctx.save();
+      clipPolygonPath(ctx, poly);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(
+        streetImg,
+        EAST_STREET_MAP_X,
+        EAST_STREET_MAP_Y,
+        EAST_STREET_MAP_W,
+        EAST_STREET_MAP_H
+      );
+      ctx.restore();
+    }
+  }
+
+  // 5. Continuous Looping Pixel-Art Chimney Smoke Plumes on all 4 Chimneys
+  drawStreetChimneySmokes(ctx, EAST_STREET_CHIMNEYS, time);
+
+  // 6. Warm Flickering Atmospheric Lighting (Lit Wall Sconce, Garden Lantern, Lampposts & Lit Lattice Window)
+  const eastLights = [
+    // Far-left glowing lattice window + gentle sidewalk warmth
+    { x: EAST_STREET_MAP_X + 54, y: 162, radius: 46, alpha: 0.3, speed: 5.2 },
+    { x: EAST_STREET_MAP_X + 54, y: 218, radius: 36, alpha: 0.14, speed: 4.8 },
+    // Central grand building lit right wall sconce (left sconce stays unlit) + arch spill
+    { x: EAST_STREET_MAP_X + 617, y: 152, radius: 50, alpha: 0.38, speed: 10.6 },
+    { x: EAST_STREET_MAP_X + 617, y: 200, radius: 38, alpha: 0.14, speed: 9.8 },
+    // Far-right curved garden wall lantern + cobblestone curb spill
+    { x: EAST_STREET_MAP_X + 913, y: 242, radius: 56, alpha: 0.4, speed: 11.4 },
+    { x: EAST_STREET_MAP_X + 902, y: 276, radius: 46, alpha: 0.16, speed: 10.2 },
+    // South-left hanging lamppost lantern + sidewalk light pool
+    { x: EAST_STREET_MAP_X + 290, y: 415, radius: 54, alpha: 0.38, speed: 11.0 },
+    { x: EAST_STREET_MAP_X + 290, y: 444, radius: 42, alpha: 0.18, speed: 10.4 },
+    // South-right hanging lamppost lantern + sidewalk light pool
+    { x: EAST_STREET_MAP_X + 683, y: 415, radius: 54, alpha: 0.38, speed: 11.6 },
+    { x: EAST_STREET_MAP_X + 683, y: 444, radius: 42, alpha: 0.18, speed: 10.8 },
+  ];
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  for (let i = 0; i < eastLights.length; i++) {
+    const l = eastLights[i];
+    const flicker =
+      0.89 +
+      0.09 * Math.sin(time * l.speed + i * 2.1) +
+      0.03 * Math.sin(time * (l.speed * 1.9) + i * 1.3);
+    const r = l.radius * flicker;
+    const glow = ctx.createRadialGradient(l.x, l.y, 2, l.x, l.y, r);
+    glow.addColorStop(0, `rgba(255, 226, 138, ${l.alpha})`);
+    glow.addColorStop(0.45, `rgba(255, 174, 64, ${l.alpha * 0.45})`);
+    glow.addColorStop(1, 'rgba(255, 138, 36, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(l.x, l.y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Gentle sunlit golden dust motes drifting across the warm medieval avenue
+  for (let i = 0; i < 14; i++) {
+    const mx =
+      EAST_STREET_MAP_X + ((i * 73 + time * (6 + (i % 3) * 2.4)) % (EAST_STREET_MAP_W - 40)) + 20;
+    const my = 248 + ((i * 37) % 168) + Math.sin(time * 1.4 + i * 1.7) * 8;
+    const alpha = 0.16 + 0.18 * Math.sin(time * 2.2 + i * 1.3);
+    ctx.fillStyle = `rgba(255, 236, 176, ${Math.max(0.04, alpha)})`;
+    ctx.fillRect(Math.round(mx), Math.round(my), 2, 2);
+  }
+  ctx.restore();
+
+  // 7. World-space Interact Cue for East Street house doors
+  if (
+    nearestInteractable &&
+    !plazaExit?.active &&
+    (!houseTransition?.active || houseTransition.phase === 'closing_door')
+  ) {
+    deps.drawInteractCue(ctx, nearestInteractable, null, time, keyBindings);
+  }
+
+  ctx.restore();
+
+  // 8. Subtle Cinematic Edge Framing
+  ctx.fillStyle = getPlazaEdgeVignette(ctx, width, height);
+  ctx.fillRect(0, 0, width, height);
+}
+

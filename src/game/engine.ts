@@ -11,6 +11,27 @@ import {
   soundEngine,
 } from './audio';
 import { GAMEPAD_PRIORITY, GamepadEvent, gamepadManager } from './gamepad';
+import {
+  clampHouseInteriorPlayerPosition,
+  createStreetHouseDoorInteractables,
+  getHouseCenter,
+  getHouseIdFromDoorInteractable,
+  getHouseInteriorColliders,
+  getHouseInteriorInteractables,
+  getHouseSize,
+  getHouseStairLinks,
+  HOUSE_INTERIOR_DEFS,
+  HOUSE_MAP_H,
+  HOUSE_MAP_W,
+  HOUSE_WORLD_ORIGINS,
+  houseArtToWorldX,
+  houseArtToWorldY,
+  houseWorldToArtX,
+  houseWorldToArtY,
+  isHouseInteriorZone,
+  isStreetHouseId,
+  STREET_HOUSE_DOORS,
+} from './houseData';
 import { createLevelOne, KEY_HIDING_SPOTS, LevelDefinition } from './levelData';
 import {
   CASTLE_BRIDGE_CENTER_X,
@@ -34,10 +55,19 @@ import {
   CASTLE_COURTYARD_SPAWN_SOUTH_Y,
   clampCastleBridgePlayerPosition,
   clampCastleCourtyardPlayerPosition,
+  clampEastStreetPlayerPosition,
   clampPlazaPlayerPosition,
   clampWestStreet2PlayerPosition,
   clampWestStreetPlayerPosition,
   createInitialPlazaNpcs,
+  EAST_STREET_CENTER_X,
+  EAST_STREET_CENTER_Y,
+  EAST_STREET_MAP_H,
+  EAST_STREET_MAP_W,
+  EAST_STREET_MAP_X,
+  EAST_STREET_MAP_Y,
+  EAST_STREET_SPAWN_WEST_X,
+  EAST_STREET_SPAWN_Y,
   PLAZA_ARRIVAL_START_Y,
   PLAZA_CENTER_X,
   PLAZA_CENTER_Y,
@@ -80,7 +110,10 @@ import {
   GameSaveData,
   GATE_FLASH_IN_DURATION,
   GATE_FLASH_OUT_DURATION,
+  HouseDoorTransitionState,
+  HouseInteriorId,
   Interactable,
+  StreetHouseId,
   INTRO_SLEEP_END,
   INTRO_STARTLE_END,
   INTRO_TOTAL_DURATION,
@@ -273,6 +306,18 @@ export class GameEngine {
     startX: PLAZA_SPAWN_X,
     startY: PLAZA_SPAWN_Y,
     stepAccum: 0,
+  };
+  private houseTransition: HouseDoorTransitionState = {
+    active: false,
+    direction: 'enter',
+    houseId: 'house_west_1',
+    streetZone: 'west_street',
+    phase: 'none',
+    timer: 0,
+    doorOpenAmount: 0,
+    startX: 0,
+    startY: 0,
+    swapped: false,
   };
   private zoneTransitionCooldown = 0;
 
@@ -511,6 +556,18 @@ export class GameEngine {
       startY: PLAZA_SPAWN_Y,
       stepAccum: 0,
     };
+    this.houseTransition = {
+      active: false,
+      direction: 'enter',
+      houseId: 'house_west_1',
+      streetZone: 'west_street',
+      phase: 'none',
+      timer: 0,
+      doorOpenAmount: 0,
+      startX: 0,
+      startY: 0,
+      swapped: false,
+    };
     this.cameraX = 136;
     this.cameraY = 128;
     this.shakeTimer = 0;
@@ -547,12 +604,12 @@ export class GameEngine {
   public exportSaveData(): GameSaveData {
     const safeX = this.introCutscene.active
       ? DESK_STAND_X
-      : this.plazaArrival.active || this.plazaExit.active
+      : this.plazaArrival.active || this.plazaExit.active || this.isHouseTransitionBlockingInput()
         ? PLAZA_SPAWN_X
         : this.player.x;
     const safeY = this.introCutscene.active
       ? DESK_STAND_Y
-      : this.plazaArrival.active || this.plazaExit.active
+      : this.plazaArrival.active || this.plazaExit.active || this.isHouseTransitionBlockingInput()
         ? PLAZA_SPAWN_Y
         : this.player.y;
     const zoneName =
@@ -564,11 +621,15 @@ export class GameEngine {
             ? 'Rua Medieval'
             : this.progress.currentZone === 'west_street_2'
               ? 'Rua Medieval — Curva'
-              : this.progress.currentZone === 'castle_bridge'
+              : this.progress.currentZone === 'east_street'
+                ? 'Rua Medieval — Ala Leste'
+                : this.progress.currentZone === 'castle_bridge'
                 ? 'Ponte do Castelo'
                 : this.progress.currentZone === 'castle_courtyard'
                   ? 'Pátio de Treinamento'
-                  : 'Praça do Mercado';
+                  : isHouseInteriorZone(this.progress.currentZone)
+                    ? HOUSE_INTERIOR_DEFS[this.progress.currentZone].title
+                    : 'Praça do Mercado';
 
     return {
       version: 1,
@@ -652,13 +713,17 @@ export class GameEngine {
           ? 'west_street'
           : save.progress.currentZone === 'west_street_2'
             ? 'west_street_2'
-            : save.progress.currentZone === 'castle_bridge'
+            : save.progress.currentZone === 'east_street'
+              ? 'east_street'
+              : save.progress.currentZone === 'castle_bridge'
               ? 'castle_bridge'
               : save.progress.currentZone === 'castle_courtyard'
                 ? 'castle_courtyard'
-                : save.progress.currentZone === 'corridor'
-                  ? 'corridor'
-                  : 'study';
+                : isHouseInteriorZone(save.progress.currentZone)
+                  ? save.progress.currentZone
+                  : save.progress.currentZone === 'corridor'
+                    ? 'corridor'
+                    : 'study';
 
     this.progress = {
       keyLocationId: save.progress.keyLocationId,
@@ -734,6 +799,18 @@ export class GameEngine {
       startX: PLAZA_SPAWN_X,
       startY: PLAZA_SPAWN_Y,
       stepAccum: 0,
+    };
+    this.houseTransition = {
+      active: false,
+      direction: 'enter',
+      houseId: 'house_west_1',
+      streetZone: 'west_street',
+      phase: 'none',
+      timer: 0,
+      doorOpenAmount: 0,
+      startX: 0,
+      startY: 0,
+      swapped: false,
     };
 
     this.plazaNpcs = createInitialPlazaNpcs();
@@ -814,6 +891,7 @@ export class GameEngine {
       this.introCutscene.active ||
       this.plazaArrival.active ||
       this.plazaExit.active ||
+      this.isHouseTransitionBlockingInput() ||
       this.progress.gateFlashPhase === 'flash_in' ||
       this.progress.gateTriggered
     ) {
@@ -943,6 +1021,7 @@ export class GameEngine {
         this.introCutscene.active ||
         this.plazaArrival.active ||
         this.plazaExit.active ||
+        this.isHouseTransitionBlockingInput() ||
         this.progress.gateFlashPhase === 'flash_in'
       ) {
         return;
@@ -982,7 +1061,12 @@ export class GameEngine {
       }
     }
 
-    if (this.introCutscene.active || this.plazaArrival.active || this.plazaExit.active) {
+    if (
+      this.introCutscene.active ||
+      this.plazaArrival.active ||
+      this.plazaExit.active ||
+      this.isHouseTransitionBlockingInput()
+    ) {
       return;
     }
 
@@ -1016,6 +1100,7 @@ export class GameEngine {
       this.introCutscene.active ||
       this.plazaArrival.active ||
       this.plazaExit.active ||
+      this.isHouseTransitionBlockingInput() ||
       this.progress.gateTriggered ||
       this.progress.gateFlashPhase === 'flash_in' ||
       this.dialogue?.active ||
@@ -1032,24 +1117,17 @@ export class GameEngine {
     const worldX = (sx - rect.width / 2) / this.zoom + this.cameraX;
     const worldY = (sy - rect.height / 2) / this.zoom + this.cameraY;
 
-    const activeList =
-      this.progress.currentZone === 'plaza'
-        ? this.level.plazaInteractables
-        : this.progress.currentZone === 'west_street'
-          ? this.level.westStreetInteractables
-          : this.progress.currentZone === 'west_street_2' ||
-              this.progress.currentZone === 'castle_bridge' ||
-              this.progress.currentZone === 'castle_courtyard'
-            ? []
-            : this.level.interactables;
+    const activeList = this.getActiveZoneInteractables();
 
     for (const item of activeList) {
       if (
         this.progress.currentZone !== 'plaza' &&
         this.progress.currentZone !== 'west_street' &&
         this.progress.currentZone !== 'west_street_2' &&
+        this.progress.currentZone !== 'east_street' &&
         this.progress.currentZone !== 'castle_bridge' &&
         this.progress.currentZone !== 'castle_courtyard' &&
+        !isHouseInteriorZone(this.progress.currentZone) &&
         (item.id === 'large_gate' || item.id === 'npc_watcher') &&
         !this.progress.doorUnlocked
       ) {
@@ -1199,12 +1277,20 @@ export class GameEngine {
     } else if (
       this.progress.currentZone === 'west_street' ||
       this.progress.currentZone === 'west_street_2' ||
+      this.progress.currentZone === 'east_street' ||
       this.progress.currentZone === 'castle_bridge' ||
-      this.progress.currentZone === 'castle_courtyard'
+      this.progress.currentZone === 'castle_courtyard' ||
+      isHouseInteriorZone(this.progress.currentZone)
     ) {
       if (this.plazaExit.active) {
         this.updatePlazaExit(dt);
         return;
+      }
+      if (this.houseTransition.active) {
+        this.updateHouseDoorTransition(dt);
+        if (this.isHouseTransitionBlockingInput()) {
+          return;
+        }
       }
     }
 
@@ -1303,12 +1389,15 @@ export class GameEngine {
           this.progress.currentZone === 'plaza' ||
           this.progress.currentZone === 'west_street' ||
           this.progress.currentZone === 'west_street_2' ||
+          this.progress.currentZone === 'east_street' ||
           this.progress.currentZone === 'castle_bridge' ||
           this.progress.currentZone === 'castle_courtyard'
             ? 'cobble'
-            : this.progress.currentZone === 'study'
-              ? 'wood'
-              : 'stone';
+            : isHouseInteriorZone(this.progress.currentZone)
+              ? (HOUSE_INTERIOR_DEFS[this.progress.currentZone].floorMaterial ?? 'wood')
+              : this.progress.currentZone === 'study'
+                ? 'wood'
+                : 'stone';
         soundEngine.playFootstep(surface);
         this.player.footstepTimer = 0.34;
       }
@@ -1336,9 +1425,17 @@ export class GameEngine {
             this.player.x >= PLAZA_MAP_X + PLAZA_MAP_W - 26 &&
             (moveDirX > 0.1 || this.player.x >= PLAZA_MAP_X + PLAZA_MAP_W - 18)
           ) {
-            this.startPlazaExitTransition('east', 'preview_east');
+            this.startPlazaExitTransition('east', 'east_street');
             return;
           }
+        }
+      } else if (this.progress.currentZone === 'east_street') {
+        if (
+          this.player.x <= EAST_STREET_MAP_X + 26 &&
+          (moveDirX < -0.1 || this.player.x <= EAST_STREET_MAP_X + 16)
+        ) {
+          this.startPlazaExitTransition('west', 'plaza');
+          return;
         }
       } else if (this.progress.currentZone === 'west_street') {
         if (
@@ -1399,6 +1496,34 @@ export class GameEngine {
           this.startPlazaExitTransition('south', 'castle_bridge');
           return;
         }
+      } else if (isHouseInteriorZone(this.progress.currentZone) && !this.houseTransition.active) {
+        const houseId = this.progress.currentZone;
+        const def = HOUSE_INTERIOR_DEFS[houseId];
+        const lx = houseWorldToArtX(houseId, this.player.x);
+        const ly = houseWorldToArtY(houseId, this.player.y);
+
+        // Ground-floor south doorway automatic walk-out to street
+        if (
+          def.exitTriggerLocalY !== undefined &&
+          isStreetHouseId(houseId) &&
+          lx >= def.walkBounds.doorMinX - 8 &&
+          lx <= def.walkBounds.doorMaxX + 8 &&
+          ly >= def.exitTriggerLocalY &&
+          (moveDirY > 0.12 || ly >= def.walkBounds.doorMaxY - 4)
+        ) {
+          this.startHouseExitTransition(houseId);
+          return;
+        }
+
+        // Seamless automatic staircase climb / descent between floors (2nd floor & basement)
+        const stairLinks = getHouseStairLinks(houseId);
+        for (const stair of stairLinks) {
+          const sr = stair.triggerRect;
+          if (lx >= sr.x && lx <= sr.x + sr.w && ly >= sr.y && ly <= sr.y + sr.h) {
+            this.startHouseStairTransition(houseId, stair.targetHouseId);
+            return;
+          }
+        }
       }
     }
 
@@ -1406,8 +1531,10 @@ export class GameEngine {
       this.progress.currentZone !== 'plaza' &&
       this.progress.currentZone !== 'west_street' &&
       this.progress.currentZone !== 'west_street_2' &&
+      this.progress.currentZone !== 'east_street' &&
       this.progress.currentZone !== 'castle_bridge' &&
-      this.progress.currentZone !== 'castle_courtyard'
+      this.progress.currentZone !== 'castle_courtyard' &&
+      !isHouseInteriorZone(this.progress.currentZone)
     ) {
       const nextZone = this.player.x > 690 ? 'corridor' : 'study';
       if (nextZone !== this.progress.currentZone) {
@@ -1425,6 +1552,14 @@ export class GameEngine {
       }
     }
 
+    const activeHouseId = isHouseInteriorZone(this.progress.currentZone)
+      ? this.progress.currentZone
+      : null;
+    const houseCenter = activeHouseId ? getHouseCenter(activeHouseId) : null;
+    const houseSize = activeHouseId ? getHouseSize(activeHouseId) : null;
+    const isLargeHouse =
+      houseSize !== null && (houseSize.w > HOUSE_MAP_W || houseSize.h > HOUSE_MAP_H);
+
     const targetCamX =
       this.progress.currentZone === 'plaza'
         ? PLAZA_CENTER_X + (this.player.x - PLAZA_CENTER_X) * 0.45
@@ -1432,11 +1567,17 @@ export class GameEngine {
           ? WEST_STREET_CENTER_X + (this.player.x - WEST_STREET_CENTER_X) * 0.65
           : this.progress.currentZone === 'west_street_2'
             ? WEST_STREET_2_CENTER_X + (this.player.x - WEST_STREET_2_CENTER_X) * 0.65
-            : this.progress.currentZone === 'castle_bridge'
-              ? CASTLE_BRIDGE_CENTER_X + (this.player.x - CASTLE_BRIDGE_CENTER_X) * 0.45
-              : this.progress.currentZone === 'castle_courtyard'
-                ? CASTLE_COURTYARD_CENTER_X + (this.player.x - CASTLE_COURTYARD_CENTER_X) * 0.45
-                : this.player.x + this.player.facingX * 26;
+            : this.progress.currentZone === 'east_street'
+              ? EAST_STREET_CENTER_X + (this.player.x - EAST_STREET_CENTER_X) * 0.65
+              : this.progress.currentZone === 'castle_bridge'
+                ? CASTLE_BRIDGE_CENTER_X + (this.player.x - CASTLE_BRIDGE_CENTER_X) * 0.45
+                : this.progress.currentZone === 'castle_courtyard'
+                  ? CASTLE_COURTYARD_CENTER_X + (this.player.x - CASTLE_COURTYARD_CENTER_X) * 0.45
+                  : houseCenter
+                    ? isLargeHouse
+                      ? this.player.x
+                      : houseCenter.x + (this.player.x - houseCenter.x) * 0.42
+                    : this.player.x + this.player.facingX * 26;
     const targetCamY =
       this.progress.currentZone === 'plaza'
         ? PLAZA_CENTER_Y + (this.player.y - PLAZA_CENTER_Y) * 0.45
@@ -1444,14 +1585,26 @@ export class GameEngine {
           ? WEST_STREET_CENTER_Y + (this.player.y - WEST_STREET_CENTER_Y) * 0.45
           : this.progress.currentZone === 'west_street_2'
             ? WEST_STREET_2_CENTER_Y + (this.player.y - WEST_STREET_2_CENTER_Y) * 0.6
-            : this.progress.currentZone === 'castle_bridge'
-              ? CASTLE_BRIDGE_CENTER_Y + (this.player.y - CASTLE_BRIDGE_CENTER_Y) * 0.6
-              : this.progress.currentZone === 'castle_courtyard'
-                ? CASTLE_COURTYARD_CENTER_Y + (this.player.y - CASTLE_COURTYARD_CENTER_Y) * 0.45
-                : this.player.y + this.player.facingY * 20;
+            : this.progress.currentZone === 'east_street'
+              ? EAST_STREET_CENTER_Y + (this.player.y - EAST_STREET_CENTER_Y) * 0.45
+              : this.progress.currentZone === 'castle_bridge'
+                ? CASTLE_BRIDGE_CENTER_Y + (this.player.y - CASTLE_BRIDGE_CENTER_Y) * 0.6
+                : this.progress.currentZone === 'castle_courtyard'
+                  ? CASTLE_COURTYARD_CENTER_Y + (this.player.y - CASTLE_COURTYARD_CENTER_Y) * 0.45
+                  : houseCenter
+                    ? isLargeHouse
+                      ? this.player.y
+                      : houseCenter.y + (this.player.y - houseCenter.y) * 0.42
+                    : this.player.y + this.player.facingY * 20;
     const lerpFactor = 1 - Math.exp(-6.5 * dt);
-    this.cameraX += (targetCamX - this.cameraX) * lerpFactor;
-    this.cameraY += (targetCamY - this.cameraY) * lerpFactor;
+    this.cameraX =
+      Math.abs(targetCamX - this.cameraX) < 0.05
+        ? targetCamX
+        : this.cameraX + (targetCamX - this.cameraX) * lerpFactor;
+    this.cameraY =
+      Math.abs(targetCamY - this.cameraY) < 0.05
+        ? targetCamY
+        : this.cameraY + (targetCamY - this.cameraY) * lerpFactor;
 
     if (this.progress.currentZone === 'plaza') {
       this.clampPlazaCamera();
@@ -1459,10 +1612,14 @@ export class GameEngine {
       this.clampWestStreetCamera();
     } else if (this.progress.currentZone === 'west_street_2') {
       this.clampWestStreet2Camera();
+    } else if (this.progress.currentZone === 'east_street') {
+      this.clampEastStreetCamera();
     } else if (this.progress.currentZone === 'castle_bridge') {
       this.clampCastleBridgeCamera();
     } else if (this.progress.currentZone === 'castle_courtyard') {
       this.clampCastleCourtyardCamera();
+    } else if (isHouseInteriorZone(this.progress.currentZone)) {
+      this.clampHouseInteriorCamera(this.progress.currentZone);
     }
 
     this.updateNearestInteractable();
@@ -1535,6 +1692,28 @@ export class GameEngine {
     }
   }
 
+  private clampEastStreetCamera(): void {
+    const rect = this.canvas.getBoundingClientRect();
+    const halfViewW = rect.width / (2 * Math.max(0.5, this.zoom));
+    const halfViewH = rect.height / (2 * Math.max(0.5, this.zoom));
+    if (halfViewW * 2 >= EAST_STREET_MAP_W) {
+      this.cameraX = EAST_STREET_CENTER_X;
+    } else {
+      this.cameraX = Math.max(
+        EAST_STREET_MAP_X + halfViewW,
+        Math.min(EAST_STREET_MAP_X + EAST_STREET_MAP_W - halfViewW, this.cameraX)
+      );
+    }
+    if (halfViewH * 2 >= EAST_STREET_MAP_H) {
+      this.cameraY = EAST_STREET_CENTER_Y;
+    } else {
+      this.cameraY = Math.max(
+        EAST_STREET_MAP_Y + halfViewH,
+        Math.min(EAST_STREET_MAP_Y + EAST_STREET_MAP_H - halfViewH, this.cameraY)
+      );
+    }
+  }
+
   private clampCastleBridgeCamera(): void {
     const rect = this.canvas.getBoundingClientRect();
     const halfViewW = rect.width / (2 * Math.max(0.5, this.zoom));
@@ -1576,6 +1755,387 @@ export class GameEngine {
         CASTLE_COURTYARD_MAP_Y + halfViewH,
         Math.min(CASTLE_COURTYARD_MAP_Y + CASTLE_COURTYARD_MAP_H - halfViewH, this.cameraY)
       );
+    }
+  }
+
+  private clampHouseInteriorCamera(houseId: HouseInteriorId): void {
+    const origin = HOUSE_WORLD_ORIGINS[houseId];
+    const center = getHouseCenter(houseId);
+    const { w: houseW, h: houseH } = getHouseSize(houseId);
+    const rect = this.canvas.getBoundingClientRect();
+    const halfViewW = rect.width / (2 * Math.max(0.5, this.zoom));
+    const halfViewH = rect.height / (2 * Math.max(0.5, this.zoom));
+    if (halfViewW * 2 >= houseW) {
+      this.cameraX = center.x;
+    } else {
+      this.cameraX = Math.max(
+        origin.mapX + halfViewW,
+        Math.min(origin.mapX + houseW - halfViewW, this.cameraX)
+      );
+    }
+    if (halfViewH * 2 >= houseH) {
+      this.cameraY = center.y;
+    } else {
+      this.cameraY = Math.max(
+        origin.mapY + halfViewH,
+        Math.min(origin.mapY + houseH - halfViewH, this.cameraY)
+      );
+    }
+  }
+
+  private isHouseTransitionBlockingInput(): boolean {
+    return this.houseTransition.active && this.houseTransition.phase !== 'closing_door';
+  }
+
+  private startHouseEnterTransition(houseId: StreetHouseId): void {
+    if (this.plazaExit.active || this.plazaArrival.active || this.isHouseTransitionBlockingInput()) {
+      return;
+    }
+    const door = STREET_HOUSE_DOORS[houseId];
+    this.heldKeys.clear();
+    this.touchMoveX = 0;
+    this.touchMoveY = 0;
+    this.nearestInteractable = null;
+    this.player.facingX = 0;
+    this.player.facingY = -1;
+    this.player.interactKind = 'drawer';
+    this.player.interactDuration = 0.36;
+    this.player.interactAnim = 1;
+    soundEngine.playDoorUnlock();
+    this.houseTransition = {
+      active: true,
+      direction: 'enter',
+      houseId,
+      streetZone: door.streetZone,
+      phase: 'opening_door',
+      timer: 0,
+      doorOpenAmount: 0,
+      startX: this.player.x,
+      startY: this.player.y,
+      swapped: false,
+    };
+    this.emitHudSnapshot();
+  }
+
+  private startHouseExitTransition(houseId: StreetHouseId): void {
+    if (this.plazaExit.active || this.plazaArrival.active || this.isHouseTransitionBlockingInput()) {
+      return;
+    }
+    const door = STREET_HOUSE_DOORS[houseId];
+    this.heldKeys.clear();
+    this.touchMoveX = 0;
+    this.touchMoveY = 0;
+    this.nearestInteractable = null;
+    soundEngine.playDoorUnlock();
+    this.houseTransition = {
+      active: true,
+      direction: 'exit',
+      houseId,
+      streetZone: door.streetZone,
+      phase: 'walk_in',
+      timer: 0,
+      doorOpenAmount: 1,
+      startX: this.player.x,
+      startY: this.player.y,
+      swapped: false,
+    };
+    this.emitHudSnapshot();
+  }
+
+  private startHouseStairTransition(
+    fromHouseId: HouseInteriorId,
+    targetHouseId?: HouseInteriorId
+  ): void {
+    if (this.plazaExit.active || this.plazaArrival.active || this.isHouseTransitionBlockingInput()) {
+      return;
+    }
+    const def = HOUSE_INTERIOR_DEFS[fromHouseId];
+    const stairLinks = getHouseStairLinks(fromHouseId);
+    const stair =
+      (targetHouseId ? stairLinks.find((s) => s.targetHouseId === targetHouseId) : undefined) ??
+      stairLinks[0];
+    if (!stair) return;
+    this.heldKeys.clear();
+    this.touchMoveX = 0;
+    this.touchMoveY = 0;
+    this.nearestInteractable = null;
+    soundEngine.playFootstep(stair.stepMaterial ?? 'wood');
+    this.houseTransition = {
+      active: true,
+      direction: 'stairs',
+      houseId: fromHouseId,
+      targetHouseId: stair.targetHouseId,
+      streetZone: def.streetZone,
+      phase: 'walk_in',
+      timer: 0,
+      doorOpenAmount: 0,
+      startX: this.player.x,
+      startY: this.player.y,
+      swapped: false,
+    };
+    this.emitHudSnapshot();
+  }
+
+  private updateHouseDoorTransition(dt: number): void {
+    const ht = this.houseTransition;
+    ht.timer += dt;
+    const t = ht.timer;
+
+    // Smooth, unhurried staircase climb/descent between floors (2nd floor & basement)
+    if (ht.direction === 'stairs') {
+      const stairLinks = getHouseStairLinks(ht.houseId);
+      const stair =
+        (ht.targetHouseId
+          ? stairLinks.find((s) => s.targetHouseId === ht.targetHouseId)
+          : undefined) ?? stairLinks[0];
+      if (!stair) {
+        ht.active = false;
+        ht.phase = 'none';
+        return;
+      }
+      const destId = stair.targetHouseId;
+      const stepMat = stair.stepMaterial ?? 'wood';
+      const prevT = t - dt;
+
+      this.player.vx = 0;
+      this.player.vy = 0;
+
+      const WALK_IN_END = 1.05;
+      const SWAP_HOLD_END = 1.15;
+      const STEP_OUT_END = 2.0;
+
+      if (t < WALK_IN_END) {
+        ht.phase = 'walk_in';
+        if ((prevT < 0.35 && t >= 0.35) || (prevT < 0.7 && t >= 0.7)) {
+          soundEngine.playFootstep(stepMat);
+        }
+        const p = Math.min(1, t / WALK_IN_END);
+        // Gentle smoothstep motion with subtle step-by-step cadence
+        const eased = p * p * (3 - 2 * p);
+        const targetX = houseArtToWorldX(ht.houseId, stair.walkIntoLocalX);
+        const targetY = houseArtToWorldY(ht.houseId, stair.walkIntoLocalY);
+        this.player.x = ht.startX + (targetX - ht.startX) * eased;
+        this.player.y = ht.startY + (targetY - ht.startY) * eased;
+        this.player.facingX = stair.walkFacingX;
+        this.player.facingY = stair.walkFacingY;
+        this.player.isMoving = true;
+        // Measured, calm stair leg cadence (zero frantic leg fluttering)
+        this.player.walkCycle += dt * 0.4;
+      } else {
+        if (!ht.swapped) {
+          ht.swapped = true;
+          this.progress.currentZone = destId;
+          this.player.x = houseArtToWorldX(destId, stair.destStartLocalX);
+          this.player.y = houseArtToWorldY(destId, stair.destStartLocalY);
+          this.player.facingX = stair.destFacingX;
+          this.player.facingY = stair.destFacingY;
+          const destSize = getHouseSize(destId);
+          if (destSize.w > HOUSE_MAP_W || destSize.h > HOUSE_MAP_H) {
+            this.cameraX = this.player.x;
+            this.cameraY = this.player.y;
+          } else {
+            const center = getHouseCenter(destId);
+            this.cameraX = center.x + (this.player.x - center.x) * 0.55;
+            this.cameraY = center.y + (this.player.y - center.y) * 0.42;
+          }
+          this.clampHouseInteriorCamera(destId);
+          this.emitHudSnapshot();
+        }
+
+        if (t < SWAP_HOLD_END) {
+          ht.phase = 'step_out';
+          this.player.isMoving = false;
+        } else if (t < STEP_OUT_END) {
+          ht.phase = 'step_out';
+          if (
+            (prevT < SWAP_HOLD_END && t >= SWAP_HOLD_END) ||
+            (prevT < 1.46 && t >= 1.46) ||
+            (prevT < 1.76 && t >= 1.76)
+          ) {
+            soundEngine.playFootstep(stepMat);
+          }
+          const p = Math.min(1, (t - SWAP_HOLD_END) / (STEP_OUT_END - SWAP_HOLD_END));
+          const eased = 1 - Math.pow(1 - p, 2.1);
+          const sx = houseArtToWorldX(destId, stair.destStartLocalX);
+          const sy = houseArtToWorldY(destId, stair.destStartLocalY);
+          const lx = houseArtToWorldX(destId, stair.destLandLocalX);
+          const ly = houseArtToWorldY(destId, stair.destLandLocalY);
+          this.player.x = sx + (lx - sx) * eased;
+          this.player.y = sy + (ly - sy) * eased;
+          this.player.facingX = stair.destFacingX;
+          this.player.facingY = stair.destFacingY;
+          this.player.isMoving = true;
+          this.player.walkCycle += dt * 0.42;
+        } else {
+          ht.active = false;
+          ht.phase = 'none';
+          ht.doorOpenAmount = 0;
+          this.zoneTransitionCooldown = 0.28;
+          this.player.x = houseArtToWorldX(destId, stair.destLandLocalX);
+          this.player.y = houseArtToWorldY(destId, stair.destLandLocalY);
+          this.player.facingX = stair.destFacingX;
+          this.player.facingY = stair.destFacingY;
+          this.player.isMoving = false;
+          this.updateNearestInteractable();
+          this.emitHudSnapshot();
+        }
+      }
+      return;
+    }
+
+    if (!isStreetHouseId(ht.houseId)) {
+      ht.active = false;
+      ht.phase = 'none';
+      return;
+    }
+    const door = STREET_HOUSE_DOORS[ht.houseId];
+    const def = HOUSE_INTERIOR_DEFS[ht.houseId];
+
+    if (ht.direction === 'enter') {
+      this.player.vx = 0;
+      this.player.vy = 0;
+
+      if (t < 0.42) {
+        // Phase 1: Wooden arched double door swings inward cleanly while hero steps squarely onto doorstep
+        ht.phase = 'opening_door';
+        const p = Math.min(1, t / 0.42);
+        const eased = 1 - Math.pow(1 - p, 3);
+        ht.doorOpenAmount = eased;
+        this.player.x = ht.startX + (door.doorstepX - ht.startX) * Math.min(1, p * 1.4);
+        this.player.y = ht.startY + (door.doorstepY - ht.startY) * Math.min(1, p * 1.4);
+        this.player.facingX = 0;
+        this.player.facingY = -1;
+        this.player.isMoving = false;
+      } else if (t < 0.72) {
+        // Phase 2: Hero walks straight inside through the open arched doorway!
+        ht.phase = 'walk_in';
+        ht.doorOpenAmount = 1;
+        const p = Math.min(1, (t - 0.42) / 0.3);
+        const targetInY = door.worldBottomY - 12;
+        this.player.x = door.doorstepX;
+        this.player.y = door.doorstepY + (targetInY - door.doorstepY) * p;
+        this.player.facingX = 0;
+        this.player.facingY = -1;
+        this.player.isMoving = true;
+        this.player.walkCycle += dt * 0.9;
+      } else {
+        if (!ht.swapped) {
+          ht.swapped = true;
+          this.progress.currentZone = ht.houseId;
+          this.player.x = houseArtToWorldX(ht.houseId, def.entryLocalX);
+          this.player.y = houseArtToWorldY(ht.houseId, def.entryLocalY);
+          this.player.facingX = 0;
+          this.player.facingY = -1;
+          const enterSize = getHouseSize(ht.houseId);
+          if (enterSize.w > HOUSE_MAP_W || enterSize.h > HOUSE_MAP_H) {
+            this.cameraX = this.player.x;
+            this.cameraY = this.player.y;
+          } else {
+            const center = getHouseCenter(ht.houseId);
+            this.cameraX = center.x + (this.player.x - center.x) * 0.55;
+            this.cameraY = center.y + (this.player.y - center.y) * 0.42;
+          }
+          this.clampHouseInteriorCamera(ht.houseId);
+          soundEngine.playFootstep(def.floorMaterial ?? 'wood');
+          this.emitHudSnapshot();
+        }
+
+        if (t < 0.98) {
+          ht.phase = 'step_out';
+          const p = Math.min(1, (t - 0.72) / 0.26);
+          const eased = 1 - Math.pow(1 - p, 2);
+          const startY = houseArtToWorldY(ht.houseId, def.entryLocalY);
+          const landY = houseArtToWorldY(ht.houseId, def.spawnLocalY);
+          this.player.x = houseArtToWorldX(ht.houseId, def.spawnLocalX);
+          this.player.y = startY + (landY - startY) * eased;
+          this.player.facingX = 0;
+          this.player.facingY = -1;
+          this.player.isMoving = true;
+          this.player.walkCycle += dt * 0.85;
+        } else {
+          ht.active = false;
+          ht.phase = 'none';
+          ht.doorOpenAmount = 0;
+          this.zoneTransitionCooldown = 0.28;
+          this.player.x = houseArtToWorldX(ht.houseId, def.spawnLocalX);
+          this.player.y = houseArtToWorldY(ht.houseId, def.spawnLocalY);
+          this.player.facingX = 0;
+          this.player.facingY = -1;
+          this.player.isMoving = false;
+          this.updateNearestInteractable();
+          this.emitHudSnapshot();
+        }
+      }
+      return;
+    }
+
+    // Exit transition: step into house exit -> swap to open street door -> step onto street -> swing door shut
+    if (t < 0.22) {
+      this.player.vx = 0;
+      this.player.vy = 0;
+      ht.phase = 'walk_in';
+      const p = Math.min(1, t / 0.22);
+      const targetX = houseArtToWorldX(ht.houseId, def.entryLocalX);
+      const targetY = houseArtToWorldY(ht.houseId, def.walkBounds.doorMaxY + 6);
+      this.player.x = ht.startX + (targetX - ht.startX) * p;
+      this.player.y = ht.startY + (targetY - ht.startY) * p;
+      this.player.facingX = 0;
+      this.player.facingY = 1;
+      this.player.isMoving = true;
+      this.player.walkCycle += dt * 0.9;
+    } else if (t < 0.48) {
+      this.player.vx = 0;
+      this.player.vy = 0;
+      if (!ht.swapped) {
+        ht.swapped = true;
+        this.progress.currentZone = ht.streetZone;
+        this.player.x = door.doorstepX;
+        this.player.y = door.worldBottomY - 6;
+        this.player.facingX = 0;
+        this.player.facingY = 1;
+        if (ht.streetZone === 'west_street') {
+          this.cameraX = WEST_STREET_CENTER_X + (door.doorstepX - WEST_STREET_CENTER_X) * 0.65;
+          this.cameraY = WEST_STREET_CENTER_Y + (door.doorstepY - WEST_STREET_CENTER_Y) * 0.45;
+          this.clampWestStreetCamera();
+        } else if (ht.streetZone === 'west_street_2') {
+          this.cameraX = WEST_STREET_2_CENTER_X + (door.doorstepX - WEST_STREET_2_CENTER_X) * 0.65;
+          this.cameraY = WEST_STREET_2_CENTER_Y + (door.doorstepY - WEST_STREET_2_CENTER_Y) * 0.6;
+          this.clampWestStreet2Camera();
+        } else {
+          this.cameraX = EAST_STREET_CENTER_X + (door.doorstepX - EAST_STREET_CENTER_X) * 0.65;
+          this.cameraY = EAST_STREET_CENTER_Y + (door.doorstepY - EAST_STREET_CENTER_Y) * 0.45;
+          this.clampEastStreetCamera();
+        }
+        soundEngine.playFootstep('cobble');
+        this.emitHudSnapshot();
+      }
+      ht.phase = 'step_out';
+      ht.doorOpenAmount = 1;
+      const p = Math.min(1, (t - 0.22) / 0.26);
+      const eased = 1 - Math.pow(1 - p, 2);
+      const outStartY = door.worldBottomY - 6;
+      this.player.x = door.doorstepX;
+      this.player.y = outStartY + (door.doorstepY + 4 - outStartY) * eased;
+      this.player.facingX = 0;
+      this.player.facingY = 1;
+      this.player.isMoving = true;
+      this.player.walkCycle += dt * 0.85;
+    } else if (t < 0.78) {
+      // Player already has immediate control on the street while the arched wooden door closes behind them!
+      if (ht.phase !== 'closing_door') {
+        ht.phase = 'closing_door';
+        this.player.isMoving = false;
+        this.zoneTransitionCooldown = 0.25;
+        soundEngine.playDoorClose();
+        this.updateNearestInteractable();
+        this.emitHudSnapshot();
+      }
+      const p = Math.min(1, (t - 0.48) / 0.3);
+      ht.doorOpenAmount = Math.max(0, 1 - p * p);
+    } else {
+      ht.active = false;
+      ht.phase = 'none';
+      ht.doorOpenAmount = 0;
     }
   }
 
@@ -1929,6 +2489,7 @@ export class GameEngine {
     if (
       pe.destination === 'west_street' ||
       pe.destination === 'west_street_2' ||
+      pe.destination === 'east_street' ||
       pe.destination === 'castle_bridge' ||
       pe.destination === 'castle_courtyard' ||
       pe.destination === 'plaza'
@@ -1946,11 +2507,31 @@ export class GameEngine {
         faceY: number;
       } => {
         if (pe.destination === 'plaza') {
+          if (movingWest) {
+            return {
+              entryX: PLAZA_MAP_X + PLAZA_MAP_W - 26,
+              entryY: 161,
+              landX: 3220,
+              landY: 161,
+              faceX: -1,
+              faceY: 0,
+            };
+          }
           return {
             entryX: PLAZA_MAP_X + 26,
             entryY: 161,
             landX: 2380,
             landY: 161,
+            faceX: 1,
+            faceY: 0,
+          };
+        }
+        if (pe.destination === 'east_street') {
+          return {
+            entryX: EAST_STREET_MAP_X + 22,
+            entryY: EAST_STREET_SPAWN_Y,
+            landX: EAST_STREET_SPAWN_WEST_X,
+            landY: EAST_STREET_SPAWN_Y,
             faceX: 1,
             faceY: 0,
           };
@@ -2069,23 +2650,29 @@ export class GameEngine {
         } else {
           const outX =
             this.progress.currentZone === 'plaza'
-              ? PLAZA_MAP_X - 8
-              : this.progress.currentZone === 'west_street'
-                ? movingWest
-                  ? WEST_STREET_MAP_X - 12
-                  : WEST_STREET_MAP_X + WEST_STREET_MAP_W + 12
-                : WEST_STREET_2_MAP_X + WEST_STREET_2_MAP_W + 12;
+              ? movingWest
+                ? PLAZA_MAP_X - 8
+                : PLAZA_MAP_X + PLAZA_MAP_W + 8
+              : this.progress.currentZone === 'east_street'
+                ? EAST_STREET_MAP_X - 12
+                : this.progress.currentZone === 'west_street'
+                  ? movingWest
+                    ? WEST_STREET_MAP_X - 12
+                    : WEST_STREET_MAP_X + WEST_STREET_MAP_W + 12
+                  : WEST_STREET_2_MAP_X + WEST_STREET_2_MAP_W + 12;
           const laneY =
             this.progress.currentZone === 'plaza'
               ? 161
-              : Math.max(216, Math.min(346, pe.startY));
+              : this.progress.currentZone === 'east_street'
+                ? Math.max(256, Math.min(416, pe.startY))
+                : Math.max(216, Math.min(346, pe.startY));
           this.player.x = pe.startX + (outX - pe.startX) * p;
           this.player.y = pe.startY + (laneY - pe.startY) * p;
           this.player.facingX = movingWest ? -1 : 1;
           this.player.facingY = 0;
         }
         this.player.isMoving = true;
-        this.player.walkCycle += dt * 10.5;
+        this.player.walkCycle += dt * 0.95;
       } else {
         if (!pe.swapped) {
           pe.swapped = true;
@@ -2102,6 +2689,10 @@ export class GameEngine {
             this.cameraX = WEST_STREET_2_CENTER_X + (target.landX - WEST_STREET_2_CENTER_X) * 0.65;
             this.cameraY = WEST_STREET_2_CENTER_Y + (target.landY - WEST_STREET_2_CENTER_Y) * 0.6;
             this.clampWestStreet2Camera();
+          } else if (pe.destination === 'east_street') {
+            this.cameraX = EAST_STREET_CENTER_X + (target.landX - EAST_STREET_CENTER_X) * 0.65;
+            this.cameraY = EAST_STREET_CENTER_Y + (target.landY - EAST_STREET_CENTER_Y) * 0.45;
+            this.clampEastStreetCamera();
           } else if (pe.destination === 'castle_bridge') {
             this.cameraX = CASTLE_BRIDGE_CENTER_X + (target.landX - CASTLE_BRIDGE_CENTER_X) * 0.45;
             this.cameraY = CASTLE_BRIDGE_CENTER_Y + (target.landY - CASTLE_BRIDGE_CENTER_Y) * 0.6;
@@ -2130,7 +2721,7 @@ export class GameEngine {
           this.player.facingX = target.faceX;
           this.player.facingY = target.faceY;
           this.player.isMoving = true;
-          this.player.walkCycle += dt * 9.5;
+          this.player.walkCycle += dt * 0.9;
         } else {
           pe.active = false;
           pe.phase = 'none';
@@ -2159,6 +2750,12 @@ export class GameEngine {
         this.cameraX += (targetCamX - this.cameraX) * lerpFactor;
         this.cameraY += (targetCamY - this.cameraY) * lerpFactor;
         this.clampWestStreet2Camera();
+      } else if (this.progress.currentZone === 'east_street') {
+        const targetCamX = EAST_STREET_CENTER_X + (this.player.x - EAST_STREET_CENTER_X) * 0.65;
+        const targetCamY = EAST_STREET_CENTER_Y + (this.player.y - EAST_STREET_CENTER_Y) * 0.45;
+        this.cameraX += (targetCamX - this.cameraX) * lerpFactor;
+        this.cameraY += (targetCamY - this.cameraY) * lerpFactor;
+        this.clampEastStreetCamera();
       } else if (this.progress.currentZone === 'castle_bridge') {
         const targetCamX = CASTLE_BRIDGE_CENTER_X + (this.player.x - CASTLE_BRIDGE_CENTER_X) * 0.45;
         const targetCamY = CASTLE_BRIDGE_CENTER_Y + (this.player.y - CASTLE_BRIDGE_CENTER_Y) * 0.6;
@@ -2196,7 +2793,7 @@ export class GameEngine {
       this.player.facingX = 1;
       this.player.facingY = 0;
       this.player.isMoving = true;
-      this.player.walkCycle += dt * 9.5;
+      this.player.walkCycle += dt * 0.9;
     } else if (t < 0.85) {
       pe.phase = 'hold';
       this.player.isMoving = false;
@@ -2211,7 +2808,7 @@ export class GameEngine {
       this.player.facingX = -1;
       this.player.facingY = 0;
       this.player.isMoving = p < 0.94;
-      this.player.walkCycle += dt * 9.0;
+      this.player.walkCycle += dt * 0.85;
     } else {
       pe.active = false;
       pe.phase = 'none';
@@ -2503,12 +3100,16 @@ export class GameEngine {
     if (
       this.progress.currentZone === 'west_street' ||
       this.progress.currentZone === 'west_street_2' ||
+      this.progress.currentZone === 'east_street' ||
       this.progress.currentZone === 'castle_bridge'
     ) {
       return [];
     }
     if (this.progress.currentZone === 'castle_courtyard') {
       return CASTLE_COURTYARD_COLLIDERS;
+    }
+    if (isHouseInteriorZone(this.progress.currentZone)) {
+      return getHouseInteriorColliders(this.progress.currentZone);
     }
     if (this.progress.currentZone === 'plaza') {
       const rects: Rect[] = [];
@@ -2539,10 +3140,18 @@ export class GameEngine {
     const isPlaza = this.progress.currentZone === 'plaza';
     const isWestStreet = this.progress.currentZone === 'west_street';
     const isWestStreet2 = this.progress.currentZone === 'west_street_2';
+    const isEastStreet = this.progress.currentZone === 'east_street';
     const isCastleBridge = this.progress.currentZone === 'castle_bridge';
     const isCastleCourtyard = this.progress.currentZone === 'castle_courtyard';
+    const isHouse = isHouseInteriorZone(this.progress.currentZone);
     const r =
-      isPlaza || isWestStreet || isWestStreet2 || isCastleBridge || isCastleCourtyard
+      isPlaza ||
+      isWestStreet ||
+      isWestStreet2 ||
+      isEastStreet ||
+      isCastleBridge ||
+      isCastleCourtyard ||
+      isHouse
         ? 11
         : this.player.radius;
 
@@ -2578,6 +3187,10 @@ export class GameEngine {
       const clamped = clampWestStreet2PlayerPosition(this.player.x, this.player.y);
       this.player.x = clamped.x;
       this.player.y = clamped.y;
+    } else if (isEastStreet) {
+      const clamped = clampEastStreetPlayerPosition(this.player.x, this.player.y);
+      this.player.x = clamped.x;
+      this.player.y = clamped.y;
     } else if (isCastleBridge) {
       const clamped = clampCastleBridgePlayerPosition(this.player.x, this.player.y);
       this.player.x = clamped.x;
@@ -2591,7 +3204,48 @@ export class GameEngine {
       const clamped = clampCastleCourtyardPlayerPosition(this.player.x, this.player.y);
       this.player.x = clamped.x;
       this.player.y = clamped.y;
+    } else if (isHouse && isHouseInteriorZone(this.progress.currentZone)) {
+      for (const box of colliders) {
+        const resolved = resolveCircleRect(this.player.x, this.player.y, r, box);
+        this.player.x = resolved.x;
+        this.player.y = resolved.y;
+      }
+      const clamped = clampHouseInteriorPlayerPosition(
+        this.progress.currentZone,
+        this.player.x,
+        this.player.y
+      );
+      this.player.x = clamped.x;
+      this.player.y = clamped.y;
     }
+  }
+
+  private getActiveZoneInteractables(): Interactable[] {
+    if (this.progress.currentZone === 'plaza') {
+      return this.level.plazaInteractables;
+    }
+    if (this.progress.currentZone === 'west_street') {
+      return [
+        ...this.level.westStreetInteractables,
+        ...createStreetHouseDoorInteractables('west_street'),
+      ];
+    }
+    if (this.progress.currentZone === 'west_street_2') {
+      return createStreetHouseDoorInteractables('west_street_2');
+    }
+    if (this.progress.currentZone === 'east_street') {
+      return createStreetHouseDoorInteractables('east_street');
+    }
+    if (isHouseInteriorZone(this.progress.currentZone)) {
+      return getHouseInteriorInteractables(this.progress.currentZone);
+    }
+    if (
+      this.progress.currentZone === 'castle_bridge' ||
+      this.progress.currentZone === 'castle_courtyard'
+    ) {
+      return [];
+    }
+    return this.level.interactables;
   }
 
   private updateNearestInteractable(): void {
@@ -2602,15 +3256,12 @@ export class GameEngine {
       this.progress.currentZone === 'plaza' ||
       this.progress.currentZone === 'west_street' ||
       this.progress.currentZone === 'west_street_2' ||
+      this.progress.currentZone === 'east_street' ||
       this.progress.currentZone === 'castle_bridge' ||
-      this.progress.currentZone === 'castle_courtyard'
+      this.progress.currentZone === 'castle_courtyard' ||
+      isHouseInteriorZone(this.progress.currentZone)
     ) {
-      const list =
-        this.progress.currentZone === 'plaza'
-          ? this.level.plazaInteractables
-          : this.progress.currentZone === 'west_street'
-            ? this.level.westStreetInteractables
-            : [];
+      const list = this.getActiveZoneInteractables();
       for (const item of list) {
         const dist = Math.hypot(this.player.x - item.x, this.player.y - item.y);
         if (dist <= item.radius && dist < bestDist) {
@@ -2896,6 +3547,7 @@ export class GameEngine {
       this.introCutscene.active ||
       this.plazaArrival.active ||
       this.plazaExit.active ||
+      this.isHouseTransitionBlockingInput() ||
       this.progress.gateTriggered ||
       this.dialogue?.active ||
       this.activeShop ||
@@ -3285,12 +3937,37 @@ export class GameEngine {
           break;
         }
         if (item.id === 'plaza_alley_east') {
-          this.startPlazaExitTransition('east', 'preview_east');
+          this.startPlazaExitTransition('east', 'east_street');
           break;
         }
         soundEngine.playUiClick();
         if (item.examineText) {
           this.pushSubtitle(item.examineText, 4.8);
+        }
+        break;
+      }
+
+      case 'house_door': {
+        const houseId = getHouseIdFromDoorInteractable(item.id);
+        if (houseId) {
+          this.startHouseEnterTransition(houseId);
+        }
+        break;
+      }
+
+      case 'house_exit': {
+        if (isStreetHouseId(this.progress.currentZone)) {
+          this.startHouseExitTransition(this.progress.currentZone);
+        }
+        break;
+      }
+
+      case 'house_stairs': {
+        if (isHouseInteriorZone(this.progress.currentZone)) {
+          const matched = getHouseStairLinks(this.progress.currentZone).find(
+            (s) => s.interactableId === item.id
+          );
+          this.startHouseStairTransition(this.progress.currentZone, matched?.targetHouseId);
         }
         break;
       }
@@ -3604,11 +4281,17 @@ export class GameEngine {
     ) {
       return 'Explore a rua medieval da ala oeste ou siga em direção à ponte do castelo';
     }
+    if (this.progress.currentZone === 'east_street') {
+      return 'Explore a rua medieval da ala leste além da Praça do Mercado';
+    }
     if (this.progress.currentZone === 'castle_bridge') {
       return 'Atravesse a ponte sobre o fosso e entre pelo portão do castelo';
     }
     if (this.progress.currentZone === 'castle_courtyard') {
       return 'Explore o pátio de treinamento da guarda real dentro do castelo';
+    }
+    if (isHouseInteriorZone(this.progress.currentZone)) {
+      return HOUSE_INTERIOR_DEFS[this.progress.currentZone].subtitle;
     }
     if (!this.progress.doorUnlocked && !this.progress.hasKey) {
       return 'Procure a chave escondida no estudo';
@@ -3628,11 +4311,15 @@ export class GameEngine {
             ? 'Rua Medieval'
             : this.progress.currentZone === 'west_street_2'
               ? 'Rua Medieval — Curva'
-              : this.progress.currentZone === 'castle_bridge'
-                ? 'Ponte do Castelo'
-                : this.progress.currentZone === 'castle_courtyard'
-                  ? 'Pátio de Treinamento'
-                  : 'Praça do Mercado';
+              : this.progress.currentZone === 'east_street'
+                ? 'Rua Medieval — Ala Leste'
+                : this.progress.currentZone === 'castle_bridge'
+                  ? 'Ponte do Castelo'
+                  : this.progress.currentZone === 'castle_courtyard'
+                    ? 'Pátio de Treinamento'
+                    : isHouseInteriorZone(this.progress.currentZone)
+                      ? HOUSE_INTERIOR_DEFS[this.progress.currentZone].title
+                      : 'Praça do Mercado';
     const objectiveText = this.getObjectiveText();
     const nearestId = this.nearestInteractable?.id ?? null;
 
@@ -3643,6 +4330,7 @@ export class GameEngine {
       this.introCutscene.active ||
       this.plazaArrival.active ||
       this.plazaExit.active ||
+      this.isHouseTransitionBlockingInput() ||
       this.progress.gateTriggered ||
       this.progress.gateFlashPhase === 'flash_in';
     const showPresentDayTitle =
@@ -3701,9 +4389,13 @@ export class GameEngine {
       this.progress.currentZone === 'plaza' ||
       this.progress.currentZone === 'west_street' ||
       this.progress.currentZone === 'west_street_2' ||
+      this.progress.currentZone === 'east_street' ||
       this.progress.currentZone === 'castle_bridge' ||
-      this.progress.currentZone === 'castle_courtyard';
+      this.progress.currentZone === 'castle_courtyard' ||
+      isHouseInteriorZone(this.progress.currentZone);
     const minPlazaCoverZoom = Math.max(rect.width / PLAZA_MAP_W, rect.height / PLAZA_MAP_H);
+    // Keep the exact same locked 16:9 map zoom across Plaza, Streets, Bridge, Courtyard, and all
+    // House Interiors so map scale/aspect never jumps or stretches when entering/exiting doors.
     const baseZoom = isPlaza
       ? Math.max(minPlazaCoverZoom, Math.min(1.42, (minDim / 540) * 1.18))
       : Math.max(1.05, Math.min(1.55, minDim / 520));
@@ -3767,6 +4459,7 @@ export class GameEngine {
         this.introCutscene.active ||
         this.plazaArrival.active ||
         this.plazaExit.active ||
+        this.isHouseTransitionBlockingInput() ||
         this.progress.gateFlashPhase === 'flash_in'
           ? null
           : this.nearestInteractable,
@@ -3778,6 +4471,7 @@ export class GameEngine {
       introCutscene: this.introCutscene,
       plazaArrival: this.plazaArrival,
       plazaExit: this.plazaExit,
+      houseTransition: this.houseTransition,
       keyBindings: this.keyBindings,
     });
 

@@ -1,9 +1,12 @@
 import { LevelDefinition } from './levelData';
 import { renderCastleCourtyardScene } from './courtyardRenderer';
+import { isHouseInteriorZone } from './houseData';
+import { drawHouseDoorTransitionOverlay, renderHouseInteriorScene } from './houseRenderer';
 import {
   drawGateFlashOverlay,
   drawPlazaExitOverlay,
   renderCastleBridgeScene,
+  renderEastStreetScene,
   renderPlazaScene,
   renderWestStreet2Scene,
   renderWestStreetScene,
@@ -23,6 +26,7 @@ import { getEnvironmentPatterns } from './textures';
 import {
   DustMote,
   FloorRegion,
+  HouseDoorTransitionState,
   Interactable,
   INTRO_SLEEP_END,
   INTRO_STARTLE_END,
@@ -66,6 +70,7 @@ export interface RenderContext {
   introCutscene?: IntroCutsceneState;
   plazaArrival?: PlazaArrivalCutsceneState;
   plazaExit?: PlazaExitTransitionState;
+  houseTransition?: HouseDoorTransitionState;
   keyBindings?: KeyBindings;
 }
 
@@ -107,8 +112,10 @@ export function renderScene(rc: RenderContext): void {
     progress.currentZone === 'plaza' ||
     progress.currentZone === 'west_street' ||
     progress.currentZone === 'west_street_2' ||
+    progress.currentZone === 'east_street' ||
     progress.currentZone === 'castle_bridge' ||
-    progress.currentZone === 'castle_courtyard'
+    progress.currentZone === 'castle_courtyard' ||
+    isHouseInteriorZone(progress.currentZone)
   ) {
     const plazaOrStreetParams = {
       ctx,
@@ -126,6 +133,7 @@ export function renderScene(rc: RenderContext): void {
       activeShopId: rc.activeShopId ?? null,
       plazaArrival: rc.plazaArrival,
       plazaExit: rc.plazaExit,
+      houseTransition: rc.houseTransition,
       keyBindings: rc.keyBindings ?? DEFAULT_KEY_BINDINGS,
       deps: {
         drawPixelPlayer,
@@ -141,10 +149,14 @@ export function renderScene(rc: RenderContext): void {
         ) => drawNpcSpeechBubble(c, x, y, text, alpha, maxWidth),
       },
     };
-    if (progress.currentZone === 'west_street') {
+    if (isHouseInteriorZone(progress.currentZone)) {
+      renderHouseInteriorScene(progress.currentZone, plazaOrStreetParams, rc.houseTransition);
+    } else if (progress.currentZone === 'west_street') {
       renderWestStreetScene(plazaOrStreetParams);
     } else if (progress.currentZone === 'west_street_2') {
       renderWestStreet2Scene(plazaOrStreetParams);
+    } else if (progress.currentZone === 'east_street') {
+      renderEastStreetScene(plazaOrStreetParams);
     } else if (progress.currentZone === 'castle_bridge') {
       renderCastleBridgeScene(plazaOrStreetParams);
     } else if (progress.currentZone === 'castle_courtyard') {
@@ -154,6 +166,7 @@ export function renderScene(rc: RenderContext): void {
       drawGateFlashOverlay(ctx, width, height, progress);
     }
     drawPlazaExitOverlay(ctx, width, height, rc.plazaExit);
+    drawHouseDoorTransitionOverlay(ctx, width, height, rc.houseTransition);
     return;
   }
 
@@ -1580,13 +1593,7 @@ function drawProp(
     }
   }
 
-  if (highlighted && !progress.gateTriggered) {
-    const pulse = 0.45 + Math.sin(time * 4.5) * 0.2;
-    ctx.strokeStyle = `rgba(232, 168, 72, ${pulse})`;
-    ctx.lineWidth = 1.75;
-    ctx.strokeRect(prop.x - 2, prop.y - 2, prop.w + 4, prop.h + 4);
-  }
-
+  void highlighted;
   ctx.restore();
 }
 
@@ -1630,7 +1637,7 @@ function resolvePlayerPoseFrame(player: PlayerState): ResolvedPlayerPose {
   }
 
   if (isMoving) {
-    const frameIdx = Math.floor(walkCycle * 6.5) % 4;
+    const frameIdx = Math.floor(walkCycle * 5.4) % 4;
     return { category: 'walk', dir, frameIdx, isCrouching: false };
   }
 
@@ -2206,79 +2213,84 @@ function drawInteractPromptBadge(
 ): void {
   const inputCtx = gamepadManager.getInputContext();
 
-  // 1. Mobile / Touch: dedicated touch-tap (primary) or power-tap (secondary) icon with subtle ripple
+  // 1. Mobile / Touch: compact minimalist tap / power icon with soft ripple
   if (inputCtx.mode === 'touch') {
-    const pulse = 0.5 + 0.5 * Math.sin(time * 4.5);
-    const radius = 12;
+    const pulse = 0.5 + 0.5 * Math.sin(time * 3.8);
+    const radius = 8.8;
 
-    // Outer gentle touch ripple ring
     ctx.strokeStyle = secondary
-      ? `rgba(120, 190, 255, ${0.22 + pulse * 0.25})`
-      : `rgba(244, 206, 118, ${0.22 + pulse * 0.26})`;
-    ctx.lineWidth = 1.1;
+      ? `rgba(130, 194, 255, ${0.18 + pulse * 0.22})`
+      : `rgba(244, 206, 118, ${0.18 + pulse * 0.22})`;
+    ctx.lineWidth = 0.9;
     ctx.beginPath();
-    ctx.arc(cx, cy, radius + 2.2 + pulse * 1.8, 0, Math.PI * 2);
+    ctx.arc(cx, cy, radius + 1.8 + pulse * 1.4, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Dark badge fill
-    ctx.fillStyle = secondary ? 'rgba(12, 24, 42, 0.94)' : 'rgba(24, 18, 10, 0.94)';
-    ctx.strokeStyle = secondary ? 'rgba(116, 184, 255, 0.92)' : 'rgba(242, 198, 102, 0.94)';
-    ctx.lineWidth = 1.5;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+    ctx.beginPath();
+    ctx.arc(cx, cy + 1.1, radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = secondary ? 'rgba(12, 22, 36, 0.88)' : 'rgba(16, 14, 12, 0.88)';
+    ctx.strokeStyle = secondary ? 'rgba(126, 188, 250, 0.88)' : 'rgba(236, 188, 98, 0.9)';
+    ctx.lineWidth = 1.15;
     ctx.beginPath();
     ctx.arc(cx, cy, radius, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
     if (secondary) {
-      // Crisp power-switch icon for TV / desk lamp
-      ctx.strokeStyle = '#9dd0ff';
-      ctx.lineWidth = 1.7;
+      ctx.strokeStyle = '#a4d4ff';
+      ctx.lineWidth = 1.35;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(cx, cy - 5.2);
-      ctx.lineTo(cx, cy - 0.5);
+      ctx.moveTo(cx, cy - 3.8);
+      ctx.lineTo(cx, cy - 0.4);
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(cx, cy + 0.6, 4.4, -Math.PI * 0.28, Math.PI * 1.28);
+      ctx.arc(cx, cy + 0.5, 3.2, -Math.PI * 0.28, Math.PI * 1.28);
       ctx.stroke();
     } else {
-      // Crisp fingertip-tap icon with ripple arc
-      ctx.strokeStyle = 'rgba(247, 212, 132, 0.85)';
-      ctx.lineWidth = 1.25;
+      ctx.strokeStyle = 'rgba(247, 214, 138, 0.85)';
+      ctx.lineWidth = 1.0;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.arc(cx, cy - 2.3, 4.3, Math.PI * 1.12, Math.PI * 1.88);
+      ctx.arc(cx, cy - 1.6, 3.1, Math.PI * 1.12, Math.PI * 1.88);
       ctx.stroke();
 
-      ctx.fillStyle = '#ffe7a6';
+      ctx.fillStyle = '#ffe8ae';
       ctx.beginPath();
-      ctx.arc(cx, cy - 2.2, 1.5, 0, Math.PI * 2);
+      ctx.arc(cx, cy - 1.6, 1.1, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.strokeStyle = '#f8e9c8';
-      ctx.lineWidth = 1.65;
+      ctx.strokeStyle = '#f8ead0';
+      ctx.lineWidth = 1.3;
       ctx.lineJoin = 'round';
       ctx.beginPath();
-      ctx.moveTo(cx, cy - 1.2);
-      ctx.lineTo(cx, cy + 5.2);
-      ctx.moveTo(cx - 2.3, cy + 3.2);
-      ctx.lineTo(cx, cy + 5.4);
-      ctx.lineTo(cx + 2.3, cy + 3.2);
+      ctx.moveTo(cx, cy - 0.8);
+      ctx.lineTo(cx, cy + 3.8);
+      ctx.moveTo(cx - 1.7, cy + 2.3);
+      ctx.lineTo(cx, cy + 4.0);
+      ctx.lineTo(cx + 1.7, cy + 2.3);
       ctx.stroke();
     }
     return;
   }
 
-  // 2. Gamepad mode: Xbox, PlayStation, or Nintendo authentic face button
+  // 2. Gamepad mode: sleek compact Xbox, PlayStation, or Nintendo face button
   if (inputCtx.mode === 'gamepad') {
-    const r = 11.5;
+    const r = 8.2;
     const family = inputCtx.family;
 
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+    ctx.beginPath();
+    ctx.arc(cx, cy + 1.1, r, 0, Math.PI * 2);
+    ctx.fill();
+
     if (family === 'playstation') {
-      // PlayStation Cross (primary) / Square (secondary)
-      ctx.fillStyle = secondary ? 'rgba(25, 13, 28, 0.94)' : 'rgba(11, 18, 30, 0.94)';
-      ctx.strokeStyle = secondary ? 'rgba(232, 128, 216, 0.92)' : 'rgba(116, 178, 255, 0.92)';
-      ctx.lineWidth = 1.5;
+      ctx.fillStyle = secondary ? 'rgba(22, 12, 26, 0.9)' : 'rgba(10, 16, 26, 0.9)';
+      ctx.strokeStyle = secondary ? 'rgba(232, 132, 216, 0.9)' : 'rgba(120, 180, 255, 0.9)';
+      ctx.lineWidth = 1.15;
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.fill();
@@ -2287,82 +2299,85 @@ function drawInteractPromptBadge(
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       if (secondary) {
-        ctx.strokeStyle = '#f090e2';
-        ctx.lineWidth = 1.75;
-        ctx.strokeRect(cx - 4.1, cy - 4.1, 8.2, 8.2);
+        ctx.strokeStyle = '#f094e4';
+        ctx.lineWidth = 1.35;
+        ctx.strokeRect(cx - 2.9, cy - 2.9, 5.8, 5.8);
       } else {
-        ctx.strokeStyle = '#84bcff';
-        ctx.lineWidth = 1.95;
+        ctx.strokeStyle = '#88c0ff';
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.moveTo(cx - 4.2, cy - 4.2);
-        ctx.lineTo(cx + 4.2, cy + 4.2);
-        ctx.moveTo(cx + 4.2, cy - 4.2);
-        ctx.lineTo(cx - 4.2, cy + 4.2);
+        ctx.moveTo(cx - 3.0, cy - 3.0);
+        ctx.lineTo(cx + 3.0, cy + 3.0);
+        ctx.moveTo(cx + 3.0, cy - 3.0);
+        ctx.lineTo(cx - 3.0, cy + 3.0);
         ctx.stroke();
       }
       return;
     }
 
     if (family === 'nintendo') {
-      // Nintendo Switch A (primary) / X (secondary)
-      ctx.fillStyle = secondary ? 'rgba(13, 22, 34, 0.94)' : 'rgba(28, 22, 15, 0.94)';
-      ctx.strokeStyle = secondary ? 'rgba(104, 182, 242, 0.92)' : 'rgba(236, 186, 102, 0.94)';
-      ctx.lineWidth = 1.5;
+      ctx.fillStyle = secondary ? 'rgba(12, 20, 30, 0.9)' : 'rgba(24, 18, 12, 0.9)';
+      ctx.strokeStyle = secondary ? 'rgba(110, 186, 244, 0.9)' : 'rgba(238, 188, 104, 0.92)';
+      ctx.lineWidth = 1.15;
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = secondary ? '#aedcff' : '#ffebc0';
-      ctx.font = '700 11px "JetBrains Mono", monospace';
+      ctx.fillStyle = secondary ? '#b2dfff' : '#ffedc4';
+      ctx.font = '700 8.5px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(secondary ? 'X' : 'A', cx, cy + 0.5);
+      ctx.fillText(secondary ? 'X' : 'A', cx, cy + 0.4);
       return;
     }
 
     // Xbox / Standard: green A (primary) / blue X (secondary)
-    ctx.fillStyle = secondary ? 'rgba(12, 22, 38, 0.94)' : 'rgba(12, 28, 16, 0.94)';
-    ctx.strokeStyle = secondary ? 'rgba(84, 166, 248, 0.94)' : 'rgba(86, 212, 80, 0.94)';
-    ctx.lineWidth = 1.55;
+    ctx.fillStyle = secondary ? 'rgba(10, 20, 34, 0.9)' : 'rgba(10, 24, 14, 0.9)';
+    ctx.strokeStyle = secondary ? 'rgba(88, 170, 248, 0.92)' : 'rgba(88, 214, 84, 0.92)';
+    ctx.lineWidth = 1.15;
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = secondary ? '#94ccff' : '#8bf284';
-    ctx.font = '700 11px "JetBrains Mono", monospace';
+    ctx.fillStyle = secondary ? '#9ad0ff' : '#92f48b';
+    ctx.font = '700 8.5px "JetBrains Mono", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(secondary ? 'X' : 'A', cx, cy + 0.5);
+    ctx.fillText(secondary ? 'X' : 'A', cx, cy + 0.4);
     return;
   }
 
-  // 3. Keyboard / Notebook mode: tactile rounded-square keycap with subtle 3D bottom lip
+  // 3. Keyboard / Notebook mode: sleek, minimalist compact keycap
   const isWide = keyLabel.length > 1;
-  const kw = isWide ? Math.max(24, keyLabel.length * 7 + 10) : 21;
-  const kh = 21;
+  const kw = isWide ? Math.max(19, keyLabel.length * 5.2 + 7) : 15;
+  const kh = 15;
   const kx = cx - kw / 2;
   const ky = cy - kh / 2;
 
-  // Bottom keycap bevel
-  ctx.fillStyle = secondary ? 'rgba(92, 118, 150, 0.72)' : 'rgba(168, 118, 44, 0.78)';
-  drawRoundedRectPath(ctx, kx, ky + 1.8, kw, kh, 4.5);
+  // Soft minimal drop shadow
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+  drawRoundedRectPath(ctx, kx, ky + 1.3, kw, kh, 3.5);
   ctx.fill();
 
-  // Main keycap body
-  ctx.fillStyle = 'rgba(12, 16, 24, 0.95)';
-  ctx.strokeStyle = secondary ? 'rgba(156, 184, 214, 0.88)' : 'rgba(232, 172, 78, 0.9)';
-  ctx.lineWidth = 1.3;
-  drawRoundedRectPath(ctx, kx, ky, kw, kh, 4.5);
+  // Crisp dark translucent keycap body with thin refined rim
+  ctx.fillStyle = 'rgba(11, 14, 21, 0.88)';
+  ctx.strokeStyle = secondary ? 'rgba(148, 188, 224, 0.86)' : 'rgba(232, 182, 92, 0.88)';
+  ctx.lineWidth = 1.05;
+  drawRoundedRectPath(ctx, kx, ky, kw, kh, 3.5);
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = secondary ? '#d8e6f5' : '#f5ddb0';
-  ctx.font = `700 ${isWide ? '9px' : '10.5px'} "JetBrains Mono", monospace`;
+  // Subtle top sheen
+  ctx.fillStyle = secondary ? 'rgba(196, 224, 250, 0.14)' : 'rgba(255, 236, 186, 0.14)';
+  ctx.fillRect(kx + 2.5, ky + 1, kw - 5, 1);
+
+  ctx.fillStyle = secondary ? '#d8ebfa' : '#f7e6c4';
+  ctx.font = `700 ${isWide ? '7.5px' : '8.5px'} "JetBrains Mono", monospace`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(keyLabel, cx, cy + 0.4);
+  ctx.fillText(keyLabel, cx, cy + 0.35);
 }
 
 function drawInteractCue(
@@ -2372,19 +2387,21 @@ function drawInteractCue(
   time: number,
   keyBindings: KeyBindings
 ): void {
-  const bob = Math.sin(time * 4) * 2;
+  const bob = Math.sin(time * 3.4) * 1.2;
   const primaryLabel = formatKeyCode(keyBindings.interact, true);
   const secondaryLabel = formatKeyCode(keyBindings.secondaryInteract, true);
 
   ctx.save();
   if (target && secondaryTarget && target.id === 'examine_tv' && secondaryTarget.id === 'tv_power') {
-    const cx = target.x;
-    const cy = target.y - 36 + bob;
-    drawInteractPromptBadge(ctx, cx - 14, cy, primaryLabel, false, time);
-    drawInteractPromptBadge(ctx, cx + 14, cy, secondaryLabel, true, time);
+    const cx = target.cueX ?? target.x;
+    const cy = (target.cueY ?? target.y - 34) + bob;
+    drawInteractPromptBadge(ctx, cx - 10, cy, primaryLabel, false, time);
+    drawInteractPromptBadge(ctx, cx + 10, cy, secondaryLabel, true, time);
   } else {
     if (target) {
-      drawInteractPromptBadge(ctx, target.x, target.y - 36 + bob, primaryLabel, false, time);
+      const cx = target.cueX ?? target.x;
+      const cy = (target.cueY ?? target.y - 34) + bob;
+      drawInteractPromptBadge(ctx, cx, cy, primaryLabel, false, time);
     }
     if (secondaryTarget) {
       drawInteractPromptBadge(
