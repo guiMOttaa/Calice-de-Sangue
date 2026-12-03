@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { soundEngine } from '../game/audio';
+import { ActiveInputMode, gamepadManager, useInputPromptContext } from '../game/gamepad';
+import { InputGlyph, TouchActionGlyph } from './InputGlyph';
 
 interface CutsceneSkipHoldProps {
   active: boolean;
@@ -11,7 +13,7 @@ interface CutsceneSkipHoldProps {
   keyLabel?: string;
 }
 
-const DEFAULT_HOLD_DURATION_SEC = 3.8;
+const DEFAULT_HOLD_DURATION_SEC = 2.8;
 const RING_RADIUS = 19;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
@@ -23,7 +25,11 @@ export function CutsceneSkipHold({
   keyCode = 'KeyF',
   keyLabel = 'F',
 }: CutsceneSkipHoldProps) {
+  const inputCtx = useInputPromptContext();
   const [holding, setHolding] = useState(false);
+  const [holdSource, setHoldSource] = useState<ActiveInputMode>(() =>
+    isTouch ? 'touch' : inputCtx.mode
+  );
   const [progress, setProgress] = useState(0);
 
   const holdingRef = useRef(false);
@@ -45,10 +51,11 @@ export function CutsceneSkipHold({
 
     skippedRef.current = false;
 
-    const beginHold = () => {
+    const beginHold = (source: ActiveInputMode) => {
       if (skippedRef.current || holdingRef.current) return;
       holdingRef.current = true;
       startTimeRef.current = performance.now();
+      setHoldSource(source);
       setHolding(true);
       setProgress(0);
     };
@@ -64,7 +71,7 @@ export function CutsceneSkipHold({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code !== keyCode || skippedRef.current) return;
       e.preventDefault();
-      beginHold();
+      beginHold('keyboard');
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
@@ -77,7 +84,7 @@ export function CutsceneSkipHold({
       if (e.pointerType === 'mouse') return;
       if (pointerIdRef.current === null) {
         pointerIdRef.current = e.pointerId;
-        beginHold();
+        beginHold('touch');
       }
     };
 
@@ -91,6 +98,23 @@ export function CutsceneSkipHold({
       if (document.hidden) resetHold();
     };
 
+    let gamepadHolding = false;
+    let gpRafId = 0;
+    const pollGamepadHold = () => {
+      if (!skippedRef.current) {
+        const held = gamepadManager.isHeld('confirm') || gamepadManager.isHeld('secondary');
+        if (held && !gamepadHolding) {
+          gamepadHolding = true;
+          beginHold('gamepad');
+        } else if (!held && gamepadHolding) {
+          gamepadHolding = false;
+          resetHold();
+        }
+      }
+      gpRafId = window.requestAnimationFrame(pollGamepadHold);
+    };
+    gpRafId = window.requestAnimationFrame(pollGamepadHold);
+
     window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('keyup', onKeyUp, true);
     window.addEventListener('pointerdown', onPointerDown, true);
@@ -100,6 +124,7 @@ export function CutsceneSkipHold({
     document.addEventListener('visibilitychange', onVisibilityChange);
 
     return () => {
+      window.cancelAnimationFrame(gpRafId);
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('keyup', onKeyUp, true);
       window.removeEventListener('pointerdown', onPointerDown, true);
@@ -157,7 +182,7 @@ export function CutsceneSkipHold({
           exit={{ opacity: 0, scale: 0.9 }}
           transition={{ duration: 0.14, ease: 'easeOut' }}
           aria-live="polite"
-          aria-label="Segure F para pular a cutscene"
+          aria-label="Segure para pular a cutscene"
           className="pointer-events-none fixed right-4 bottom-4 z-50 flex flex-col items-center gap-1 select-none sm:right-6 sm:bottom-6"
         >
           <div className="relative flex h-[52px] w-[52px] items-center justify-center rounded-full bg-[#07090d]/85 shadow-[0_6px_22px_rgba(0,0,0,0.75)] backdrop-blur-[2px]">
@@ -196,7 +221,7 @@ export function CutsceneSkipHold({
                 transform={`rotate(-90 ${cx} ${cy})`}
               />
 
-              {/* Glowing orb traveling around F as it charges */}
+              {/* Glowing orb traveling around icon as it charges */}
               <circle
                 cx={orbX}
                 cy={orbY}
@@ -206,13 +231,22 @@ export function CutsceneSkipHold({
               />
             </svg>
 
-            <span
-              className={`absolute font-mono font-bold tracking-tight text-[#f4e4c1] ${
-                isTouch ? 'text-[10px]' : 'text-sm'
-              }`}
-            >
-              {isTouch ? '>>' : keyLabel}
-            </span>
+            <div className="absolute flex items-center justify-center">
+              {holdSource === 'gamepad' ? (
+                <InputGlyph
+                  action="skip"
+                  mode="gamepad"
+                  family={inputCtx.family}
+                  size="md"
+                />
+              ) : holdSource === 'touch' ? (
+                <TouchActionGlyph variant="skip" size={18} />
+              ) : (
+                <span className="font-mono text-sm font-bold tracking-tight text-[#f4e4c1]">
+                  {keyLabel}
+                </span>
+              )}
+            </div>
           </div>
 
           <span className="text-[10px] font-medium tracking-[0.16em] text-[#b89b6d] uppercase drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">

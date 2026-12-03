@@ -4,9 +4,16 @@ import { RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import {
+  GAMEPAD_PRIORITY,
+  gamepadManager,
+  useGamepadLayer,
+  useInputPromptContext,
+} from '../game/gamepad';
 import { createInspectItemGroup } from '../game/inspectModels';
 import { useTouchViewport } from '../game/touch';
 import { InventoryItem } from '../game/types';
+import { InputGlyph } from './InputGlyph';
 
 interface ItemInspectOverlayProps {
   item: InventoryItem;
@@ -44,6 +51,7 @@ function disposeGroup(group: THREE.Group): void {
 export function ItemInspectOverlay({ item, onClose }: ItemInspectOverlayProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const touch = useTouchViewport();
+  const inputCtx = useInputPromptContext();
   const compact = touch.isShortLandscape;
   const controlsApiRef = useRef<{
     zoomBy: (factor: number) => void;
@@ -76,6 +84,54 @@ export function ItemInspectOverlay({ item, onClose }: ItemInspectOverlayProps) {
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [onClose]);
+
+  useGamepadLayer(GAMEPAD_PRIORITY.ITEM_INSPECT, true, (ev) => {
+    if (ev.type === 'button') {
+      if (ev.action === 'cancel' || ev.action === 'inventory' || ev.action === 'pause') {
+        onClose();
+        return true;
+      }
+      if (ev.action === 'secondary' || ev.action === 'r3') {
+        controlsApiRef.current?.resetView();
+        return true;
+      }
+    }
+    if (ev.type === 'nav' && ev.direction) {
+      if (ev.direction === 'left') controlsApiRef.current?.nudge(0.22, 0);
+      else if (ev.direction === 'right') controlsApiRef.current?.nudge(-0.22, 0);
+      else if (ev.direction === 'up') controlsApiRef.current?.nudge(0, -0.18);
+      else if (ev.direction === 'down') controlsApiRef.current?.nudge(0, 0.18);
+      return true;
+    }
+    return true;
+  });
+
+  useEffect(() => {
+    let rafId = 0;
+    let lastTime = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
+      lastTime = now;
+      const gp = gamepadManager.getSnapshot();
+      if (gp.connected && controlsApiRef.current) {
+        const rx = Math.abs(gp.rightStick.x) >= Math.abs(gp.leftStick.x) ? gp.rightStick.x : gp.leftStick.x;
+        const ry = Math.abs(gp.rightStick.y) >= Math.abs(gp.leftStick.y) ? gp.rightStick.y : gp.leftStick.y;
+        if (Math.abs(rx) > 0.05 || Math.abs(ry) > 0.05) {
+          controlsApiRef.current.nudge(-rx * 2.1 * dt, ry * 1.6 * dt);
+        }
+        const zoomInAmt = Math.max(gp.rtValue, gp.held.rb ? 0.85 : 0);
+        const zoomOutAmt = Math.max(gp.ltValue, gp.held.lb ? 0.85 : 0);
+        if (zoomInAmt > 0.12) {
+          controlsApiRef.current.zoomBy(1 - 0.85 * zoomInAmt * dt);
+        } else if (zoomOutAmt > 0.12) {
+          controlsApiRef.current.zoomBy(1 + 0.85 * zoomOutAmt * dt);
+        }
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, []);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -134,7 +190,7 @@ export function ItemInspectOverlay({ item, onClose }: ItemInspectOverlayProps) {
     rimLight.position.set(-3.8, 1.5, -3.5);
     scene.add(rimLight);
 
-    const itemGroup = createInspectItemGroup(item.id, renderer);
+    const itemGroup = createInspectItemGroup(item.id, renderer, item.secretCode);
     scene.add(itemGroup);
 
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -277,7 +333,7 @@ export function ItemInspectOverlay({ item, onClose }: ItemInspectOverlayProps) {
         container.removeChild(renderer.domElement);
       }
     };
-  }, [item.id]);
+  }, [item.id, item.secretCode]);
 
   const handleZoomOut = useCallback(() => {
     controlsApiRef.current?.zoomBy(1.18);
@@ -405,10 +461,23 @@ export function ItemInspectOverlay({ item, onClose }: ItemInspectOverlayProps) {
           <p className={`leading-relaxed text-[#e8dfd0] ${compact ? 'text-xs' : 'text-sm'}`}>
             {item.inspectDetail ?? item.description}
           </p>
-          <p className="mt-1 font-mono text-[10px] tracking-wide text-[#858e9e]">
-            {touch.isTouch
-              ? 'Arraste com o dedo para girar • Pinça ou botões para aproximar'
-              : 'Arraste com o mouse ou use as setas para girar • Roda do mouse para aproximar'}
+          <p className="mt-1 flex flex-wrap items-center justify-center gap-1.5 font-mono text-[10px] tracking-wide text-[#858e9e]">
+            {inputCtx.mode === 'gamepad' ? (
+              <>
+                <span>Analógico para girar •</span>
+                <InputGlyph action="lt" mode="gamepad" family={inputCtx.family} size="xs" />
+                <InputGlyph action="rt" mode="gamepad" family={inputCtx.family} size="xs" />
+                <span>Zoom •</span>
+                <InputGlyph action="secondary" mode="gamepad" family={inputCtx.family} size="xs" />
+                <span>Centralizar •</span>
+                <InputGlyph action="cancel" mode="gamepad" family={inputCtx.family} size="xs" />
+                <span>Voltar</span>
+              </>
+            ) : touch.isTouch ? (
+              'Arraste com o dedo para girar • Pinça ou botões para aproximar'
+            ) : (
+              'Arraste com o mouse ou use as setas para girar • Roda do mouse para aproximar'
+            )}
           </p>
         </div>
       </div>

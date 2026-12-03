@@ -10,6 +10,7 @@ import { ItemInspectOverlay } from './components/ItemInspectOverlay';
 import { LevelCompleteModal, PauseModal } from './components/ModalScreens';
 import { OpeningCutscene } from './components/OpeningCutscene';
 import { SettingsModal } from './components/SettingsModal';
+import { ShopModal } from './components/ShopModal';
 import { TitleScreen } from './components/TitleScreen';
 import { TouchControls } from './components/TouchControls';
 import { RotateCw } from 'lucide-react';
@@ -17,6 +18,8 @@ import { ColorblindFilterDefs, getColorblindCssFilter } from './game/accessibili
 import { soundEngine } from './game/audio';
 import { initRusticCursors } from './game/cursor';
 import { GameEngine, HAND_SLOT_COUNT, HudSnapshot, MAX_BAG_SLOTS } from './game/engine';
+import { gamepadManager, useInputPromptContext } from './game/gamepad';
+import { preloadPlazaAssets } from './game/plazaRenderer';
 import { loadSavedGame, writeSavedGame } from './game/save';
 import {
   getWorldSubtitleTextClass,
@@ -25,6 +28,7 @@ import {
 } from './game/settings';
 import { useTouchViewport } from './game/touch';
 import {
+  ActiveShopState,
   DialogueState,
   GamePhase,
   GameSaveData,
@@ -37,6 +41,8 @@ import {
 const INITIAL_HUD: HudSnapshot = {
   zoneName: 'Estudo Fechado',
   objectiveText: 'Procure a chave escondida no estudo',
+  currentZone: 'study',
+  plazaCoins: 35,
   hands: Array(HAND_SLOT_COUNT).fill(null),
   bag: Array(MAX_BAG_SLOTS).fill(null),
   activeHandIndex: 0,
@@ -56,6 +62,7 @@ export default function App() {
   const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
   const [subtitle, setSubtitle] = useState<SubtitleCue | null>(null);
   const [dialogue, setDialogue] = useState<DialogueState | null>(null);
+  const [activeShop, setActiveShop] = useState<ActiveShopState | null>(null);
   const [inspectedItem, setInspectedItem] = useState<InventoryItem | null>(null);
   const [settings, setSettings] = useState<GameSettings>(() => loadGameSettings());
   const [pauseSettingsOpen, setPauseSettingsOpen] = useState(false);
@@ -69,6 +76,8 @@ export default function App() {
   const lastPointerPosRef = useRef<{ x: number; y: number } | null>(null);
   const [cursorIdle, setCursorIdle] = useState(false);
   const touch = useTouchViewport();
+  const inputCtx = useInputPromptContext();
+  const isGamepadMode = inputCtx.mode === 'gamepad';
 
   const handleEngineReady = useCallback((engine: GameEngine | null) => {
     engineRef.current = engine;
@@ -76,12 +85,14 @@ export default function App() {
 
   useEffect(() => {
     initRusticCursors();
+    preloadPlazaAssets();
   }, []);
 
   const canAutoHideCursor =
     phase === 'PLAYING' &&
     !hud.inventoryOpen &&
     !dialogue?.active &&
+    !activeShop &&
     !inspectedItem;
 
   useEffect(() => {
@@ -122,6 +133,10 @@ export default function App() {
 
     const onMouseDown = () => wakeCursor();
     const onWheel = () => wakeCursor();
+    const unsubscribeGamepadActivity = gamepadManager.onActivity(() => {
+      clearCursorTimer();
+      setCursorIdle(true);
+    });
 
     scheduleIdleHide();
     window.addEventListener('mousemove', onMouseMove, { passive: true });
@@ -130,6 +145,7 @@ export default function App() {
 
     return () => {
       clearCursorTimer();
+      unsubscribeGamepadActivity();
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('mousedown', onMouseDown);
       window.removeEventListener('wheel', onWheel);
@@ -137,12 +153,12 @@ export default function App() {
   }, [canAutoHideCursor]);
 
   useEffect(() => {
-    const shouldHide = canAutoHideCursor && cursorIdle;
+    const shouldHide = isGamepadMode || (canAutoHideCursor && cursorIdle);
     document.documentElement.classList.toggle('cursor-hidden', shouldHide);
     return () => {
       document.documentElement.classList.remove('cursor-hidden');
     };
-  }, [canAutoHideCursor, cursorIdle]);
+  }, [isGamepadMode, canAutoHideCursor, cursorIdle]);
 
   useEffect(() => {
     saveGameSettings(settings);
@@ -220,8 +236,20 @@ export default function App() {
     if (!save || !engineRef.current) return;
     soundEngine.playUiClick();
     soundEngine.applySettings(settings);
-    soundEngine.startAmbience();
+    soundEngine.stopAmbience();
+    if (
+      save.progress.currentZone === 'plaza' ||
+      save.progress.currentZone === 'west_street' ||
+      save.progress.currentZone === 'west_street_2' ||
+      save.progress.currentZone === 'castle_bridge' ||
+      save.progress.currentZone === 'castle_courtyard'
+    ) {
+      soundEngine.startPlazaAmbience();
+    } else {
+      soundEngine.startAmbience();
+    }
     handleSubtitle(null);
+    setActiveShop(null);
     setInspectedItem(null);
     setPauseSettingsOpen(false);
     setEnteredFromChapters(false);
@@ -333,15 +361,25 @@ export default function App() {
     engineRef.current?.trySecondaryInteractNearest();
   }, []);
 
+  const handleBuyShopWare = useCallback((wareId: string) => {
+    engineRef.current?.buyShopWare(wareId);
+  }, []);
+
+  const handleCloseShop = useCallback(() => {
+    engineRef.current?.closeShop();
+  }, []);
+
   const isAnyCutsceneActive =
     phase === 'OPENING_CUTSCENE' || (phase === 'PLAYING' && hud.cutsceneActive);
 
   const showTouchControls =
     touch.isTouch &&
     !touch.isPortrait &&
+    !isGamepadMode &&
     phase === 'PLAYING' &&
     !hud.cutsceneActive &&
     !dialogue?.active &&
+    !activeShop &&
     !hud.inventoryOpen;
 
   return (
@@ -358,6 +396,7 @@ export default function App() {
         onHudUpdate={setHud}
         onSubtitle={handleSubtitle}
         onDialogueChange={setDialogue}
+        onActiveShopChange={setActiveShop}
         onLevelComplete={handleLevelComplete}
         onPauseRequest={handlePauseRequest}
         onToggleMute={handleToggleMute}
@@ -401,6 +440,7 @@ export default function App() {
               hud={hud}
               keyBindings={settings.controls}
               dialogueActive={Boolean(dialogue?.active)}
+              shopActive={Boolean(activeShop)}
               isTouch={touch.isTouch}
               isShortLandscape={touch.isShortLandscape}
               onSelectHandSlot={handleSelectHandSlot}
@@ -438,7 +478,7 @@ export default function App() {
             )}
           </AnimatePresence>
 
-          {subtitle && !dialogue?.active && !hud.inventoryOpen && (
+          {subtitle && !dialogue?.active && !activeShop && !hud.inventoryOpen && (
             <div
               key={subtitle.id}
               aria-live="polite"
@@ -466,7 +506,7 @@ export default function App() {
             </div>
           )}
 
-          {hud.inventoryOpen && !dialogue?.active && (
+          {hud.inventoryOpen && !dialogue?.active && !activeShop && (
             <InventoryModal
               hands={hud.hands}
               bag={hud.bag}
@@ -481,7 +521,7 @@ export default function App() {
               onClose={handleCloseInventory}
             />
           )}
-          {inspectedItem && !dialogue?.active && (
+          {inspectedItem && !dialogue?.active && !activeShop && (
             <ItemInspectOverlay item={inspectedItem} onClose={() => setInspectedItem(null)} />
           )}
           {dialogue?.active && (
@@ -492,6 +532,15 @@ export default function App() {
               interactKey={settings.controls.interact}
               onAdvance={handleAdvanceDialogue}
               onClose={handleCloseDialogue}
+            />
+          )}
+          {activeShop && !dialogue?.active && (
+            <ShopModal
+              activeShop={activeShop}
+              subtitleSize={settings.subtitleSize}
+              subtitleBgOpacity={settings.subtitleBgOpacity}
+              onBuyWare={handleBuyShopWare}
+              onClose={handleCloseShop}
             />
           )}
         </>

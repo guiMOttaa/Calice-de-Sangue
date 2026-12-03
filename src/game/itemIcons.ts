@@ -147,6 +147,45 @@ function createBackpackIcon(): string {
   return c.toDataURL();
 }
 
+function createSecretCodeNoteIcon(): string {
+  const [c, ctx] = makeIconCanvas();
+  const palette: Record<string, string> = {
+    '.': '',
+    K: '#140f0a',
+    P: '#d9be8a', // Aged medieval parchment highlight
+    p: '#bc9b61', // Mid weathered paper
+    d: '#8a693b', // Scorched / torn border shadow
+    I: '#2a1d14', // Dark quill ink numerals & script
+    R: '#7b241c', // Old crimson ink mark / wax speck
+  };
+
+  const grid = [
+    '........................',
+    '....KKKKK..KKKKKKKK.....',
+    '...KPPPPPKKPPPPPPPPK....',
+    '..KPPPPPPPPPPPPPPPPpK...',
+    '..KPPIIIIIPPPIIIIPPpK...',
+    '...KPpPPPPPPPPPPPPpK....',
+    '..KPPPPPPPPPPPPPPPPpK...',
+    '..KPPIIPPPPIIPPIIPPpK...',
+    '..KPpPPPPPPPPPPPPPPK....',
+    '...KPPIIIIIIIPPPPPPpK...',
+    '..KPPPPPPPPPPPPPPPPpK...',
+    '..KPPpPPIIPPIIPPPPdK....',
+    '..KPPpPPIIPPIIPPpPdK....',
+    '...KPpPPPPPPPPPPpPK.....',
+    '..KPPdPPPPPPPRRPPpK.....',
+    '..KPPPpPPIIPPRRPPpK.....',
+    '...KPPdPPPPPPPPddK......',
+    '....KKddKKKKddddK.......',
+    '........................',
+    '........................',
+  ];
+
+  drawGrid(ctx, grid, palette, 0, 2);
+  return c.toDataURL();
+}
+
 let cachedIcons: Record<InventoryItemId, string> | null = null;
 
 export function getItemIcons(): Record<InventoryItemId, string> {
@@ -155,6 +194,7 @@ export function getItemIcons(): Record<InventoryItemId, string> {
     flashlight: createFlashlightIcon(),
     brass_key: createBrassKeyIcon(),
     backpack_3: createBackpackIcon(),
+    secret_code_note: createSecretCodeNoteIcon(),
   };
   return cachedIcons;
 }

@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Volume2, Captions, Mic, Keyboard, RotateCcw, Eye, AudioLines, X } from 'lucide-react';
 import { motion } from 'motion/react';
 import { COLORBLIND_OPTIONS } from '../game/accessibility';
 import { soundEngine } from '../game/audio';
+import { GAMEPAD_PRIORITY, useGamepadLayer } from '../game/gamepad';
 import {
   DEFAULT_KEY_BINDINGS,
   formatKeyCode,
@@ -72,8 +73,95 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>('audio');
   const [listeningAction, setListeningAction] = useState<ControlAction | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const touch = useTouchViewport();
   const isTouchLandscape = touch.isTouch && !touch.isPortrait;
+
+  useGamepadLayer(GAMEPAD_PRIORITY.SETTINGS, true, (ev) => {
+    const tabs: SettingsTab[] = ['audio', 'colorblind', 'controls'];
+
+    if (ev.type === 'button') {
+      if (ev.action === 'cancel' || ev.action === 'pause') {
+        soundEngine.playUiClick();
+        if (listeningAction) {
+          setListeningAction(null);
+        } else {
+          onClose();
+        }
+        return true;
+      }
+
+      if (ev.action === 'lb' || ev.action === 'rb') {
+        const idx = tabs.indexOf(activeTab);
+        const delta = ev.action === 'rb' ? 1 : -1;
+        soundEngine.playUiClick();
+        setListeningAction(null);
+        setActiveTab(tabs[(idx + delta + tabs.length) % tabs.length]);
+        return true;
+      }
+
+      if (ev.action === 'confirm') {
+        const root = dialogRef.current;
+        if (!root) return true;
+        const activeEl = document.activeElement as HTMLElement | null;
+        if (activeEl && root.contains(activeEl) && activeEl.tagName === 'BUTTON') {
+          activeEl.click();
+        } else {
+          const first = root.querySelector<HTMLElement>(
+            'button:not(:disabled), input[type="range"]:not(:disabled)'
+          );
+          first?.focus();
+        }
+        return true;
+      }
+    }
+
+    if (ev.type === 'nav' && ev.direction) {
+      const root = dialogRef.current;
+      if (!root) return true;
+      const activeEl = document.activeElement as HTMLElement | null;
+
+      // Adjust range sliders smoothly with Left/Right
+      if (
+        activeEl instanceof HTMLInputElement &&
+        activeEl.type === 'range' &&
+        root.contains(activeEl) &&
+        (ev.direction === 'left' || ev.direction === 'right')
+      ) {
+        const step = ev.direction === 'right' ? 5 : -5;
+        const nextVal = Math.max(0, Math.min(100, Number(activeEl.value) + step));
+        const label = activeEl.getAttribute('aria-label');
+        if (label === 'Volume da Música') {
+          onChange({ ...settings, musicVolume: nextVal / 100 });
+        } else if (label === 'Volume das Falas' && settings.mode !== 'subtitled') {
+          onChange({ ...settings, speechVolume: nextVal / 100 });
+        } else if (label === 'Opacidade do Fundo da Legenda') {
+          onChange({ ...settings, subtitleBgOpacity: nextVal / 100 });
+        }
+        return true;
+      }
+
+      const focusables = Array.from(
+        root.querySelectorAll<HTMLElement>(
+          'button:not(:disabled), input[type="range"]:not(:disabled)'
+        )
+      );
+      if (focusables.length === 0) return true;
+      const curIdx = activeEl ? focusables.indexOf(activeEl) : -1;
+      const delta = ev.direction === 'down' || ev.direction === 'right' ? 1 : -1;
+      const nextIdx =
+        curIdx === -1
+          ? 0
+          : (curIdx + delta + focusables.length) % focusables.length;
+      const target = focusables[nextIdx];
+      target.focus();
+      target.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      soundEngine.playUiClick();
+      return true;
+    }
+
+    return true;
+  });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -208,6 +296,7 @@ export function SettingsModal({
       }`}
     >
       <motion.div
+        ref={dialogRef}
         initial={{ opacity: 0, scale: 0.97, y: 6 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}

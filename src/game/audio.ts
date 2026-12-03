@@ -31,6 +31,103 @@ const USER_VOICE_URL = '/assets/aistudio/Grava__o_97704bb7.m4a';
 const WAKE_AUDIO_URL = '/assets/aistudio/1127__1__45f89282.MP3';
 const TV_NEWS_AUDIO_URL = '/assets/aistudio/tv_fa2ac788.MP3';
 
+export interface MerchantVoiceClip {
+  url: string;
+  duration: number;
+  text: string;
+}
+
+export const BLACKSMITH_IDLE_CLIPS: MerchantVoiceClip[] = [
+  {
+    url: '/assets/aistudio/Que_tal_a_gente_fazer_uma_espada_09a954c9.mp3',
+    duration: 6.27,
+    text: 'Que tal a gente fazer uma espada? Mas avisa antes se for pra cortar coisa dura... Hahaha!',
+  },
+  {
+    url: '/assets/aistudio/Se_for_pra_encarar_c2841341.mp3',
+    duration: 3.97,
+    text: 'Se for pra encarar o que anda por aí, melhor vir bem armado.',
+  },
+  {
+    url: '/assets/aistudio/Antigamente_essa_oficina_n_o_ficava_t_o_silenciosa_46b46835.mp3',
+    duration: 4.05,
+    text: 'Antigamente essa oficina não ficava tão silenciosa assim.',
+  },
+  {
+    url: '/assets/aistudio/aqui_t__no_precinho_9bbc54ec.mp3',
+    duration: 4.21,
+    text: 'Opa! Aqui tá no precinho, meu jovem. Dá uma olhada sem compromisso.',
+  },
+];
+
+export const BLACKSMITH_GREETING_CLIP: MerchantVoiceClip = {
+  url: '/assets/aistudio/Opa_como_posso_te_ajudar_hoje_aac2fd12.mp3',
+  duration: 2.27,
+  text: 'Opa, como é que eu posso te ajudar hoje?',
+};
+
+export const BLACKSMITH_PURCHASE_CLIPS: MerchantVoiceClip[] = [
+  {
+    url: '/assets/aistudio/_tima_compra__voc__n_o_vai_se_arrepender._c49573f1.mp3',
+    duration: 3.0,
+    text: 'Ótima compra! Você não vai se arrepender.',
+  },
+  {
+    url: '/assets/aistudio/Excelente._d1548b8a.mp3',
+    duration: 4.68,
+    text: 'Excelente! Que isso te sirva bem mais do que serviu aqui na bancada.',
+  },
+];
+
+export const SCRIBE_GREETING_CLIP: MerchantVoiceClip = {
+  url: '/assets/aistudio/apresenta__o_abd64ce3.mp3',
+  duration: 6.43,
+  text: 'Pois não, viajante. Aproxima-se. Tenho comigo registros que não se acham fácil por aí.',
+};
+
+export const SCRIBE_IDLE_CLIPS: MerchantVoiceClip[] = [
+  {
+    url: '/assets/aistudio/Esse_mapa___bom..._4bbae3a9.mp3',
+    duration: 7.47,
+    text: 'Esse mapa é bom, mas segue o traço com atenção. Nem tudo que tá marcado aí quer ser encontrado.',
+  },
+  {
+    url: '/assets/aistudio/Tinta_fresca__mapa_dobrado_ba4f46ed.mp3',
+    duration: 6.03,
+    text: 'Tinta fresca, mapa dobrado, e uns relatos que tiram o sono. Quer dar uma olhada?',
+  },
+  {
+    url: '/assets/aistudio/Uma_boa_hist_ria_3a349473.mp3',
+    duration: 5.33,
+    text: 'Uma boa história custa menos que uma espada, e às vezes salva mais.',
+  },
+];
+
+export const SCRIBE_PURCHASE_CLIPS: MerchantVoiceClip[] = [
+  {
+    url: '/assets/aistudio/Boa_troca._5285bc5c.mp3',
+    duration: 4.68,
+    text: 'Boa troca. Que isso te leve aonde você precisa ir, rapaz.',
+  },
+  {
+    url: '/assets/aistudio/Fechado_ent_o_ef923e00.mp3',
+    duration: 3.24,
+    text: 'Fechado então. Espero que isso te sirva bem.',
+  },
+];
+
+export const SCRIBE_SECRET_WHISPER_CLIP: MerchantVoiceClip = {
+  url: '/assets/aistudio/fala_secreta_29a0e9bd.mp3',
+  duration: 6.92,
+  text: 'Ei, você aí! Não passa reto não. Acabei de pôr no papel algo que ninguém devia saber.',
+};
+
+export const SCRIBE_SECRET_REVEAL_CLIP: MerchantVoiceClip = {
+  url: '/assets/aistudio/codigo_da_sala_secreta_86e07624.mp3',
+  duration: 14.29,
+  text: 'Eu acabei ouvindo os guardas dizendo sobre a nova sala secreta do rei. Parece que para entrar ela precisa de um código. Eu consegui esse código e eu vou te passar. Dá uma olhada lá e depois me conta o que tem lá dentro.',
+};
+
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private muted = false;
@@ -38,6 +135,10 @@ class SoundEngine {
   private ambienceNodes: AudioNode[] = [];
   private ambienceTimers: number[] = [];
   private ambienceRunning = false;
+  private plazaAmbienceGain: GainNode | null = null;
+  private plazaAmbienceNodes: AudioNode[] = [];
+  private plazaAmbienceTimers: number[] = [];
+  private plazaAmbienceRunning = false;
   private stepToggle = false;
 
   private brownNoiseBuffer: AudioBuffer | null = null;
@@ -58,6 +159,16 @@ class SoundEngine {
   private tvStaticNodes: AudioNode[] = [];
   private tvStaticGain: GainNode | null = null;
   private tvStaticTimer: number | null = null;
+
+  private merchantRawBytes = new Map<string, Promise<ArrayBuffer | null>>();
+  private merchantBuffers = new Map<string, AudioBuffer>();
+  private merchantDecodePromises = new Map<string, Promise<AudioBuffer | null>>();
+  private merchantActiveToken = 0;
+  private merchantVoiceSource: AudioBufferSourceNode | null = null;
+  private merchantVoiceGain: GainNode | null = null;
+  private merchantAnalyser: AnalyserNode | null = null;
+  private merchantAnalyserData: Uint8Array<ArrayBuffer> | null = null;
+  private merchantVoiceEndTimer: number | null = null;
 
   private musicVolume = 0.75;
   private speechVolume = 0.9;
@@ -136,8 +247,22 @@ class SoundEngine {
         0.15
       );
     }
+    if (this.plazaAmbienceGain && this.ctx) {
+      this.plazaAmbienceGain.gain.setTargetAtTime(
+        this.muted ? 0 : 0.095 * this.musicVolume,
+        this.ctx.currentTime,
+        0.15
+      );
+    }
     if (!this.voiceEnabled || this.speechVolume <= 0.005) {
       this.stopActiveVoice();
+      this.stopMerchantVoice();
+    } else if (this.merchantVoiceGain && this.ctx) {
+      this.merchantVoiceGain.gain.setTargetAtTime(
+        this.muted ? 0 : Math.min(1.25, 1.05 * this.speechVolume),
+        this.ctx.currentTime,
+        0.04
+      );
     }
     this.updateTvAudioLevels();
   }
@@ -182,8 +307,16 @@ class SoundEngine {
         0.2
       );
     }
+    if (this.plazaAmbienceGain && this.ctx) {
+      this.plazaAmbienceGain.gain.setTargetAtTime(
+        mute ? 0 : 0.095 * this.musicVolume,
+        this.ctx.currentTime,
+        0.2
+      );
+    }
     if (mute) {
       this.stopActiveVoice();
+      this.stopMerchantVoice();
       this.stopCutsceneEntityDrone();
     }
     this.updateTvAudioLevels();
@@ -384,8 +517,10 @@ class SoundEngine {
 
   public stopAmbience(): void {
     this.stopActiveVoice();
+    this.stopMerchantVoice();
     this.stopCutsceneEntityDrone();
     this.stopTvAudio();
+    this.stopPlazaAmbience();
     if (!this.ambienceRunning) return;
     this.ambienceTimers.forEach((id) => window.clearInterval(id));
     this.ambienceTimers = [];
@@ -402,6 +537,174 @@ class SoundEngine {
     this.ambienceNodes = [];
     this.ambienceGain = null;
     this.ambienceRunning = false;
+  }
+
+  public startPlazaAmbience(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (this.plazaAmbienceRunning) return;
+
+    try {
+      const masterGain = ctx.createGain();
+      masterGain.gain.value = 0.001;
+      masterGain.gain.setTargetAtTime(
+        this.muted ? 0 : 0.095 * this.musicVolume,
+        ctx.currentTime,
+        0.7
+      );
+
+      // Gentle central stone fountain trickle (filtered noise with slow LFO shimmer)
+      const waterSrc = ctx.createBufferSource();
+      waterSrc.buffer = this.getBrownNoiseBuffer(ctx);
+      waterSrc.loop = true;
+
+      const waterBand = ctx.createBiquadFilter();
+      waterBand.type = 'bandpass';
+      waterBand.frequency.value = 1120;
+      waterBand.Q.value = 0.85;
+
+      const waterHi = ctx.createBiquadFilter();
+      waterHi.type = 'highpass';
+      waterHi.frequency.value = 520;
+
+      const waterLfo = ctx.createOscillator();
+      waterLfo.type = 'sine';
+      waterLfo.frequency.value = 0.24;
+      const waterLfoGain = ctx.createGain();
+      waterLfoGain.gain.value = 210;
+      waterLfo.connect(waterLfoGain);
+      waterLfoGain.connect(waterBand.frequency);
+
+      const waterGain = ctx.createGain();
+      waterGain.gain.value = 0.34;
+
+      waterSrc.connect(waterHi);
+      waterHi.connect(waterBand);
+      waterBand.connect(waterGain);
+      waterGain.connect(masterGain);
+
+      // Soft warm sunlit medieval harmonic drone
+      const drone = ctx.createOscillator();
+      drone.type = 'triangle';
+      drone.frequency.value = 146.83; // D3
+      const droneFilter = ctx.createBiquadFilter();
+      droneFilter.type = 'lowpass';
+      droneFilter.frequency.value = 340;
+      const droneGain = ctx.createGain();
+      droneGain.gain.value = 0.14;
+      drone.connect(droneFilter);
+      droneFilter.connect(droneGain);
+      droneGain.connect(masterGain);
+
+      masterGain.connect(this.getOutputDestination(ctx));
+
+      waterSrc.start();
+      waterLfo.start();
+      drone.start();
+
+      this.plazaAmbienceGain = masterGain;
+      this.plazaAmbienceNodes = [waterSrc, waterLfo, drone, masterGain];
+      this.plazaAmbienceRunning = true;
+
+      // Subtle medieval lute notes & distant birdsong in the sunny square
+      const luteNotes = [293.66, 329.63, 349.23, 440.0, 523.25, 587.33];
+      let noteStep = 0;
+      const timer = window.setInterval(() => {
+        if (!this.plazaAmbienceRunning || this.muted || this.musicVolume <= 0.01) return;
+        const r = Math.random();
+        if (r < 0.6) {
+          this.playMedievalLutePluck(luteNotes[noteStep % luteNotes.length]);
+          noteStep = (noteStep + 1 + Math.floor(Math.random() * 2)) % luteNotes.length;
+        }
+        if (Math.random() < 0.45) {
+          this.playDistantBirdChirp();
+        }
+      }, 3600);
+      this.plazaAmbienceTimers.push(timer);
+    } catch {
+      // Ignore audio blocks until gesture
+    }
+  }
+
+  public stopPlazaAmbience(): void {
+    if (!this.plazaAmbienceRunning) return;
+    this.plazaAmbienceTimers.forEach((id) => window.clearInterval(id));
+    this.plazaAmbienceTimers = [];
+    for (const node of this.plazaAmbienceNodes) {
+      try {
+        if ('stop' in node && typeof (node as OscillatorNode).stop === 'function') {
+          (node as OscillatorNode).stop();
+        }
+        node.disconnect();
+      } catch {
+        // Ignore cleanup
+      }
+    }
+    this.plazaAmbienceNodes = [];
+    this.plazaAmbienceGain = null;
+    this.plazaAmbienceRunning = false;
+  }
+
+  private playMedievalLutePluck(freq: number): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const scale = Math.max(0.15, this.musicVolume);
+
+    const osc = ctx.createOscillator();
+    const harm = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, now);
+    harm.type = 'sine';
+    harm.frequency.setValueAtTime(freq * 2, now);
+
+    const harmGain = ctx.createGain();
+    harmGain.gain.value = 0.25;
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1650, now);
+    filter.frequency.exponentialRampToValueAtTime(420, now + 1.2);
+
+    gain.gain.setValueAtTime(0.0008, now);
+    gain.gain.linearRampToValueAtTime(0.036 * scale, now + 0.022);
+    gain.gain.exponentialRampToValueAtTime(0.0005, now + 1.45);
+
+    osc.connect(filter);
+    harm.connect(harmGain);
+    harmGain.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.getOutputDestination(ctx));
+
+    osc.start(now);
+    harm.start(now);
+    osc.stop(now + 1.5);
+    harm.stop(now + 1.5);
+  }
+
+  private playDistantBirdChirp(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const scale = Math.max(0.15, this.musicVolume);
+    const base = 1850 + Math.random() * 650;
+
+    [0, 0.14].forEach((offset, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(base + idx * 140, now + offset);
+      osc.frequency.exponentialRampToValueAtTime(base * 1.28, now + offset + 0.07);
+      gain.gain.setValueAtTime(0.0004, now + offset);
+      gain.gain.linearRampToValueAtTime(0.012 * scale, now + offset + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0004, now + offset + 0.095);
+      osc.connect(gain);
+      gain.connect(this.getOutputDestination(ctx));
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.11);
+    });
   }
 
   private playDistantCreak(): void {
@@ -431,7 +734,7 @@ class SoundEngine {
    * Natural, organic footsteps using pre-filtered brown noise, smooth raised attack,
    * damped low-end boot weight, and stone corridor convolution echo.
    */
-  public playFootstep(surface: 'wood' | 'stone'): void {
+  public playFootstep(surface: 'wood' | 'stone' | 'cobble'): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -448,20 +751,24 @@ class SoundEngine {
 
     const soleFilter = ctx.createBiquadFilter();
     soleFilter.type = 'lowpass';
-    soleFilter.frequency.value = surface === 'wood' ? 380 * pitchVar : 680 * pitchVar;
+    soleFilter.frequency.value =
+      surface === 'wood' ? 380 * pitchVar : surface === 'cobble' ? 880 * pitchVar : 680 * pitchVar;
     soleFilter.Q.value = 0.7;
 
     const soleGain = ctx.createGain();
-    const dur = surface === 'wood' ? 0.095 : 0.075;
+    const dur = surface === 'wood' ? 0.095 : surface === 'cobble' ? 0.068 : 0.075;
     soleGain.gain.setValueAtTime(0.001, now);
-    soleGain.gain.linearRampToValueAtTime(surface === 'wood' ? 0.14 : 0.11, now + 0.011);
+    soleGain.gain.linearRampToValueAtTime(
+      surface === 'wood' ? 0.14 : surface === 'cobble' ? 0.095 : 0.11,
+      now + 0.011
+    );
     soleGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
 
     soleSrc.connect(soleFilter);
     soleFilter.connect(soleGain);
     soleGain.connect(this.getOutputDestination(ctx));
 
-    // Subtle spatial stone corridor tail
+    // Subtle spatial stone corridor tail (skip indoor reverb outdoors on cobblestones)
     if (surface === 'stone') {
       const convolver = ctx.createConvolver();
       convolver.buffer = this.getStoneReverbBuffer(ctx);
@@ -478,11 +785,20 @@ class SoundEngine {
     const heel = ctx.createOscillator();
     const heelGain = ctx.createGain();
     heel.type = 'sine';
-    heel.frequency.setValueAtTime(surface === 'wood' ? 76 * pitchVar : 98 * pitchVar, now);
-    heel.frequency.exponentialRampToValueAtTime(surface === 'wood' ? 34 : 46, now + 0.075);
+    heel.frequency.setValueAtTime(
+      (surface === 'wood' ? 76 : surface === 'cobble' ? 112 : 98) * pitchVar,
+      now
+    );
+    heel.frequency.exponentialRampToValueAtTime(
+      surface === 'wood' ? 34 : surface === 'cobble' ? 54 : 46,
+      now + 0.075
+    );
 
     heelGain.gain.setValueAtTime(0.001, now);
-    heelGain.gain.linearRampToValueAtTime(surface === 'wood' ? 0.095 : 0.055, now + 0.008);
+    heelGain.gain.linearRampToValueAtTime(
+      surface === 'wood' ? 0.095 : surface === 'cobble' ? 0.048 : 0.055,
+      now + 0.008
+    );
     heelGain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
 
     heel.connect(heelGain);
@@ -1633,6 +1949,344 @@ class SoundEngine {
     ghostGain.connect(reverb);
     ghost.start(now);
     ghost.stop(now + 2.55);
+  }
+
+  public playGateFlashTransition(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Luminous radiant swell + golden wind rush
+    const wind = ctx.createBufferSource();
+    wind.buffer = this.getBrownNoiseBuffer(ctx);
+    const windFilter = ctx.createBiquadFilter();
+    windFilter.type = 'bandpass';
+    windFilter.frequency.setValueAtTime(220, now);
+    windFilter.frequency.exponentialRampToValueAtTime(1650, now + 0.95);
+    windFilter.frequency.exponentialRampToValueAtTime(420, now + 2.3);
+    windFilter.Q.value = 1.1;
+    const windGain = ctx.createGain();
+    windGain.gain.setValueAtTime(0.001, now);
+    windGain.gain.linearRampToValueAtTime(0.22, now + 0.85);
+    windGain.gain.exponentialRampToValueAtTime(0.0008, now + 2.4);
+    wind.connect(windFilter);
+    windFilter.connect(windGain);
+    windGain.connect(this.getOutputDestination(ctx));
+    wind.start(now, 0, 2.45);
+
+    [293.66, 440.0, 587.33, 880.0].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(freq * 0.96, now);
+      osc.frequency.linearRampToValueAtTime(freq, now + 0.95);
+      gain.gain.setValueAtTime(0.0008, now);
+      gain.gain.linearRampToValueAtTime(0.065 / (1 + idx * 0.25), now + 0.78);
+      gain.gain.exponentialRampToValueAtTime(0.0005, now + 2.4);
+      osc.connect(gain);
+      gain.connect(this.getOutputDestination(ctx));
+      osc.start(now);
+      osc.stop(now + 2.45);
+    });
+  }
+
+  public playGateDoorOpen(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const volScale = Math.max(0.25, this.musicVolume);
+
+    // Heavy iron latch release click
+    const latch = ctx.createOscillator();
+    const latchGain = ctx.createGain();
+    latch.type = 'triangle';
+    latch.frequency.setValueAtTime(240, now);
+    latch.frequency.exponentialRampToValueAtTime(75, now + 0.08);
+    latchGain.gain.setValueAtTime(0.11 * volScale, now);
+    latchGain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    latch.connect(latchGain);
+    latchGain.connect(this.getOutputDestination(ctx));
+    latch.start(now);
+    latch.stop(now + 0.1);
+
+    // Deep oak timber groan as twin doors swing open
+    const groan = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+    groan.type = 'sawtooth';
+    groan.frequency.setValueAtTime(76, now + 0.04);
+    groan.frequency.linearRampToValueAtTime(98, now + 0.28);
+    groan.frequency.exponentialRampToValueAtTime(58, now + 0.62);
+    filter.type = 'bandpass';
+    filter.frequency.value = 185;
+    filter.Q.value = 2.4;
+    gain.gain.setValueAtTime(0.001, now + 0.04);
+    gain.gain.linearRampToValueAtTime(0.08 * volScale, now + 0.14);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.65);
+
+    groan.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.getOutputDestination(ctx));
+    groan.start(now + 0.04);
+    groan.stop(now + 0.68);
+  }
+
+  public playBodyFallThud(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const volScale = Math.max(0.25, this.musicVolume);
+
+    // Heavy dull impact against cobblestones
+    const thump = ctx.createOscillator();
+    const thumpGain = ctx.createGain();
+    thump.type = 'sine';
+    thump.frequency.setValueAtTime(108, now);
+    thump.frequency.exponentialRampToValueAtTime(34, now + 0.19);
+    thumpGain.gain.setValueAtTime(0.001, now);
+    thumpGain.gain.linearRampToValueAtTime(0.24 * volScale, now + 0.012);
+    thumpGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.22);
+    thump.connect(thumpGain);
+    thumpGain.connect(this.getOutputDestination(ctx));
+    thump.start(now);
+    thump.stop(now + 0.24);
+
+    // Coat & leather scrape on stone
+    const scrape = ctx.createBufferSource();
+    scrape.buffer = this.getBrownNoiseBuffer(ctx);
+    const scrapeFilter = ctx.createBiquadFilter();
+    scrapeFilter.type = 'lowpass';
+    scrapeFilter.frequency.setValueAtTime(640, now);
+    scrapeFilter.frequency.exponentialRampToValueAtTime(190, now + 0.18);
+    const scrapeGain = ctx.createGain();
+    scrapeGain.gain.setValueAtTime(0.001, now);
+    scrapeGain.gain.linearRampToValueAtTime(0.16 * volScale, now + 0.014);
+    scrapeGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.21);
+    scrape.connect(scrapeFilter);
+    scrapeFilter.connect(scrapeGain);
+    scrapeGain.connect(this.getOutputDestination(ctx));
+    scrape.start(now, 0.05, 0.24);
+  }
+
+  public playGateVanish(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    const chimeFreqs = [659.25, 523.25, 392.0];
+    chimeFreqs.forEach((f, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, now + i * 0.09);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.72, now + i * 0.09 + 0.65);
+      gain.gain.setValueAtTime(0.001, now + i * 0.09);
+      gain.gain.linearRampToValueAtTime(0.045, now + i * 0.09 + 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.0005, now + i * 0.09 + 0.75);
+      osc.connect(gain);
+      gain.connect(this.getOutputDestination(ctx));
+      osc.start(now + i * 0.09);
+      osc.stop(now + i * 0.09 + 0.8);
+    });
+  }
+
+  public playShopChime(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [587.33, 880.0].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now + i * 0.07);
+      gain.gain.setValueAtTime(0.001, now + i * 0.07);
+      gain.gain.linearRampToValueAtTime(0.055, now + i * 0.07 + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0006, now + i * 0.07 + 0.42);
+      osc.connect(gain);
+      gain.connect(this.getOutputDestination(ctx));
+      osc.start(now + i * 0.07);
+      osc.stop(now + i * 0.07 + 0.45);
+    });
+  }
+
+  public playCoinChime(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [987.77, 1318.51].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + i * 0.055);
+      gain.gain.setValueAtTime(0.001, now + i * 0.055);
+      gain.gain.linearRampToValueAtTime(0.065, now + i * 0.055 + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0005, now + i * 0.055 + 0.28);
+      osc.connect(gain);
+      gain.connect(this.getOutputDestination(ctx));
+      osc.start(now + i * 0.055);
+      osc.stop(now + i * 0.055 + 0.3);
+    });
+  }
+
+  public prefetchPlazaMerchantVoices(): void {
+    if (typeof fetch === 'undefined') return;
+    const allClips = [
+      BLACKSMITH_GREETING_CLIP,
+      ...BLACKSMITH_IDLE_CLIPS,
+      ...BLACKSMITH_PURCHASE_CLIPS,
+      SCRIBE_GREETING_CLIP,
+      ...SCRIBE_IDLE_CLIPS,
+      ...SCRIBE_PURCHASE_CLIPS,
+      SCRIBE_SECRET_WHISPER_CLIP,
+      SCRIBE_SECRET_REVEAL_CLIP,
+    ];
+    for (const clip of allClips) {
+      if (!this.merchantRawBytes.has(clip.url)) {
+        const p = fetch(clip.url)
+          .then((res) => (res.ok ? res.arrayBuffer() : null))
+          .catch(() => null);
+        this.merchantRawBytes.set(clip.url, p);
+      }
+    }
+  }
+
+  private async ensureMerchantBuffer(url: string, ctx: AudioContext): Promise<AudioBuffer | null> {
+    const cached = this.merchantBuffers.get(url);
+    if (cached) return cached;
+
+    const existingPromise = this.merchantDecodePromises.get(url);
+    if (existingPromise) return existingPromise;
+
+    this.prefetchPlazaMerchantVoices();
+    let rawPromise = this.merchantRawBytes.get(url);
+    if (!rawPromise && typeof fetch !== 'undefined') {
+      rawPromise = fetch(url)
+        .then((res) => (res.ok ? res.arrayBuffer() : null))
+        .catch(() => null);
+      this.merchantRawBytes.set(url, rawPromise);
+    }
+    if (!rawPromise) return null;
+
+    const decodePromise = rawPromise
+      .then((bytes) => (bytes ? ctx.decodeAudioData(bytes.slice(0)) : null))
+      .then((buf) => {
+        if (buf) this.merchantBuffers.set(url, buf);
+        return buf;
+      })
+      .catch(() => null);
+
+    this.merchantDecodePromises.set(url, decodePromise);
+    return decodePromise;
+  }
+
+  public stopMerchantVoice(): void {
+    this.merchantActiveToken += 1;
+    if (this.merchantVoiceEndTimer !== null) {
+      window.clearTimeout(this.merchantVoiceEndTimer);
+      this.merchantVoiceEndTimer = null;
+    }
+    if (this.merchantVoiceSource) {
+      try {
+        this.merchantVoiceSource.onended = null;
+        this.merchantVoiceSource.stop();
+        this.merchantVoiceSource.disconnect();
+      } catch {
+        // Ignore already stopped source
+      }
+      this.merchantVoiceSource = null;
+    }
+    if (this.merchantVoiceGain) {
+      try {
+        this.merchantVoiceGain.disconnect();
+      } catch {
+        // Ignore cleanup
+      }
+      this.merchantVoiceGain = null;
+    }
+    if (this.merchantAnalyser) {
+      try {
+        this.merchantAnalyser.disconnect();
+      } catch {
+        // Ignore cleanup
+      }
+      this.merchantAnalyser = null;
+    }
+    this.merchantAnalyserData = null;
+  }
+
+  public async playMerchantVoice(
+    url: string,
+    durationSec: number,
+    onEnded?: () => void
+  ): Promise<void> {
+    this.stopMerchantVoice();
+    if (this.muted || !this.voiceEnabled || this.speechVolume <= 0.005) {
+      return;
+    }
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    const token = this.merchantActiveToken;
+    const buffer = await this.ensureMerchantBuffer(url, ctx);
+    if (
+      !buffer ||
+      token !== this.merchantActiveToken ||
+      this.muted ||
+      !this.voiceEnabled ||
+      this.speechVolume <= 0.005
+    ) {
+      return;
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+
+    const gain = ctx.createGain();
+    gain.gain.value = Math.min(1.25, 1.05 * this.speechVolume);
+
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 128;
+    analyser.smoothingTimeConstant = 0.42;
+
+    src.connect(gain);
+    gain.connect(analyser);
+    analyser.connect(this.getOutputDestination(ctx));
+
+    this.merchantVoiceSource = src;
+    this.merchantVoiceGain = gain;
+    this.merchantAnalyser = analyser;
+    this.merchantAnalyserData = new Uint8Array(new ArrayBuffer(analyser.fftSize));
+
+    const finish = () => {
+      if (token !== this.merchantActiveToken) return;
+      this.stopMerchantVoice();
+      onEnded?.();
+    };
+
+    src.onended = finish;
+    src.start(ctx.currentTime);
+
+    const safeDur = Math.max(durationSec, buffer.duration) + 0.3;
+    this.merchantVoiceEndTimer = window.setTimeout(finish, safeDur * 1000);
+  }
+
+  /**
+   * Returns 0..1 normalized live vocal amplitude for audio-synced lip-sync,
+   * or -1 if no merchant voice analyser is currently active.
+   */
+  public getMerchantMouthLevel(): number {
+    if (!this.merchantAnalyser || !this.merchantAnalyserData || !this.merchantVoiceSource) {
+      return -1;
+    }
+    this.merchantAnalyser.getByteTimeDomainData(this.merchantAnalyserData);
+    let sumSq = 0;
+    const len = this.merchantAnalyserData.length;
+    for (let i = 0; i < len; i++) {
+      const v = (this.merchantAnalyserData[i] - 128) / 128;
+      sumSq += v * v;
+    }
+    const rms = Math.sqrt(sumSq / Math.max(1, len));
+    return Math.min(1, rms * 5.2);
   }
 
   public playUiClick(): void {

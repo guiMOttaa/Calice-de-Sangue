@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pause } from 'lucide-react';
+import { Coins, Pause } from 'lucide-react';
 import { HudSnapshot } from '../game/engine';
 import { getItemIcons } from '../game/itemIcons';
 import { formatKeyCode } from '../game/settings';
@@ -9,6 +9,7 @@ interface HudOverlayProps {
   hud: HudSnapshot;
   keyBindings: KeyBindings;
   dialogueActive?: boolean;
+  shopActive?: boolean;
   isTouch?: boolean;
   isShortLandscape?: boolean;
   onSelectHandSlot: (index: number) => void;
@@ -79,6 +80,7 @@ export function HudOverlay({
   hud,
   keyBindings,
   dialogueActive = false,
+  shopActive = false,
   isTouch = false,
   isShortLandscape = false,
   onSelectHandSlot,
@@ -177,6 +179,18 @@ export function HudOverlay({
         </div>
 
         <div className="pointer-events-auto flex items-center gap-2">
+          {hud.currentZone === 'plaza' && (
+            <div
+              title="Moedas na algibeira"
+              className={`flex items-center gap-1.5 border border-[#d8a24a]/45 bg-[#0c0f14]/90 font-mono font-semibold text-[#f3cf7a] tabular-nums shadow-[0_4px_12px_rgba(0,0,0,0.45)] ${
+                isShortLandscape ? 'h-9 px-2.5 text-xs' : 'h-10 px-3 text-xs sm:text-sm'
+              }`}
+            >
+              <Coins className="h-3.5 w-3.5 text-[#e6b665]" />
+              <span>{hud.plazaCoins}</span>
+            </div>
+          )}
+
           {/* Small, rounded top-right Backpack indicator & Inventory trigger */}
           <button
             type="button"
@@ -220,7 +234,7 @@ export function HudOverlay({
       </div>
 
       {/* Bottom-Centered Compact 3-Slot Hand Hotbar (auto-hides smoothly when idle) */}
-      {!dialogueActive && !hud.inventoryOpen && (
+      {!dialogueActive && !shopActive && !hud.inventoryOpen && (
         <div className="flex justify-center pb-0.5">
           <div
             aria-label="Mãos do personagem"

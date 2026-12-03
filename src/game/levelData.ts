@@ -1,4 +1,9 @@
 import {
+  createPlazaInteractables,
+  createPlazaProps,
+  createWestStreetInteractables,
+} from './plazaData';
+import {
   FloorRegion,
   Interactable,
   KeySpotId,
@@ -29,6 +34,9 @@ export interface LevelDefinition {
   wallSightSegments: Segment[];
   propSightSegments: Segment[];
   doorSightSegment: Segment;
+  plazaProps: PropEntity[];
+  plazaInteractables: Interactable[];
+  westStreetInteractables: Interactable[];
 }
 
 function rectToSightSegments(x: number, y: number, w: number, h: number, id?: string): Segment[] {
@@ -644,5 +652,8 @@ export function createLevelOne(): LevelDefinition {
     wallSightSegments,
     propSightSegments,
     doorSightSegment,
+    plazaProps: createPlazaProps(),
+    plazaInteractables: createPlazaInteractables(),
+    westStreetInteractables: createWestStreetInteractables(),
   };
 }

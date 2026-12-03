@@ -1,12 +1,85 @@
-import { NPC_VOICE_CLIPS, soundEngine } from './audio';
+import {
+  BLACKSMITH_GREETING_CLIP,
+  BLACKSMITH_IDLE_CLIPS,
+  BLACKSMITH_PURCHASE_CLIPS,
+  NPC_VOICE_CLIPS,
+  SCRIBE_GREETING_CLIP,
+  SCRIBE_IDLE_CLIPS,
+  SCRIBE_PURCHASE_CLIPS,
+  SCRIBE_SECRET_REVEAL_CLIP,
+  SCRIBE_SECRET_WHISPER_CLIP,
+  soundEngine,
+} from './audio';
+import { GAMEPAD_PRIORITY, GamepadEvent, gamepadManager } from './gamepad';
 import { createLevelOne, KEY_HIDING_SPOTS, LevelDefinition } from './levelData';
+import {
+  CASTLE_BRIDGE_CENTER_X,
+  CASTLE_BRIDGE_CENTER_Y,
+  CASTLE_BRIDGE_MAP_H,
+  CASTLE_BRIDGE_MAP_W,
+  CASTLE_BRIDGE_MAP_X,
+  CASTLE_BRIDGE_MAP_Y,
+  CASTLE_BRIDGE_SPAWN_NORTH_X,
+  CASTLE_BRIDGE_SPAWN_NORTH_Y,
+  CASTLE_BRIDGE_SPAWN_SOUTH_X,
+  CASTLE_BRIDGE_SPAWN_SOUTH_Y,
+  CASTLE_COURTYARD_CENTER_X,
+  CASTLE_COURTYARD_CENTER_Y,
+  CASTLE_COURTYARD_COLLIDERS,
+  CASTLE_COURTYARD_MAP_H,
+  CASTLE_COURTYARD_MAP_W,
+  CASTLE_COURTYARD_MAP_X,
+  CASTLE_COURTYARD_MAP_Y,
+  CASTLE_COURTYARD_SPAWN_SOUTH_X,
+  CASTLE_COURTYARD_SPAWN_SOUTH_Y,
+  clampCastleBridgePlayerPosition,
+  clampCastleCourtyardPlayerPosition,
+  clampPlazaPlayerPosition,
+  clampWestStreet2PlayerPosition,
+  clampWestStreetPlayerPosition,
+  createInitialPlazaNpcs,
+  PLAZA_ARRIVAL_START_Y,
+  PLAZA_CENTER_X,
+  PLAZA_CENTER_Y,
+  PLAZA_MAP_H,
+  PLAZA_MAP_W,
+  PLAZA_MAP_X,
+  PLAZA_MAP_Y,
+  PLAZA_SHOPS,
+  PLAZA_SPAWN_X,
+  PLAZA_SPAWN_Y,
+  WEST_STREET_2_CENTER_X,
+  WEST_STREET_2_CENTER_Y,
+  WEST_STREET_2_MAP_H,
+  WEST_STREET_2_MAP_W,
+  WEST_STREET_2_MAP_X,
+  WEST_STREET_2_MAP_Y,
+  WEST_STREET_2_SPAWN_EAST_X,
+  WEST_STREET_2_SPAWN_EAST_Y,
+  WEST_STREET_2_SPAWN_NORTH_X,
+  WEST_STREET_2_SPAWN_NORTH_Y,
+  WEST_STREET_CENTER_X,
+  WEST_STREET_CENTER_Y,
+  WEST_STREET_MAP_H,
+  WEST_STREET_MAP_W,
+  WEST_STREET_MAP_X,
+  WEST_STREET_MAP_Y,
+  WEST_STREET_SPAWN_WEST_X,
+  WEST_STREET_SPAWN_X,
+  WEST_STREET_SPAWN_Y,
+} from './plazaData';
+import { preloadPlazaAssets } from './plazaRenderer';
+import { loadBlacksmithPortraitFrames, loadScribePortraitFrames } from './portraits';
 import { renderScene } from './renderer';
 import { DEFAULT_KEY_BINDINGS } from './settings';
 import {
+  ActiveShopState,
   DialogueState,
   DustMote,
   GamePhase,
   GameSaveData,
+  GATE_FLASH_IN_DURATION,
+  GATE_FLASH_OUT_DURATION,
   Interactable,
   INTRO_SLEEP_END,
   INTRO_STARTLE_END,
@@ -18,12 +91,19 @@ import {
   KeyBindings,
   KeySpotId,
   LevelProgress,
+  PlazaArrivalCutsceneState,
+  PlazaExitDestination,
+  PlazaExitSide,
+  PlazaExitTransitionState,
+  PlazaNpc,
+  PlazaShopId,
   PlayerState,
   Rect,
   SecondaryInteractTarget,
   Segment,
   SubtitleCue,
   Vec2,
+  ZoneId,
 } from './types';
 import { computeVisibilityPolygon } from './visibility';
 
@@ -38,6 +118,8 @@ const DESK_STAND_Y = 164;
 export interface HudSnapshot {
   zoneName: string;
   objectiveText: string;
+  currentZone: ZoneId;
+  plazaCoins: number;
   hands: (InventoryItem | null)[];
   bag: (InventoryItem | null)[];
   activeHandIndex: number;
@@ -56,6 +138,7 @@ export interface EngineCallbacks {
   onHudUpdate: (hud: HudSnapshot) => void;
   onSubtitle: (cue: SubtitleCue | null) => void;
   onDialogueChange: (dialogue: DialogueState | null) => void;
+  onActiveShopChange?: (shop: ActiveShopState | null) => void;
   onLevelComplete: () => void;
   onPauseRequest: () => void;
   onToggleMute: () => void;
@@ -134,6 +217,8 @@ export class GameEngine {
   private heldKeys = new Set<string>();
   private touchMoveX = 0;
   private touchMoveY = 0;
+  private flashlightManualOff = false;
+  private unsubscribeGamepad: (() => void) | null = null;
   private phase: GamePhase = 'TITLE';
   private rafId: number | null = null;
   private lastTime = 0;
@@ -150,6 +235,20 @@ export class GameEngine {
   private dialogueVoiceTimer = 0;
   private tvPlaybackTimer = 0;
   private tvSubtitleIndex = -1;
+  private plazaNpcs: PlazaNpc[] = createInitialPlazaNpcs();
+  private activeShop: ActiveShopState | null = null;
+  private shopSpeechTimer = 0;
+  private shopSpeechCounter = 0;
+  private plazaAmbientCooldown = 3.2;
+  private plazaNpcNearTimer = 0;
+  private plazaNpcIdleTimer = 0;
+  private lastPlazaAmbientSpeaker: 'blacksmith' | 'scribe' | null = null;
+  private lastBlacksmithIdleClip = -1;
+  private lastBlacksmithPurchaseClip = -1;
+  private lastScribeIdleClip = -1;
+  private lastScribePurchaseClip = -1;
+  private scribeTurnCount = 0;
+  private scribeSecretWindowTimer = 0;
   private introCutscene: IntroCutsceneState = {
     active: false,
     phase: 'none',
@@ -157,6 +256,25 @@ export class GameEngine {
     wakeAudioTriggered: false,
     wakeSubtitleTriggered: false,
   };
+  private plazaArrival: PlazaArrivalCutsceneState = {
+    active: false,
+    phase: 'none',
+    timer: 0,
+    impactTriggered: false,
+    riseDustTriggered: false,
+  };
+  private plazaExit: PlazaExitTransitionState = {
+    active: false,
+    side: 'west',
+    destination: 'west_street',
+    swapped: false,
+    phase: 'none',
+    timer: 0,
+    startX: PLAZA_SPAWN_X,
+    startY: PLAZA_SPAWN_Y,
+    stepAccum: 0,
+  };
+  private zoneTransitionCooldown = 0;
 
   constructor(canvas: HTMLCanvasElement, callbacks: EngineCallbacks) {
     this.canvas = canvas;
@@ -188,6 +306,12 @@ export class GameEngine {
     this.cameraY = this.player.y;
     this.initDustMotes();
     soundEngine.prefetchWakeAudioBytes();
+    preloadPlazaAssets();
+    void loadBlacksmithPortraitFrames();
+    void loadScribePortraitFrames();
+    this.unsubscribeGamepad = gamepadManager.subscribe(GAMEPAD_PRIORITY.GAMEPLAY, (ev) =>
+      this.handleGamepadEvent(ev)
+    );
   }
 
   private pickDifferentKeySpot(): KeySpotId {
@@ -252,12 +376,24 @@ export class GameEngine {
       deskLampOn: true,
       gateTriggered: false,
       gateTransitionTimer: 0,
+      gateFlashPhase: 'none',
+      gateFlashTimer: 0,
+      arrivalGatePhase: 'none',
+      arrivalGateTimer: 0,
+      arrivalGateOpenAmount: 0,
+      plazaGatewayLightAlpha: 0,
+      plazaCoins: 35,
+      purchasedWares: new Set<string>(),
+      visitedShops: new Set<string>(),
+      secretRoomCode: String(1000 + Math.floor(Math.random() * 9000)),
+      scribeSecretCompleted: false,
       currentZone: 'study',
       inspectedIds: new Set<string>(),
       npcSpokenOnce: false,
       npcTalkCount: 0,
       npcSpeechBubble: null,
       npcSpeechTimer: 0,
+      npcSpeechAnchor: null,
     };
   }
 
@@ -313,6 +449,7 @@ export class GameEngine {
       this.touchMoveY = 0;
       this.inventoryOpen = false;
       soundEngine.stopWakeVoice();
+      soundEngine.stopMerchantVoice();
       if (phase === 'PAUSED') {
         soundEngine.pauseTvAudio();
       } else {
@@ -328,6 +465,9 @@ export class GameEngine {
       if (this.dialogue?.active) {
         this.closeDialogue();
       }
+      if (this.activeShop) {
+        this.closeShop(true);
+      }
       this.emitHudSnapshot();
     }
   }
@@ -340,9 +480,11 @@ export class GameEngine {
     this.player.facingX = 0;
     this.player.facingY = -1;
     this.progress = this.createInitialProgress();
+    this.plazaNpcs = createInitialPlazaNpcs();
     this.hands = Array(HAND_SLOT_COUNT).fill(null);
     this.bag = Array(MAX_BAG_SLOTS).fill(null);
     this.activeHandIndex = 0;
+    this.flashlightManualOff = false;
     this.inventoryOpen = false;
     this.introCutscene = {
       active: true,
@@ -351,10 +493,29 @@ export class GameEngine {
       wakeAudioTriggered: false,
       wakeSubtitleTriggered: false,
     };
+    this.plazaArrival = {
+      active: false,
+      phase: 'none',
+      timer: 0,
+      impactTriggered: false,
+      riseDustTriggered: false,
+    };
+    this.plazaExit = {
+      active: false,
+      side: 'west',
+      destination: 'west_street',
+      swapped: false,
+      phase: 'none',
+      timer: 0,
+      startX: PLAZA_SPAWN_X,
+      startY: PLAZA_SPAWN_Y,
+      stepAccum: 0,
+    };
     this.cameraX = 136;
     this.cameraY = 128;
     this.shakeTimer = 0;
     this.gateWalkTimer = 0;
+    this.zoneTransitionCooldown = 0;
     this.nearestInteractable = null;
     this.nearestSecondaryTarget = null;
     this.lastHudSignature = '';
@@ -363,17 +524,51 @@ export class GameEngine {
     this.touchMoveY = 0;
     this.tvPlaybackTimer = 0;
     this.tvSubtitleIndex = -1;
+    this.shopSpeechTimer = 0;
+    this.plazaAmbientCooldown = 3.2;
+    this.plazaNpcNearTimer = 0;
+    this.plazaNpcIdleTimer = 0;
+    this.lastPlazaAmbientSpeaker = null;
+    this.lastBlacksmithIdleClip = -1;
+    this.lastBlacksmithPurchaseClip = -1;
+    this.lastScribeIdleClip = -1;
+    this.lastScribePurchaseClip = -1;
+    this.scribeTurnCount = 0;
+    this.scribeSecretWindowTimer = 0;
     soundEngine.stopTvAudio();
+    soundEngine.stopMerchantVoice();
+    soundEngine.stopPlazaAmbience();
     this.callbacks.onSubtitle(null);
     this.closeDialogue();
+    this.closeShop(true);
     this.emitHudSnapshot();
   }
 
   public exportSaveData(): GameSaveData {
-    const safeX = this.introCutscene.active ? DESK_STAND_X : this.player.x;
-    const safeY = this.introCutscene.active ? DESK_STAND_Y : this.player.y;
+    const safeX = this.introCutscene.active
+      ? DESK_STAND_X
+      : this.plazaArrival.active || this.plazaExit.active
+        ? PLAZA_SPAWN_X
+        : this.player.x;
+    const safeY = this.introCutscene.active
+      ? DESK_STAND_Y
+      : this.plazaArrival.active || this.plazaExit.active
+        ? PLAZA_SPAWN_Y
+        : this.player.y;
     const zoneName =
-      this.progress.currentZone === 'study' ? 'Estudo Fechado' : 'Corredor Sombrio';
+      this.progress.currentZone === 'study'
+        ? 'Estudo Fechado'
+        : this.progress.currentZone === 'corridor'
+          ? 'Corredor Sombrio'
+          : this.progress.currentZone === 'west_street'
+            ? 'Rua Medieval'
+            : this.progress.currentZone === 'west_street_2'
+              ? 'Rua Medieval — Curva'
+              : this.progress.currentZone === 'castle_bridge'
+                ? 'Ponte do Castelo'
+                : this.progress.currentZone === 'castle_courtyard'
+                  ? 'Pátio de Treinamento'
+                  : 'Praça do Mercado';
 
     return {
       version: 1,
@@ -417,6 +612,13 @@ export class GameEngine {
         inspectedIds: Array.from(this.progress.inspectedIds),
         npcSpokenOnce: this.progress.npcSpokenOnce,
         npcTalkCount: this.progress.npcTalkCount,
+        arrivalGatePhase: this.progress.arrivalGatePhase,
+        plazaGatewayLightAlpha: 0,
+        plazaCoins: this.progress.plazaCoins,
+        purchasedWares: Array.from(this.progress.purchasedWares),
+        visitedShops: Array.from(this.progress.visitedShops),
+        secretRoomCode: this.progress.secretRoomCode,
+        scribeSecretCompleted: this.progress.scribeSecretCompleted,
       },
       hands: this.hands.map((item) => (item ? { ...item } : null)),
       bag: this.bag.map((item) => (item ? { ...item } : null)),
@@ -443,6 +645,20 @@ export class GameEngine {
     this.activeHandIndex = Math.max(0, Math.min(HAND_SLOT_COUNT - 1, save.activeHandIndex || 0));
 
     const activeItem = this.hands[this.activeHandIndex] ?? null;
+    const restoredZone: ZoneId =
+      save.progress.currentZone === 'plaza'
+        ? 'plaza'
+        : save.progress.currentZone === 'west_street'
+          ? 'west_street'
+          : save.progress.currentZone === 'west_street_2'
+            ? 'west_street_2'
+            : save.progress.currentZone === 'castle_bridge'
+              ? 'castle_bridge'
+              : save.progress.currentZone === 'castle_courtyard'
+                ? 'castle_courtyard'
+                : save.progress.currentZone === 'corridor'
+                  ? 'corridor'
+                  : 'study';
 
     this.progress = {
       keyLocationId: save.progress.keyLocationId,
@@ -472,12 +688,26 @@ export class GameEngine {
       deskLampOn: save.progress.deskLampOn ?? true,
       gateTriggered: false,
       gateTransitionTimer: 0,
-      currentZone: save.progress.currentZone === 'corridor' ? 'corridor' : 'study',
+      gateFlashPhase: 'none',
+      gateFlashTimer: 0,
+      arrivalGatePhase:
+        save.progress.arrivalGatePhase ?? (restoredZone === 'plaza' ? 'gone' : 'none'),
+      arrivalGateTimer: 0,
+      arrivalGateOpenAmount: 0,
+      plazaGatewayLightAlpha: 0,
+      plazaCoins: save.progress.plazaCoins ?? 35,
+      purchasedWares: new Set(save.progress.purchasedWares ?? []),
+      visitedShops: new Set(save.progress.visitedShops ?? []),
+      secretRoomCode:
+        save.progress.secretRoomCode ?? String(1000 + Math.floor(Math.random() * 9000)),
+      scribeSecretCompleted: Boolean(save.progress.scribeSecretCompleted),
+      currentZone: restoredZone,
       inspectedIds: new Set(save.progress.inspectedIds ?? []),
       npcSpokenOnce: Boolean(save.progress.npcSpokenOnce),
       npcTalkCount: save.progress.npcTalkCount ?? 0,
       npcSpeechBubble: null,
       npcSpeechTimer: 0,
+      npcSpeechAnchor: null,
     };
 
     this.introCutscene = {
@@ -487,20 +717,55 @@ export class GameEngine {
       wakeAudioTriggered: true,
       wakeSubtitleTriggered: true,
     };
+    this.plazaArrival = {
+      active: false,
+      phase: 'none',
+      timer: 0,
+      impactTriggered: true,
+      riseDustTriggered: true,
+    };
+    this.plazaExit = {
+      active: false,
+      side: 'west',
+      destination: 'west_street',
+      swapped: false,
+      phase: 'none',
+      timer: 0,
+      startX: PLAZA_SPAWN_X,
+      startY: PLAZA_SPAWN_Y,
+      stepAccum: 0,
+    };
 
+    this.plazaNpcs = createInitialPlazaNpcs();
+    this.flashlightManualOff = false;
     this.inventoryOpen = false;
     this.cameraX = save.camera?.x ?? this.player.x;
     this.cameraY = save.camera?.y ?? this.player.y;
     this.shakeTimer = 0;
     this.gateWalkTimer = 0;
+    this.zoneTransitionCooldown = 0;
     this.heldKeys.clear();
     this.touchMoveX = 0;
     this.touchMoveY = 0;
     this.tvPlaybackTimer = 0;
     this.tvSubtitleIndex = -1;
+    this.shopSpeechTimer = 0;
+    this.plazaAmbientCooldown = 3.2;
+    this.plazaNpcNearTimer = 0;
+    this.plazaNpcIdleTimer = 0;
+    this.lastPlazaAmbientSpeaker = null;
+    this.scribeTurnCount = 0;
+    this.scribeSecretWindowTimer = 0;
+    if (restoredZone === 'plaza') {
+      soundEngine.prefetchPlazaMerchantVoices();
+      void loadBlacksmithPortraitFrames();
+      void loadScribePortraitFrames();
+    }
     soundEngine.stopTvAudio();
+    soundEngine.stopMerchantVoice();
     this.callbacks.onSubtitle(null);
     this.closeDialogue();
+    this.closeShop(true);
     this.updateNearestInteractable();
     this.lastHudSignature = '';
     this.emitHudSnapshot();
@@ -527,8 +792,73 @@ export class GameEngine {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+    this.unsubscribeGamepad?.();
+    this.unsubscribeGamepad = null;
     soundEngine.stopTvAudio();
+    this.closeShop(true);
     this.heldKeys.clear();
+  }
+
+  private handleGamepadEvent(ev: GamepadEvent): boolean {
+    if (this.phase !== 'PLAYING') return false;
+    if (this.dialogue?.active || this.activeShop || this.inventoryOpen) {
+      return false;
+    }
+
+    if (ev.type === 'button' && ev.action === 'pause') {
+      this.callbacks.onPauseRequest();
+      return true;
+    }
+
+    if (
+      this.introCutscene.active ||
+      this.plazaArrival.active ||
+      this.plazaExit.active ||
+      this.progress.gateFlashPhase === 'flash_in' ||
+      this.progress.gateTriggered
+    ) {
+      return false;
+    }
+
+    if (ev.type === 'button') {
+      switch (ev.action) {
+        case 'confirm':
+          this.triggerPrimaryAction();
+          return true;
+        case 'secondary':
+          this.trySecondaryInteractNearest();
+          return true;
+        case 'rb':
+          this.toggleFlashlight();
+          return true;
+        case 'inventory':
+        case 'dpadUp':
+        case 'r3':
+          this.toggleInventory();
+          return true;
+        case 'dpadLeft':
+          this.cycleHandSlot(-1);
+          return true;
+        case 'dpadRight':
+          this.cycleHandSlot(1);
+          return true;
+        default:
+          return false;
+      }
+    }
+
+    if (ev.type === 'rightStickNav') {
+      if (ev.direction === 'left') {
+        this.cycleHandSlot(-1);
+        return true;
+      }
+      if (ev.direction === 'right') {
+        this.cycleHandSlot(1);
+        return true;
+      }
+    }
+
+    return false;
   }
 
   public handleKeyDown(e: KeyboardEvent): void {
@@ -551,6 +881,20 @@ export class GameEngine {
     const isPauseKey = code === 'Escape' || code === kb.pause;
 
     if (this.phase !== 'PLAYING') return;
+
+    if (this.activeShop) {
+      if (isInteractKey || code === 'Enter' || code === 'Escape' || isMoveKey || code === 'Space') {
+        e.preventDefault();
+      }
+      if (!e.repeat) {
+        if (code === 'Escape') {
+          this.closeShop();
+        } else if (isMuteKey) {
+          this.callbacks.onToggleMute();
+        }
+      }
+      return;
+    }
 
     if (this.dialogue?.active) {
       if (isInteractKey || code === 'Enter' || code === 'Escape' || isMoveKey || code === 'Space') {
@@ -595,7 +939,12 @@ export class GameEngine {
         this.callbacks.onToggleMute();
         return;
       }
-      if (this.introCutscene.active) {
+      if (
+        this.introCutscene.active ||
+        this.plazaArrival.active ||
+        this.plazaExit.active ||
+        this.progress.gateFlashPhase === 'flash_in'
+      ) {
         return;
       }
       if (isInventoryKey && !this.progress.gateTriggered) {
@@ -633,7 +982,7 @@ export class GameEngine {
       }
     }
 
-    if (this.introCutscene.active) {
+    if (this.introCutscene.active || this.plazaArrival.active || this.plazaExit.active) {
       return;
     }
 
@@ -665,8 +1014,12 @@ export class GameEngine {
     if (
       this.phase !== 'PLAYING' ||
       this.introCutscene.active ||
+      this.plazaArrival.active ||
+      this.plazaExit.active ||
       this.progress.gateTriggered ||
+      this.progress.gateFlashPhase === 'flash_in' ||
       this.dialogue?.active ||
+      this.activeShop ||
       this.inventoryOpen
     ) {
       return;
@@ -679,8 +1032,27 @@ export class GameEngine {
     const worldX = (sx - rect.width / 2) / this.zoom + this.cameraX;
     const worldY = (sy - rect.height / 2) / this.zoom + this.cameraY;
 
-    for (const item of this.level.interactables) {
-      if ((item.id === 'large_gate' || item.id === 'npc_watcher') && !this.progress.doorUnlocked) {
+    const activeList =
+      this.progress.currentZone === 'plaza'
+        ? this.level.plazaInteractables
+        : this.progress.currentZone === 'west_street'
+          ? this.level.westStreetInteractables
+          : this.progress.currentZone === 'west_street_2' ||
+              this.progress.currentZone === 'castle_bridge' ||
+              this.progress.currentZone === 'castle_courtyard'
+            ? []
+            : this.level.interactables;
+
+    for (const item of activeList) {
+      if (
+        this.progress.currentZone !== 'plaza' &&
+        this.progress.currentZone !== 'west_street' &&
+        this.progress.currentZone !== 'west_street_2' &&
+        this.progress.currentZone !== 'castle_bridge' &&
+        this.progress.currentZone !== 'castle_courtyard' &&
+        (item.id === 'large_gate' || item.id === 'npc_watcher') &&
+        !this.progress.doorUnlocked
+      ) {
         continue;
       }
       if (item.id === 'study_backpack' && this.progress.hasBackpack) {
@@ -749,6 +1121,7 @@ export class GameEngine {
       this.progress.npcSpeechTimer = Math.max(0, this.progress.npcSpeechTimer - dt);
       if (this.progress.npcSpeechTimer === 0) {
         this.progress.npcSpeechBubble = null;
+        this.progress.npcSpeechAnchor = null;
       }
     }
 
@@ -760,15 +1133,79 @@ export class GameEngine {
       }
     }
 
-    if (this.progress.gateTriggered) {
+    if (this.activeShop?.isSpeaking) {
+      this.shopSpeechTimer -= dt;
+      if (this.shopSpeechTimer <= 0) {
+        this.shopSpeechTimer = 0;
+        this.activeShop = { ...this.activeShop, isSpeaking: false };
+        this.callbacks.onActiveShopChange?.(this.activeShop);
+      }
+    }
+
+    if (this.progress.gateFlashPhase === 'flash_in') {
       if (this.progress.tvOn) {
         this.turnOffTv(false);
       }
+      this.player.vx = 0;
+      this.player.vy = 0;
+      this.player.facingX = 0;
+      this.player.facingY = -1;
+      this.heldKeys.clear();
+      this.touchMoveX = 0;
+      this.touchMoveY = 0;
+      this.progress.gateFlashTimer += dt;
       this.progress.gateTransitionTimer += dt;
-      if (this.progress.gateTransitionTimer >= 0.95) {
-        this.callbacks.onLevelComplete();
+
+      // After reaching to open the heavy oak doors, step slightly toward the blinding portal
+      if (this.progress.gateFlashTimer > 0.34 && this.progress.gateFlashTimer < 1.38) {
+        this.player.y = Math.max(-308, this.player.y - dt * 18);
+        this.player.isMoving = true;
+        this.player.walkCycle += dt * 0.72;
+      } else {
+        this.player.isMoving = false;
+      }
+
+      if (this.progress.gateFlashTimer >= GATE_FLASH_IN_DURATION) {
+        this.enterMedievalPlaza(false);
+      } else {
+        this.emitHudSnapshot();
       }
       return;
+    }
+
+    if (this.progress.gateFlashPhase === 'flash_out') {
+      this.progress.gateFlashTimer += dt;
+      if (this.progress.gateFlashTimer >= GATE_FLASH_OUT_DURATION) {
+        this.progress.gateFlashPhase = 'none';
+        this.progress.gateFlashTimer = 0;
+      }
+    }
+
+    if (this.zoneTransitionCooldown > 0) {
+      this.zoneTransitionCooldown = Math.max(0, this.zoneTransitionCooldown - dt);
+    }
+
+    if (this.progress.currentZone === 'plaza') {
+      this.updateArrivalGate(dt);
+      this.updatePlazaNpcs(dt);
+      if (this.plazaArrival.active) {
+        this.updatePlazaArrival(dt);
+        return;
+      }
+      if (this.plazaExit.active) {
+        this.updatePlazaExit(dt);
+        return;
+      }
+    } else if (
+      this.progress.currentZone === 'west_street' ||
+      this.progress.currentZone === 'west_street_2' ||
+      this.progress.currentZone === 'castle_bridge' ||
+      this.progress.currentZone === 'castle_courtyard'
+    ) {
+      if (this.plazaExit.active) {
+        this.updatePlazaExit(dt);
+        return;
+      }
     }
 
     if (this.introCutscene.active) {
@@ -778,7 +1215,7 @@ export class GameEngine {
 
     this.updateTvState(dt);
 
-    if (this.dialogue?.active || this.inventoryOpen) {
+    if (this.dialogue?.active || this.inventoryOpen || this.activeShop) {
       this.player.vx = 0;
       this.player.vy = 0;
       this.player.isMoving = false;
@@ -831,6 +1268,16 @@ export class GameEngine {
         moveDirX = this.touchMoveX / touchMag;
         moveDirY = this.touchMoveY / touchMag;
         moveStrength = Math.min(1, touchMag);
+      } else {
+        const gp = gamepadManager.getSnapshot();
+        if (gp.connected) {
+          const gpMag = Math.hypot(gp.leftStick.x, gp.leftStick.y);
+          if (gpMag > 0.05) {
+            moveDirX = gp.leftStick.x / gpMag;
+            moveDirY = gp.leftStick.y / gpMag;
+            moveStrength = Math.min(1, gpMag);
+          }
+        }
       }
     }
 
@@ -852,7 +1299,16 @@ export class GameEngine {
 
       this.player.footstepTimer -= dt;
       if (this.player.footstepTimer <= 0) {
-        const surface = this.progress.currentZone === 'study' ? 'wood' : 'stone';
+        const surface =
+          this.progress.currentZone === 'plaza' ||
+          this.progress.currentZone === 'west_street' ||
+          this.progress.currentZone === 'west_street_2' ||
+          this.progress.currentZone === 'castle_bridge' ||
+          this.progress.currentZone === 'castle_courtyard'
+            ? 'cobble'
+            : this.progress.currentZone === 'study'
+              ? 'wood'
+              : 'stone';
         soundEngine.playFootstep(surface);
         this.player.footstepTimer = 0.34;
       }
@@ -865,31 +1321,262 @@ export class GameEngine {
       this.player.footstepTimer = 0.05;
     }
 
-    const nextZone = this.player.x > 690 ? 'corridor' : 'study';
-    if (nextZone !== this.progress.currentZone) {
-      this.progress.currentZone = nextZone;
-    }
-
-    if (this.player.y <= -266 && this.player.x >= 860 && this.player.x <= 976 && moveDirY < -0.25) {
-      this.gateWalkTimer += dt;
-      if (this.gateWalkTimer > 0.16) {
-        const gate = this.level.interactables.find((i) => i.id === 'large_gate');
-        if (gate) this.interactWith(gate);
+    // Automatic walk-through map transitions (no interact button required!)
+    if (this.zoneTransitionCooldown <= 0 && !this.plazaExit.active && !this.plazaArrival.active) {
+      if (this.progress.currentZone === 'plaza') {
+        if (this.player.y >= 134 && this.player.y <= 186) {
+          if (
+            this.player.x <= PLAZA_MAP_X + 26 &&
+            (moveDirX < -0.1 || this.player.x <= PLAZA_MAP_X + 18)
+          ) {
+            this.startPlazaExitTransition('west', 'west_street');
+            return;
+          }
+          if (
+            this.player.x >= PLAZA_MAP_X + PLAZA_MAP_W - 26 &&
+            (moveDirX > 0.1 || this.player.x >= PLAZA_MAP_X + PLAZA_MAP_W - 18)
+          ) {
+            this.startPlazaExitTransition('east', 'preview_east');
+            return;
+          }
+        }
+      } else if (this.progress.currentZone === 'west_street') {
+        if (
+          this.player.x >= WEST_STREET_MAP_X + WEST_STREET_MAP_W - 26 &&
+          (moveDirX > 0.1 || this.player.x >= WEST_STREET_MAP_X + WEST_STREET_MAP_W - 16)
+        ) {
+          this.startPlazaExitTransition('east', 'plaza');
+          return;
+        }
+        if (
+          this.player.x <= WEST_STREET_MAP_X + 26 &&
+          (moveDirX < -0.1 || this.player.x <= WEST_STREET_MAP_X + 16)
+        ) {
+          this.startPlazaExitTransition('west', 'west_street_2');
+          return;
+        }
+      } else if (this.progress.currentZone === 'west_street_2') {
+        if (
+          this.player.x >= WEST_STREET_2_MAP_X + WEST_STREET_2_MAP_W - 26 &&
+          (moveDirX > 0.1 || this.player.x >= WEST_STREET_2_MAP_X + WEST_STREET_2_MAP_W - 16)
+        ) {
+          this.startPlazaExitTransition('east', 'west_street');
+          return;
+        }
+        if (
+          this.player.y <= WEST_STREET_2_MAP_Y + 26 &&
+          this.player.x <= WEST_STREET_2_MAP_X + 206 &&
+          (moveDirY < -0.1 || this.player.y <= WEST_STREET_2_MAP_Y + 16)
+        ) {
+          this.startPlazaExitTransition('north', 'castle_bridge');
+          return;
+        }
+      } else if (this.progress.currentZone === 'castle_bridge') {
+        if (
+          this.player.y >= CASTLE_BRIDGE_MAP_Y + CASTLE_BRIDGE_MAP_H - 24 &&
+          (moveDirY > 0.1 || this.player.y >= CASTLE_BRIDGE_MAP_Y + CASTLE_BRIDGE_MAP_H - 14)
+        ) {
+          this.startPlazaExitTransition('south', 'west_street_2');
+          return;
+        }
+        if (
+          this.player.y <= CASTLE_BRIDGE_MAP_Y + 170 &&
+          this.player.x >= CASTLE_BRIDGE_MAP_X + 432 &&
+          this.player.x <= CASTLE_BRIDGE_MAP_X + 528 &&
+          (moveDirY < -0.1 || this.player.y <= CASTLE_BRIDGE_MAP_Y + 158)
+        ) {
+          this.startPlazaExitTransition('north', 'castle_courtyard');
+          return;
+        }
+      } else if (this.progress.currentZone === 'castle_courtyard') {
+        if (
+          this.player.y >= CASTLE_COURTYARD_MAP_Y + CASTLE_COURTYARD_MAP_H - 24 &&
+          this.player.x >= CASTLE_COURTYARD_MAP_X + 412 &&
+          this.player.x <= CASTLE_COURTYARD_MAP_X + 548 &&
+          (moveDirY > 0.1 ||
+            this.player.y >= CASTLE_COURTYARD_MAP_Y + CASTLE_COURTYARD_MAP_H - 14)
+        ) {
+          this.startPlazaExitTransition('south', 'castle_bridge');
+          return;
+        }
       }
-    } else {
-      this.gateWalkTimer = 0;
     }
 
-    const lookX = this.player.facingX * 26;
-    const lookY = this.player.facingY * 20;
-    const targetCamX = this.player.x + lookX;
-    const targetCamY = this.player.y + lookY;
+    if (
+      this.progress.currentZone !== 'plaza' &&
+      this.progress.currentZone !== 'west_street' &&
+      this.progress.currentZone !== 'west_street_2' &&
+      this.progress.currentZone !== 'castle_bridge' &&
+      this.progress.currentZone !== 'castle_courtyard'
+    ) {
+      const nextZone = this.player.x > 690 ? 'corridor' : 'study';
+      if (nextZone !== this.progress.currentZone) {
+        this.progress.currentZone = nextZone;
+      }
+
+      if (this.player.y <= -266 && this.player.x >= 860 && this.player.x <= 976 && moveDirY < -0.25) {
+        this.gateWalkTimer += dt;
+        if (this.gateWalkTimer > 0.16) {
+          const gate = this.level.interactables.find((i) => i.id === 'large_gate');
+          if (gate) this.interactWith(gate);
+        }
+      } else {
+        this.gateWalkTimer = 0;
+      }
+    }
+
+    const targetCamX =
+      this.progress.currentZone === 'plaza'
+        ? PLAZA_CENTER_X + (this.player.x - PLAZA_CENTER_X) * 0.45
+        : this.progress.currentZone === 'west_street'
+          ? WEST_STREET_CENTER_X + (this.player.x - WEST_STREET_CENTER_X) * 0.65
+          : this.progress.currentZone === 'west_street_2'
+            ? WEST_STREET_2_CENTER_X + (this.player.x - WEST_STREET_2_CENTER_X) * 0.65
+            : this.progress.currentZone === 'castle_bridge'
+              ? CASTLE_BRIDGE_CENTER_X + (this.player.x - CASTLE_BRIDGE_CENTER_X) * 0.45
+              : this.progress.currentZone === 'castle_courtyard'
+                ? CASTLE_COURTYARD_CENTER_X + (this.player.x - CASTLE_COURTYARD_CENTER_X) * 0.45
+                : this.player.x + this.player.facingX * 26;
+    const targetCamY =
+      this.progress.currentZone === 'plaza'
+        ? PLAZA_CENTER_Y + (this.player.y - PLAZA_CENTER_Y) * 0.45
+        : this.progress.currentZone === 'west_street'
+          ? WEST_STREET_CENTER_Y + (this.player.y - WEST_STREET_CENTER_Y) * 0.45
+          : this.progress.currentZone === 'west_street_2'
+            ? WEST_STREET_2_CENTER_Y + (this.player.y - WEST_STREET_2_CENTER_Y) * 0.6
+            : this.progress.currentZone === 'castle_bridge'
+              ? CASTLE_BRIDGE_CENTER_Y + (this.player.y - CASTLE_BRIDGE_CENTER_Y) * 0.6
+              : this.progress.currentZone === 'castle_courtyard'
+                ? CASTLE_COURTYARD_CENTER_Y + (this.player.y - CASTLE_COURTYARD_CENTER_Y) * 0.45
+                : this.player.y + this.player.facingY * 20;
     const lerpFactor = 1 - Math.exp(-6.5 * dt);
     this.cameraX += (targetCamX - this.cameraX) * lerpFactor;
     this.cameraY += (targetCamY - this.cameraY) * lerpFactor;
 
+    if (this.progress.currentZone === 'plaza') {
+      this.clampPlazaCamera();
+    } else if (this.progress.currentZone === 'west_street') {
+      this.clampWestStreetCamera();
+    } else if (this.progress.currentZone === 'west_street_2') {
+      this.clampWestStreet2Camera();
+    } else if (this.progress.currentZone === 'castle_bridge') {
+      this.clampCastleBridgeCamera();
+    } else if (this.progress.currentZone === 'castle_courtyard') {
+      this.clampCastleCourtyardCamera();
+    }
+
     this.updateNearestInteractable();
     this.emitHudSnapshot();
+  }
+
+  private clampPlazaCamera(): void {
+    const rect = this.canvas.getBoundingClientRect();
+    const halfViewW = rect.width / (2 * Math.max(0.5, this.zoom));
+    const halfViewH = rect.height / (2 * Math.max(0.5, this.zoom));
+    if (halfViewW * 2 >= PLAZA_MAP_W) {
+      this.cameraX = PLAZA_CENTER_X;
+    } else {
+      this.cameraX = Math.max(
+        PLAZA_MAP_X + halfViewW,
+        Math.min(PLAZA_MAP_X + PLAZA_MAP_W - halfViewW, this.cameraX)
+      );
+    }
+    if (halfViewH * 2 >= PLAZA_MAP_H) {
+      this.cameraY = PLAZA_CENTER_Y;
+    } else {
+      this.cameraY = Math.max(
+        PLAZA_MAP_Y + halfViewH,
+        Math.min(PLAZA_MAP_Y + PLAZA_MAP_H - halfViewH, this.cameraY)
+      );
+    }
+  }
+
+  private clampWestStreetCamera(): void {
+    const rect = this.canvas.getBoundingClientRect();
+    const halfViewW = rect.width / (2 * Math.max(0.5, this.zoom));
+    const halfViewH = rect.height / (2 * Math.max(0.5, this.zoom));
+    if (halfViewW * 2 >= WEST_STREET_MAP_W) {
+      this.cameraX = WEST_STREET_CENTER_X;
+    } else {
+      this.cameraX = Math.max(
+        WEST_STREET_MAP_X + halfViewW,
+        Math.min(WEST_STREET_MAP_X + WEST_STREET_MAP_W - halfViewW, this.cameraX)
+      );
+    }
+    if (halfViewH * 2 >= WEST_STREET_MAP_H) {
+      this.cameraY = WEST_STREET_CENTER_Y;
+    } else {
+      this.cameraY = Math.max(
+        WEST_STREET_MAP_Y + halfViewH,
+        Math.min(WEST_STREET_MAP_Y + WEST_STREET_MAP_H - halfViewH, this.cameraY)
+      );
+    }
+  }
+
+  private clampWestStreet2Camera(): void {
+    const rect = this.canvas.getBoundingClientRect();
+    const halfViewW = rect.width / (2 * Math.max(0.5, this.zoom));
+    const halfViewH = rect.height / (2 * Math.max(0.5, this.zoom));
+    if (halfViewW * 2 >= WEST_STREET_2_MAP_W) {
+      this.cameraX = WEST_STREET_2_CENTER_X;
+    } else {
+      this.cameraX = Math.max(
+        WEST_STREET_2_MAP_X + halfViewW,
+        Math.min(WEST_STREET_2_MAP_X + WEST_STREET_2_MAP_W - halfViewW, this.cameraX)
+      );
+    }
+    if (halfViewH * 2 >= WEST_STREET_2_MAP_H) {
+      this.cameraY = WEST_STREET_2_CENTER_Y;
+    } else {
+      this.cameraY = Math.max(
+        WEST_STREET_2_MAP_Y + halfViewH,
+        Math.min(WEST_STREET_2_MAP_Y + WEST_STREET_2_MAP_H - halfViewH, this.cameraY)
+      );
+    }
+  }
+
+  private clampCastleBridgeCamera(): void {
+    const rect = this.canvas.getBoundingClientRect();
+    const halfViewW = rect.width / (2 * Math.max(0.5, this.zoom));
+    const halfViewH = rect.height / (2 * Math.max(0.5, this.zoom));
+    if (halfViewW * 2 >= CASTLE_BRIDGE_MAP_W) {
+      this.cameraX = CASTLE_BRIDGE_CENTER_X;
+    } else {
+      this.cameraX = Math.max(
+        CASTLE_BRIDGE_MAP_X + halfViewW,
+        Math.min(CASTLE_BRIDGE_MAP_X + CASTLE_BRIDGE_MAP_W - halfViewW, this.cameraX)
+      );
+    }
+    if (halfViewH * 2 >= CASTLE_BRIDGE_MAP_H) {
+      this.cameraY = CASTLE_BRIDGE_CENTER_Y;
+    } else {
+      this.cameraY = Math.max(
+        CASTLE_BRIDGE_MAP_Y + halfViewH,
+        Math.min(CASTLE_BRIDGE_MAP_Y + CASTLE_BRIDGE_MAP_H - halfViewH, this.cameraY)
+      );
+    }
+  }
+
+  private clampCastleCourtyardCamera(): void {
+    const rect = this.canvas.getBoundingClientRect();
+    const halfViewW = rect.width / (2 * Math.max(0.5, this.zoom));
+    const halfViewH = rect.height / (2 * Math.max(0.5, this.zoom));
+    if (halfViewW * 2 >= CASTLE_COURTYARD_MAP_W) {
+      this.cameraX = CASTLE_COURTYARD_CENTER_X;
+    } else {
+      this.cameraX = Math.max(
+        CASTLE_COURTYARD_MAP_X + halfViewW,
+        Math.min(CASTLE_COURTYARD_MAP_X + CASTLE_COURTYARD_MAP_W - halfViewW, this.cameraX)
+      );
+    }
+    if (halfViewH * 2 >= CASTLE_COURTYARD_MAP_H) {
+      this.cameraY = CASTLE_COURTYARD_CENTER_Y;
+    } else {
+      this.cameraY = Math.max(
+        CASTLE_COURTYARD_MAP_Y + halfViewH,
+        Math.min(CASTLE_COURTYARD_MAP_Y + CASTLE_COURTYARD_MAP_H - halfViewH, this.cameraY)
+      );
+    }
   }
 
   private updateIntroCutscene(dt: number): void {
@@ -1010,8 +1697,754 @@ export class GameEngine {
       return;
     }
 
-    if (this.progress.gateTriggered) {
-      this.callbacks.onLevelComplete();
+    if (this.progress.gateTriggered || this.progress.gateFlashPhase === 'flash_in') {
+      this.enterMedievalPlaza(true);
+      return;
+    }
+
+    if (this.plazaArrival.active) {
+      this.plazaArrival = {
+        active: false,
+        phase: 'none',
+        timer: 0,
+        impactTriggered: true,
+        riseDustTriggered: true,
+      };
+      this.progress.gateFlashPhase = 'none';
+      this.progress.gateFlashTimer = 0;
+      this.progress.plazaGatewayLightAlpha = 0;
+      this.player.x = PLAZA_SPAWN_X;
+      this.player.y = PLAZA_SPAWN_Y;
+      this.player.facingX = 0;
+      this.player.facingY = 1;
+      this.player.vx = 0;
+      this.player.vy = 0;
+      this.player.isMoving = false;
+      this.cameraX = PLAZA_CENTER_X + (this.player.x - PLAZA_CENTER_X) * 0.45;
+      this.cameraY = PLAZA_CENTER_Y + (this.player.y - PLAZA_CENTER_Y) * 0.45;
+      this.clampPlazaCamera();
+      this.updateNearestInteractable();
+      this.emitHudSnapshot();
+    }
+  }
+
+  private enterMedievalPlaza(instant = false): void {
+    if (this.progress.tvOn) {
+      this.turnOffTv(false);
+    }
+    this.progress.currentZone = 'plaza';
+    this.progress.gateTriggered = false;
+    this.progress.gateTransitionTimer = 0;
+    this.progress.gateFlashPhase = instant ? 'none' : 'flash_out';
+    this.progress.gateFlashTimer = 0;
+    this.progress.arrivalGatePhase = 'gone';
+    this.progress.arrivalGateTimer = 0;
+    this.progress.arrivalGateOpenAmount = 0;
+    this.progress.plazaGatewayLightAlpha = 0;
+
+    this.plazaArrival = instant
+      ? {
+          active: false,
+          phase: 'none',
+          timer: 0,
+          impactTriggered: true,
+          riseDustTriggered: true,
+        }
+      : {
+          active: true,
+          phase: 'stumble',
+          timer: 0,
+          impactTriggered: false,
+          riseDustTriggered: false,
+        };
+    this.plazaExit = {
+      active: false,
+      side: 'west',
+      destination: 'west_street',
+      swapped: false,
+      phase: 'none',
+      timer: 0,
+      startX: PLAZA_SPAWN_X,
+      startY: PLAZA_SPAWN_Y,
+      stepAccum: 0,
+    };
+    this.zoneTransitionCooldown = 0;
+
+    this.player.x = PLAZA_SPAWN_X;
+    this.player.y = instant ? PLAZA_SPAWN_Y : PLAZA_ARRIVAL_START_Y;
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this.player.facingX = 0;
+    this.player.facingY = 1;
+    this.player.isMoving = false;
+    this.player.interactAnim = 0;
+    this.player.interactKind = 'none';
+    this.cameraX = PLAZA_CENTER_X;
+    this.cameraY = PLAZA_CENTER_Y;
+    this.gateWalkTimer = 0;
+
+    this.plazaNpcs = createInitialPlazaNpcs();
+    this.plazaAmbientCooldown = 3.2;
+    this.plazaNpcNearTimer = 0;
+    this.plazaNpcIdleTimer = 0;
+    this.lastPlazaAmbientSpeaker = null;
+    this.scribeTurnCount = 0;
+    this.scribeSecretWindowTimer = 0;
+    this.heldKeys.clear();
+    this.touchMoveX = 0;
+    this.touchMoveY = 0;
+
+    soundEngine.stopAmbience();
+    soundEngine.startPlazaAmbience();
+    soundEngine.prefetchPlazaMerchantVoices();
+    preloadPlazaAssets();
+    void loadBlacksmithPortraitFrames();
+    void loadScribePortraitFrames();
+    this.callbacks.onSubtitle(null);
+    this.updateNearestInteractable();
+    this.emitHudSnapshot();
+  }
+
+  private updatePlazaArrival(dt: number): void {
+    const pa = this.plazaArrival;
+    pa.timer += dt;
+    const t = pa.timer;
+
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this.player.isMoving = false;
+    this.heldKeys.clear();
+    this.touchMoveX = 0;
+    this.touchMoveY = 0;
+
+    this.progress.plazaGatewayLightAlpha = 0;
+
+    if (t < 0.72) {
+      pa.phase = 'stumble';
+      const p = Math.min(1, t / 0.72);
+      const eased = 1 - Math.pow(1 - p, 2);
+      this.player.y = PLAZA_ARRIVAL_START_Y + (PLAZA_SPAWN_Y - PLAZA_ARRIVAL_START_Y) * eased;
+      this.player.x = PLAZA_SPAWN_X + Math.sin(t * 15) * 3.5 * (1 - p * 0.5);
+      this.player.facingX = 0;
+      this.player.facingY = 1;
+    } else if (t < 2.05) {
+      pa.phase = 'fallen';
+      this.player.x = PLAZA_SPAWN_X;
+      this.player.y = PLAZA_SPAWN_Y;
+      this.player.facingX = 0;
+      this.player.facingY = 1;
+      if (!pa.impactTriggered) {
+        pa.impactTriggered = true;
+        this.triggerCameraShake(0.28, 3.6);
+        soundEngine.playBodyFallThud();
+      }
+    } else if (t < 3.15) {
+      pa.phase = 'rising';
+      this.player.x = PLAZA_SPAWN_X;
+      this.player.y = PLAZA_SPAWN_Y;
+      this.player.facingX = 0;
+      this.player.facingY = 1;
+      if (!pa.riseDustTriggered && t >= 2.15) {
+        pa.riseDustTriggered = true;
+        soundEngine.playFootstep('cobble');
+      }
+    } else if (t < 5.3) {
+      pa.phase = 'confused';
+      this.player.x = PLAZA_SPAWN_X;
+      this.player.y = PLAZA_SPAWN_Y;
+      if (t < 3.68) {
+        this.player.facingX = -1;
+        this.player.facingY = 0;
+      } else if (t < 4.2) {
+        this.player.facingX = 1;
+        this.player.facingY = 0;
+      } else if (t < 4.78) {
+        this.player.facingX = 0;
+        this.player.facingY = -1;
+      } else {
+        this.player.facingX = 0;
+        this.player.facingY = 1;
+      }
+    } else {
+      pa.active = false;
+      pa.phase = 'none';
+      this.progress.plazaGatewayLightAlpha = 0;
+      this.player.x = PLAZA_SPAWN_X;
+      this.player.y = PLAZA_SPAWN_Y;
+      this.player.facingX = 0;
+      this.player.facingY = 1;
+      this.updateNearestInteractable();
+      this.emitHudSnapshot();
+      return;
+    }
+
+    const targetCamX = PLAZA_CENTER_X + (this.player.x - PLAZA_CENTER_X) * 0.45;
+    const targetCamY = PLAZA_CENTER_Y + (this.player.y - PLAZA_CENTER_Y) * 0.45;
+    const lerpFactor = 1 - Math.exp(-5.5 * dt);
+    this.cameraX += (targetCamX - this.cameraX) * lerpFactor;
+    this.cameraY += (targetCamY - this.cameraY) * lerpFactor;
+    this.clampPlazaCamera();
+
+    this.emitHudSnapshot();
+  }
+
+  private startPlazaExitTransition(
+    side: PlazaExitSide,
+    destination: PlazaExitDestination
+  ): void {
+    if (this.plazaExit.active || this.plazaArrival.active) return;
+    if (destination === 'preview_east') {
+      this.heldKeys.clear();
+      this.touchMoveX = 0;
+      this.touchMoveY = 0;
+    }
+    this.nearestInteractable = null;
+    this.progress.npcSpeechBubble = null;
+    this.progress.npcSpeechTimer = 0;
+    soundEngine.stopMerchantVoice();
+    soundEngine.playFootstep('cobble');
+    this.plazaExit = {
+      active: true,
+      side,
+      destination,
+      swapped: false,
+      phase: 'walk_out',
+      timer: 0,
+      startX: this.player.x,
+      startY: this.player.y,
+      stepAccum: 0,
+    };
+    this.emitHudSnapshot();
+  }
+
+  private updatePlazaExit(dt: number): void {
+    const pe = this.plazaExit;
+    pe.timer += dt;
+    const t = pe.timer;
+
+    this.player.vx = 0;
+    this.player.vy = 0;
+
+    // Ultra-snappy cross-zone transition: 0..0.17s stride out + fade, instant swap at 0.17s, 0.17..0.38s stride in
+    if (
+      pe.destination === 'west_street' ||
+      pe.destination === 'west_street_2' ||
+      pe.destination === 'castle_bridge' ||
+      pe.destination === 'castle_courtyard' ||
+      pe.destination === 'plaza'
+    ) {
+      const movingWest = pe.side === 'west';
+      const movingNorth = pe.side === 'north';
+      const movingSouth = pe.side === 'south';
+
+      const computeTargetSpawn = (): {
+        entryX: number;
+        entryY: number;
+        landX: number;
+        landY: number;
+        faceX: number;
+        faceY: number;
+      } => {
+        if (pe.destination === 'plaza') {
+          return {
+            entryX: PLAZA_MAP_X + 26,
+            entryY: 161,
+            landX: 2380,
+            landY: 161,
+            faceX: 1,
+            faceY: 0,
+          };
+        }
+        if (pe.destination === 'castle_courtyard') {
+          return {
+            entryX: CASTLE_COURTYARD_SPAWN_SOUTH_X,
+            entryY: CASTLE_COURTYARD_MAP_Y + CASTLE_COURTYARD_MAP_H - 18,
+            landX: CASTLE_COURTYARD_SPAWN_SOUTH_X,
+            landY: CASTLE_COURTYARD_SPAWN_SOUTH_Y,
+            faceX: 0,
+            faceY: -1,
+          };
+        }
+        if (pe.destination === 'castle_bridge') {
+          if (movingSouth) {
+            return {
+              entryX: CASTLE_BRIDGE_SPAWN_NORTH_X,
+              entryY: CASTLE_BRIDGE_MAP_Y + 162,
+              landX: CASTLE_BRIDGE_SPAWN_NORTH_X,
+              landY: CASTLE_BRIDGE_SPAWN_NORTH_Y,
+              faceX: 0,
+              faceY: 1,
+            };
+          }
+          return {
+            entryX: CASTLE_BRIDGE_SPAWN_SOUTH_X,
+            entryY: CASTLE_BRIDGE_MAP_Y + CASTLE_BRIDGE_MAP_H - 18,
+            landX: CASTLE_BRIDGE_SPAWN_SOUTH_X,
+            landY: CASTLE_BRIDGE_SPAWN_SOUTH_Y,
+            faceX: 0,
+            faceY: -1,
+          };
+        }
+        if (pe.destination === 'west_street_2') {
+          if (movingSouth) {
+            return {
+              entryX: WEST_STREET_2_SPAWN_NORTH_X,
+              entryY: WEST_STREET_2_MAP_Y + 20,
+              landX: WEST_STREET_2_SPAWN_NORTH_X,
+              landY: WEST_STREET_2_SPAWN_NORTH_Y,
+              faceX: 0,
+              faceY: 1,
+            };
+          }
+          const matchedY = Math.max(216, Math.min(346, Math.round(pe.startY)));
+          const y = Number.isFinite(matchedY) ? matchedY : WEST_STREET_2_SPAWN_EAST_Y;
+          return {
+            entryX: WEST_STREET_2_MAP_X + WEST_STREET_2_MAP_W - 22,
+            entryY: y,
+            landX: WEST_STREET_2_SPAWN_EAST_X,
+            landY: y,
+            faceX: -1,
+            faceY: 0,
+          };
+        }
+        // Destination is west_street (entering from Plaza on East edge, or returning from west_street_2 on West edge)
+        if (movingWest) {
+          return {
+            entryX: WEST_STREET_MAP_X + WEST_STREET_MAP_W - 22,
+            entryY: WEST_STREET_SPAWN_Y,
+            landX: WEST_STREET_SPAWN_X,
+            landY: WEST_STREET_SPAWN_Y,
+            faceX: -1,
+            faceY: 0,
+          };
+        }
+        const matchedY = Math.max(216, Math.min(346, Math.round(pe.startY)));
+        const y = Number.isFinite(matchedY) ? matchedY : WEST_STREET_SPAWN_Y;
+        return {
+          entryX: WEST_STREET_MAP_X + 22,
+          entryY: y,
+          landX: WEST_STREET_SPAWN_WEST_X,
+          landY: y,
+          faceX: 1,
+          faceY: 0,
+        };
+      };
+
+      const target = computeTargetSpawn();
+
+      if (t < 0.17) {
+        pe.phase = 'walk_out';
+        const p = Math.min(1, t / 0.17);
+        if (movingNorth) {
+          const isBridgeGate = this.progress.currentZone === 'castle_bridge';
+          const outY = isBridgeGate ? CASTLE_BRIDGE_MAP_Y + 132 : WEST_STREET_2_MAP_Y - 10;
+          const laneX = isBridgeGate
+            ? CASTLE_BRIDGE_CENTER_X
+            : Math.max(
+                WEST_STREET_2_MAP_X + 86,
+                Math.min(WEST_STREET_2_MAP_X + 178, pe.startX)
+              );
+          this.player.x = pe.startX + (laneX - pe.startX) * p;
+          this.player.y = pe.startY + (outY - pe.startY) * p;
+          this.player.facingX = 0;
+          this.player.facingY = -1;
+        } else if (movingSouth) {
+          const isCourtyard = this.progress.currentZone === 'castle_courtyard';
+          const outY = isCourtyard
+            ? CASTLE_COURTYARD_MAP_Y + CASTLE_COURTYARD_MAP_H + 12
+            : CASTLE_BRIDGE_MAP_Y + CASTLE_BRIDGE_MAP_H + 12;
+          const laneX = isCourtyard
+            ? Math.max(
+                CASTLE_COURTYARD_MAP_X + 432,
+                Math.min(CASTLE_COURTYARD_MAP_X + 528, pe.startX)
+              )
+            : Math.max(
+                CASTLE_BRIDGE_MAP_X + 372,
+                Math.min(CASTLE_BRIDGE_MAP_X + 588, pe.startX)
+              );
+          this.player.x = pe.startX + (laneX - pe.startX) * p;
+          this.player.y = pe.startY + (outY - pe.startY) * p;
+          this.player.facingX = 0;
+          this.player.facingY = 1;
+        } else {
+          const outX =
+            this.progress.currentZone === 'plaza'
+              ? PLAZA_MAP_X - 8
+              : this.progress.currentZone === 'west_street'
+                ? movingWest
+                  ? WEST_STREET_MAP_X - 12
+                  : WEST_STREET_MAP_X + WEST_STREET_MAP_W + 12
+                : WEST_STREET_2_MAP_X + WEST_STREET_2_MAP_W + 12;
+          const laneY =
+            this.progress.currentZone === 'plaza'
+              ? 161
+              : Math.max(216, Math.min(346, pe.startY));
+          this.player.x = pe.startX + (outX - pe.startX) * p;
+          this.player.y = pe.startY + (laneY - pe.startY) * p;
+          this.player.facingX = movingWest ? -1 : 1;
+          this.player.facingY = 0;
+        }
+        this.player.isMoving = true;
+        this.player.walkCycle += dt * 10.5;
+      } else {
+        if (!pe.swapped) {
+          pe.swapped = true;
+          this.progress.currentZone = pe.destination;
+          this.player.x = target.entryX;
+          this.player.y = target.entryY;
+          this.player.facingX = target.faceX;
+          this.player.facingY = target.faceY;
+          if (pe.destination === 'west_street') {
+            this.cameraX = WEST_STREET_CENTER_X + (target.landX - WEST_STREET_CENTER_X) * 0.65;
+            this.cameraY = WEST_STREET_CENTER_Y + (target.landY - WEST_STREET_CENTER_Y) * 0.45;
+            this.clampWestStreetCamera();
+          } else if (pe.destination === 'west_street_2') {
+            this.cameraX = WEST_STREET_2_CENTER_X + (target.landX - WEST_STREET_2_CENTER_X) * 0.65;
+            this.cameraY = WEST_STREET_2_CENTER_Y + (target.landY - WEST_STREET_2_CENTER_Y) * 0.6;
+            this.clampWestStreet2Camera();
+          } else if (pe.destination === 'castle_bridge') {
+            this.cameraX = CASTLE_BRIDGE_CENTER_X + (target.landX - CASTLE_BRIDGE_CENTER_X) * 0.45;
+            this.cameraY = CASTLE_BRIDGE_CENTER_Y + (target.landY - CASTLE_BRIDGE_CENTER_Y) * 0.6;
+            this.clampCastleBridgeCamera();
+          } else if (pe.destination === 'castle_courtyard') {
+            this.cameraX =
+              CASTLE_COURTYARD_CENTER_X + (target.landX - CASTLE_COURTYARD_CENTER_X) * 0.45;
+            this.cameraY =
+              CASTLE_COURTYARD_CENTER_Y + (target.landY - CASTLE_COURTYARD_CENTER_Y) * 0.45;
+            this.clampCastleCourtyardCamera();
+          } else {
+            this.cameraX = PLAZA_CENTER_X + (target.landX - PLAZA_CENTER_X) * 0.45;
+            this.cameraY = PLAZA_CENTER_Y + (target.landY - PLAZA_CENTER_Y) * 0.45;
+            this.clampPlazaCamera();
+          }
+          soundEngine.playFootstep('cobble');
+          this.emitHudSnapshot();
+        }
+
+        if (t < 0.38) {
+          pe.phase = 'return_walk';
+          const p = Math.min(1, (t - 0.17) / 0.21);
+          const eased = 1 - Math.pow(1 - p, 2);
+          this.player.x = target.entryX + (target.landX - target.entryX) * eased;
+          this.player.y = target.entryY + (target.landY - target.entryY) * eased;
+          this.player.facingX = target.faceX;
+          this.player.facingY = target.faceY;
+          this.player.isMoving = true;
+          this.player.walkCycle += dt * 9.5;
+        } else {
+          pe.active = false;
+          pe.phase = 'none';
+          this.zoneTransitionCooldown = 0.28;
+          this.player.x = target.landX;
+          this.player.y = target.landY;
+          this.player.facingX = target.faceX;
+          this.player.facingY = target.faceY;
+          this.player.isMoving = false;
+          this.updateNearestInteractable();
+          this.emitHudSnapshot();
+          return;
+        }
+      }
+
+      const lerpFactor = 1 - Math.exp(-8 * dt);
+      if (this.progress.currentZone === 'west_street') {
+        const targetCamX = WEST_STREET_CENTER_X + (this.player.x - WEST_STREET_CENTER_X) * 0.65;
+        const targetCamY = WEST_STREET_CENTER_Y + (this.player.y - WEST_STREET_CENTER_Y) * 0.45;
+        this.cameraX += (targetCamX - this.cameraX) * lerpFactor;
+        this.cameraY += (targetCamY - this.cameraY) * lerpFactor;
+        this.clampWestStreetCamera();
+      } else if (this.progress.currentZone === 'west_street_2') {
+        const targetCamX = WEST_STREET_2_CENTER_X + (this.player.x - WEST_STREET_2_CENTER_X) * 0.65;
+        const targetCamY = WEST_STREET_2_CENTER_Y + (this.player.y - WEST_STREET_2_CENTER_Y) * 0.6;
+        this.cameraX += (targetCamX - this.cameraX) * lerpFactor;
+        this.cameraY += (targetCamY - this.cameraY) * lerpFactor;
+        this.clampWestStreet2Camera();
+      } else if (this.progress.currentZone === 'castle_bridge') {
+        const targetCamX = CASTLE_BRIDGE_CENTER_X + (this.player.x - CASTLE_BRIDGE_CENTER_X) * 0.45;
+        const targetCamY = CASTLE_BRIDGE_CENTER_Y + (this.player.y - CASTLE_BRIDGE_CENTER_Y) * 0.6;
+        this.cameraX += (targetCamX - this.cameraX) * lerpFactor;
+        this.cameraY += (targetCamY - this.cameraY) * lerpFactor;
+        this.clampCastleBridgeCamera();
+      } else if (this.progress.currentZone === 'castle_courtyard') {
+        const targetCamX =
+          CASTLE_COURTYARD_CENTER_X + (this.player.x - CASTLE_COURTYARD_CENTER_X) * 0.45;
+        const targetCamY =
+          CASTLE_COURTYARD_CENTER_Y + (this.player.y - CASTLE_COURTYARD_CENTER_Y) * 0.45;
+        this.cameraX += (targetCamX - this.cameraX) * lerpFactor;
+        this.cameraY += (targetCamY - this.cameraY) * lerpFactor;
+        this.clampCastleCourtyardCamera();
+      } else {
+        const targetCamX = PLAZA_CENTER_X + (this.player.x - PLAZA_CENTER_X) * 0.45;
+        const targetCamY = PLAZA_CENTER_Y + (this.player.y - PLAZA_CENTER_Y) * 0.45;
+        this.cameraX += (targetCamX - this.cameraX) * lerpFactor;
+        this.cameraY += (targetCamY - this.cameraY) * lerpFactor;
+        this.clampPlazaCamera();
+      }
+      return;
+    }
+
+    // Quick East golden exit preview (until East map is added)
+    this.heldKeys.clear();
+    this.touchMoveX = 0;
+    this.touchMoveY = 0;
+    const laneY = 161;
+    if (t < 0.2) {
+      pe.phase = 'walk_out';
+      const p = Math.min(1, t / 0.2);
+      this.player.x = pe.startX + (3292 - pe.startX) * p;
+      this.player.y = pe.startY + (laneY - pe.startY) * p;
+      this.player.facingX = 1;
+      this.player.facingY = 0;
+      this.player.isMoving = true;
+      this.player.walkCycle += dt * 9.5;
+    } else if (t < 0.85) {
+      pe.phase = 'hold';
+      this.player.isMoving = false;
+      this.player.x = 3288;
+      this.player.y = laneY;
+    } else if (t < 1.07) {
+      pe.phase = 'return_walk';
+      const p = Math.min(1, (t - 0.85) / 0.22);
+      const eased = 1 - Math.pow(1 - p, 2);
+      this.player.x = 3272 + (3220 - 3272) * eased;
+      this.player.y = laneY;
+      this.player.facingX = -1;
+      this.player.facingY = 0;
+      this.player.isMoving = p < 0.94;
+      this.player.walkCycle += dt * 9.0;
+    } else {
+      pe.active = false;
+      pe.phase = 'none';
+      this.zoneTransitionCooldown = 0.35;
+      this.player.x = 3220;
+      this.player.y = laneY;
+      this.player.facingX = -1;
+      this.player.facingY = 0;
+      this.player.isMoving = false;
+      this.updateNearestInteractable();
+      this.emitHudSnapshot();
+      return;
+    }
+
+    const targetCamX = PLAZA_CENTER_X + (this.player.x - PLAZA_CENTER_X) * 0.45;
+    const targetCamY = PLAZA_CENTER_Y + (this.player.y - PLAZA_CENTER_Y) * 0.45;
+    const lerpFactor = 1 - Math.exp(-7 * dt);
+    this.cameraX += (targetCamX - this.cameraX) * lerpFactor;
+    this.cameraY += (targetCamY - this.cameraY) * lerpFactor;
+    this.clampPlazaCamera();
+  }
+
+  private updateArrivalGate(dt: number): void {
+    const p = this.progress;
+    if (p.arrivalGatePhase === 'closing') {
+      // Hold slightly while flash dims so player sees the portal closing right behind them
+      if (p.gateFlashPhase === 'flash_out' && p.gateFlashTimer < 0.45) {
+        return;
+      }
+      p.arrivalGateOpenAmount = Math.max(0, p.arrivalGateOpenAmount - dt * 1.05);
+      if (p.arrivalGateOpenAmount <= 0) {
+        soundEngine.playDoorClose();
+        this.triggerCameraShake(0.18, 2.2);
+        p.arrivalGatePhase = 'vanishing';
+        p.arrivalGateTimer = 0;
+        soundEngine.playGateVanish();
+      }
+    } else if (p.arrivalGatePhase === 'vanishing') {
+      p.arrivalGateTimer += dt;
+      if (p.arrivalGateTimer >= 1.35) {
+        p.arrivalGatePhase = 'gone';
+        p.arrivalGateTimer = 0;
+      }
+    }
+  }
+
+  private updatePlazaNpcs(dt: number): void {
+    const npcById = new Map<string, PlazaNpc>();
+    for (const npc of this.plazaNpcs) {
+      npcById.set(npc.id, npc);
+    }
+
+    for (const npc of this.plazaNpcs) {
+      if (npc.speechTimer > 0) {
+        npc.speechTimer = Math.max(0, npc.speechTimer - dt);
+        if (npc.speechTimer === 0) {
+          npc.speechText = null;
+        }
+      }
+
+      if (npc.chatterLines.length > 0) {
+        npc.nextChatterCooldown -= dt;
+        if (npc.nextChatterCooldown <= 0) {
+          const line = npc.chatterLines[Math.floor(Math.random() * npc.chatterLines.length)];
+          npc.speechText = line;
+          npc.speechTimer = 3.8;
+          npc.nextChatterCooldown = 9 + Math.random() * 11;
+        }
+      }
+
+      if (
+        npc.behavior === 'stroll_circle' ||
+        npc.behavior === 'family_walk' ||
+        npc.behavior === 'shop_browser'
+      ) {
+        if (npc.behavior === 'shop_browser' && npc.pauseTimer > 0) {
+          npc.pauseTimer = Math.max(0, npc.pauseTimer - dt);
+          npc.isMoving = false;
+          continue;
+        }
+
+        const rx = npc.orbitRx ?? 80;
+        const ry = npc.orbitRy ?? 48;
+        const speed = npc.orbitSpeed ?? 0.22;
+        const nextAngle = (npc.orbitAngle ?? 0) + speed * dt;
+        npc.orbitAngle = nextAngle;
+
+        const targetX = npc.anchorX + Math.cos(nextAngle) * rx;
+        const targetY = npc.anchorY + Math.sin(nextAngle) * ry;
+        const dx = targetX - npc.x;
+        const dy = targetY - npc.y;
+        const dist = Math.hypot(dx, dy);
+
+        npc.x = targetX;
+        npc.y = targetY;
+
+        if (dist > 0.001) {
+          npc.facingX = dx / dist;
+          npc.facingY = dy / dist;
+          npc.isMoving = true;
+          npc.walkCycle += dt;
+        }
+
+        if (npc.behavior === 'shop_browser' && Math.random() < dt * 0.28) {
+          npc.pauseTimer = 2.0 + Math.random() * 2.5;
+          npc.isMoving = false;
+        }
+      } else if (npc.behavior === 'family_child' && npc.followNpcId) {
+        const parent = npcById.get(npc.followNpcId);
+        if (parent) {
+          const targetX = parent.x + (npc.followOffsetX ?? -14);
+          const targetY = parent.y + (npc.followOffsetY ?? 6);
+          const blend = Math.min(1, dt * 5.2);
+          const dx = targetX - npc.x;
+          const dy = targetY - npc.y;
+          npc.x += dx * blend;
+          npc.y += dy * blend;
+          npc.facingX = parent.facingX;
+          npc.facingY = parent.facingY;
+          npc.isMoving = parent.isMoving || Math.hypot(dx, dy) > 1.5;
+          if (npc.isMoving) {
+            npc.walkCycle += dt * 1.1;
+          }
+        }
+      } else {
+        npc.isMoving = false;
+      }
+    }
+
+    // Global plaza NPC turn-taking rotation ("rodízio"): Ferreiro Breno & Escriba Otávio never overlap
+    if (this.progress.currentZone === 'plaza') {
+      if (
+        this.scribeSecretWindowTimer > 0 &&
+        !this.activeShop &&
+        !this.dialogue?.active &&
+        !this.inventoryOpen
+      ) {
+        this.scribeSecretWindowTimer = Math.max(0, this.scribeSecretWindowTimer - dt);
+      }
+
+      if (
+        !this.plazaArrival.active &&
+        !this.plazaExit.active &&
+        !this.activeShop &&
+        !this.dialogue?.active &&
+        !this.inventoryOpen &&
+        this.progress.gateFlashPhase !== 'flash_in'
+      ) {
+        const distToSmith = Math.hypot(this.player.x - 3098, this.player.y - 280);
+        const distToScribe = Math.hypot(this.player.x - 2968, this.player.y - 286);
+        const nearSmith = distToSmith <= 152;
+        const nearScribe = distToScribe <= 152;
+
+        if (nearSmith || nearScribe) {
+          this.plazaNpcNearTimer += dt;
+          if (!this.player.isMoving) {
+            this.plazaNpcIdleTimer += dt;
+          } else {
+            this.plazaNpcIdleTimer = Math.max(0, this.plazaNpcIdleTimer - dt * 0.6);
+          }
+
+          if (!this.progress.npcSpeechBubble && this.progress.npcSpeechTimer <= 0) {
+            this.plazaAmbientCooldown = Math.max(0, this.plazaAmbientCooldown - dt);
+
+            if (
+              this.plazaAmbientCooldown <= 0 &&
+              (this.plazaNpcIdleTimer >= 2.4 || this.plazaNpcNearTimer >= 5.2)
+            ) {
+              let speaker: 'blacksmith' | 'scribe';
+              if (nearSmith && nearScribe) {
+                if (this.lastPlazaAmbientSpeaker === 'blacksmith') {
+                  speaker = 'scribe';
+                } else if (this.lastPlazaAmbientSpeaker === 'scribe') {
+                  speaker = 'blacksmith';
+                } else {
+                  speaker = distToScribe <= distToSmith ? 'scribe' : 'blacksmith';
+                }
+              } else {
+                speaker = nearScribe ? 'scribe' : 'blacksmith';
+              }
+
+              this.lastPlazaAmbientSpeaker = speaker;
+
+              if (speaker === 'scribe') {
+                const triggerSecretWhisper =
+                  !this.progress.scribeSecretCompleted &&
+                  (this.scribeTurnCount === 0 || this.scribeTurnCount % 2 === 0);
+
+                if (triggerSecretWhisper) {
+                  const clip = SCRIBE_SECRET_WHISPER_CLIP;
+                  this.scribeSecretWindowTimer = clip.duration + 6.0;
+                  this.progress.npcSpeechBubble = clip.text;
+                  this.progress.npcSpeechAnchor = { x: 2968, y: 214 };
+                  this.progress.npcSpeechTimer = clip.duration + 0.65;
+                  void soundEngine.playMerchantVoice(clip.url, clip.duration);
+                } else {
+                  const candidates = SCRIBE_IDLE_CLIPS.map((_, i) => i).filter(
+                    (i) => i !== this.lastScribeIdleClip
+                  );
+                  const pickIdx = candidates[Math.floor(Math.random() * candidates.length)] ?? 0;
+                  const clip = SCRIBE_IDLE_CLIPS[pickIdx];
+                  this.lastScribeIdleClip = pickIdx;
+                  this.progress.npcSpeechBubble = clip.text;
+                  this.progress.npcSpeechAnchor = { x: 2968, y: 214 };
+                  this.progress.npcSpeechTimer = clip.duration + 0.65;
+                  void soundEngine.playMerchantVoice(clip.url, clip.duration);
+                }
+                this.scribeTurnCount += 1;
+              } else {
+                const candidates = BLACKSMITH_IDLE_CLIPS.map((_, i) => i).filter(
+                  (i) => i !== this.lastBlacksmithIdleClip
+                );
+                const pickIdx = candidates[Math.floor(Math.random() * candidates.length)] ?? 0;
+                const clip = BLACKSMITH_IDLE_CLIPS[pickIdx];
+                this.lastBlacksmithIdleClip = pickIdx;
+
+                this.progress.npcSpeechBubble = clip.text;
+                this.progress.npcSpeechAnchor = { x: 3098, y: 226 };
+                this.progress.npcSpeechTimer = clip.duration + 0.65;
+                void soundEngine.playMerchantVoice(clip.url, clip.duration);
+              }
+
+              this.plazaAmbientCooldown = 9.5 + Math.random() * 5.0;
+              this.plazaNpcIdleTimer = 0;
+              this.plazaNpcNearTimer = 0;
+            }
+          }
+        } else {
+          this.plazaNpcNearTimer = Math.max(0, this.plazaNpcNearTimer - dt * 1.4);
+          this.plazaNpcIdleTimer = Math.max(0, this.plazaNpcIdleTimer - dt * 1.8);
+          this.plazaAmbientCooldown = Math.max(1.8, Math.min(this.plazaAmbientCooldown, 4.2));
+        }
+      }
     }
   }
 
@@ -1045,6 +2478,10 @@ export class GameEngine {
   public advanceDialogue(): void {
     if (!this.dialogue?.active) return;
     soundEngine.playUiClick();
+    if (this.dialogue.speakerId === 'shop_books') {
+      this.closeDialogue();
+      return;
+    }
     const nextIdx = this.dialogue.clipIndex + 1;
     if (nextIdx < NPC_VOICE_CLIPS.length) {
       this.startDialogueClip(nextIdx);
@@ -1058,10 +2495,32 @@ export class GameEngine {
     this.dialogue = null;
     this.dialogueVoiceTimer = 0;
     soundEngine.stopActiveVoice();
+    soundEngine.stopMerchantVoice();
     this.callbacks.onDialogueChange(null);
   }
 
   private getActiveColliders(): Rect[] {
+    if (
+      this.progress.currentZone === 'west_street' ||
+      this.progress.currentZone === 'west_street_2' ||
+      this.progress.currentZone === 'castle_bridge'
+    ) {
+      return [];
+    }
+    if (this.progress.currentZone === 'castle_courtyard') {
+      return CASTLE_COURTYARD_COLLIDERS;
+    }
+    if (this.progress.currentZone === 'plaza') {
+      const rects: Rect[] = [];
+      for (const p of this.level.plazaProps) {
+        const isClosingGate =
+          p.kind === 'arrival_gate' && this.progress.arrivalGatePhase === 'closing';
+        if (!p.solid && !isClosingGate) continue;
+        rects.push(p.collider ?? { x: p.x, y: p.y, w: p.w, h: p.h });
+      }
+      return rects;
+    }
+
     const rects: Rect[] = [];
     for (const w of this.level.walls) {
       rects.push({ x: w.x, y: w.y, w: w.w, h: w.h });
@@ -1077,7 +2536,15 @@ export class GameEngine {
 
   private moveWithCollisions(dx: number, dy: number): void {
     const colliders = this.getActiveColliders();
-    const r = this.player.radius;
+    const isPlaza = this.progress.currentZone === 'plaza';
+    const isWestStreet = this.progress.currentZone === 'west_street';
+    const isWestStreet2 = this.progress.currentZone === 'west_street_2';
+    const isCastleBridge = this.progress.currentZone === 'castle_bridge';
+    const isCastleCourtyard = this.progress.currentZone === 'castle_courtyard';
+    const r =
+      isPlaza || isWestStreet || isWestStreet2 || isCastleBridge || isCastleCourtyard
+        ? 11
+        : this.player.radius;
 
     this.player.x += dx;
     for (const box of colliders) {
@@ -1092,11 +2559,69 @@ export class GameEngine {
       this.player.x = resolved.x;
       this.player.y = resolved.y;
     }
+
+    if (isPlaza) {
+      // Second relaxation pass eliminates corner-catching across adjacent stall colliders
+      for (const box of colliders) {
+        const resolved = resolveCircleRect(this.player.x, this.player.y, r, box);
+        this.player.x = resolved.x;
+        this.player.y = resolved.y;
+      }
+      const clamped = clampPlazaPlayerPosition(this.player.x, this.player.y);
+      this.player.x = clamped.x;
+      this.player.y = clamped.y;
+    } else if (isWestStreet) {
+      const clamped = clampWestStreetPlayerPosition(this.player.x, this.player.y);
+      this.player.x = clamped.x;
+      this.player.y = clamped.y;
+    } else if (isWestStreet2) {
+      const clamped = clampWestStreet2PlayerPosition(this.player.x, this.player.y);
+      this.player.x = clamped.x;
+      this.player.y = clamped.y;
+    } else if (isCastleBridge) {
+      const clamped = clampCastleBridgePlayerPosition(this.player.x, this.player.y);
+      this.player.x = clamped.x;
+      this.player.y = clamped.y;
+    } else if (isCastleCourtyard) {
+      for (const box of colliders) {
+        const resolved = resolveCircleRect(this.player.x, this.player.y, r, box);
+        this.player.x = resolved.x;
+        this.player.y = resolved.y;
+      }
+      const clamped = clampCastleCourtyardPlayerPosition(this.player.x, this.player.y);
+      this.player.x = clamped.x;
+      this.player.y = clamped.y;
+    }
   }
 
   private updateNearestInteractable(): void {
     let best: Interactable | null = null;
     let bestDist = Infinity;
+
+    if (
+      this.progress.currentZone === 'plaza' ||
+      this.progress.currentZone === 'west_street' ||
+      this.progress.currentZone === 'west_street_2' ||
+      this.progress.currentZone === 'castle_bridge' ||
+      this.progress.currentZone === 'castle_courtyard'
+    ) {
+      const list =
+        this.progress.currentZone === 'plaza'
+          ? this.level.plazaInteractables
+          : this.progress.currentZone === 'west_street'
+            ? this.level.westStreetInteractables
+            : [];
+      for (const item of list) {
+        const dist = Math.hypot(this.player.x - item.x, this.player.y - item.y);
+        if (dist <= item.radius && dist < bestDist) {
+          best = item;
+          bestDist = dist;
+        }
+      }
+      this.nearestInteractable = best;
+      this.nearestSecondaryTarget = null;
+      return;
+    }
 
     for (const item of this.level.interactables) {
       if ((item.id === 'large_gate' || item.id === 'npc_watcher') && !this.progress.doorUnlocked) {
@@ -1145,12 +2670,21 @@ export class GameEngine {
     this.nearestSecondaryTarget = bestSecondary;
   }
 
+  /**
+   * Unified primary action hook (Confirm / Interact / Doors / future combat attacks).
+   */
+  public triggerPrimaryAction(): void {
+    this.tryInteractNearest();
+  }
+
   public tryInteractNearest(): void {
     if (
       this.phase !== 'PLAYING' ||
       this.introCutscene.active ||
       this.progress.gateTriggered ||
+      this.progress.gateFlashPhase === 'flash_in' ||
       this.dialogue?.active ||
+      this.activeShop ||
       this.inventoryOpen
     ) {
       return;
@@ -1165,7 +2699,9 @@ export class GameEngine {
       this.phase !== 'PLAYING' ||
       this.introCutscene.active ||
       this.progress.gateTriggered ||
+      this.progress.gateFlashPhase === 'flash_in' ||
       this.dialogue?.active ||
+      this.activeShop ||
       this.inventoryOpen
     ) {
       return;
@@ -1330,6 +2866,9 @@ export class GameEngine {
     if (index < 0 || index >= HAND_SLOT_COUNT) return;
     if (this.activeHandIndex !== index) {
       this.activeHandIndex = index;
+      if (this.hands[index]?.id === 'flashlight') {
+        this.flashlightManualOff = false;
+      }
       soundEngine.playUiClick();
       this.syncFlashlightState();
       this.emitHudSnapshot();
@@ -1351,10 +2890,62 @@ export class GameEngine {
     this.selectHandSlot(next);
   }
 
+  public toggleFlashlight(): void {
+    if (
+      this.phase !== 'PLAYING' ||
+      this.introCutscene.active ||
+      this.plazaArrival.active ||
+      this.plazaExit.active ||
+      this.progress.gateTriggered ||
+      this.dialogue?.active ||
+      this.activeShop ||
+      this.inventoryOpen
+    ) {
+      return;
+    }
+
+    const activeItem = this.hands[this.activeHandIndex] ?? null;
+    if (activeItem?.id === 'flashlight') {
+      this.flashlightManualOff = this.progress.flashlightOn;
+      this.progress.flashlightOn = !this.flashlightManualOff;
+      soundEngine.playSwitchClick();
+      this.emitHudSnapshot();
+      return;
+    }
+
+    const handIdx = this.hands.findIndex((item) => item?.id === 'flashlight');
+    if (handIdx !== -1) {
+      this.activeHandIndex = handIdx;
+      this.flashlightManualOff = false;
+      this.syncFlashlightState();
+      soundEngine.playSwitchClick();
+      this.emitHudSnapshot();
+      return;
+    }
+
+    const bagIdx = this.bag.findIndex((item) => item?.id === 'flashlight');
+    if (bagIdx !== -1) {
+      const emptyHandIdx = this.hands.findIndex((slot) => slot === null);
+      const targetHandIdx = emptyHandIdx !== -1 ? emptyHandIdx : this.activeHandIndex;
+      const displaced = this.hands[targetHandIdx];
+      this.hands[targetHandIdx] = this.bag[bagIdx];
+      this.bag[bagIdx] = displaced;
+      this.activeHandIndex = targetHandIdx;
+      this.flashlightManualOff = false;
+      this.syncFlashlightState();
+      soundEngine.playSwitchClick();
+      this.emitHudSnapshot();
+    }
+  }
+
   private syncFlashlightState(): void {
     const activeItem = this.hands[this.activeHandIndex] ?? null;
     this.progress.activeHandItemId = activeItem?.id ?? null;
-    this.progress.flashlightOn = activeItem?.id === 'flashlight';
+    if (activeItem?.id !== 'flashlight') {
+      this.progress.flashlightOn = false;
+    } else {
+      this.progress.flashlightOn = !this.flashlightManualOff;
+    }
   }
 
   private addCollectedItem(item: InventoryItem): void {
@@ -1653,12 +3244,64 @@ export class GameEngine {
       }
 
       case 'large_gate': {
-        if (this.progress.gateTriggered) return;
+        if (this.progress.gateTriggered || this.progress.gateFlashPhase === 'flash_in') return;
         this.progress.gateTriggered = true;
         this.progress.gateTransitionTimer = 0;
-        this.triggerCameraShake(0.75, 4.2);
+        this.progress.gateFlashPhase = 'flash_in';
+        this.progress.gateFlashTimer = 0;
+        this.player.facingX = 0;
+        this.player.facingY = -1;
+        this.player.interactKind = 'drawer';
+        this.player.interactDuration = 0.55;
+        this.player.interactAnim = 1;
+        this.triggerCameraShake(0.75, 3.6);
+        soundEngine.playGateDoorOpen();
         soundEngine.playGateEncounter();
+        soundEngine.playGateFlashTransition();
         this.emitHudSnapshot();
+        break;
+      }
+
+      case 'plaza_shop': {
+        if (
+          item.id === 'shop_books' &&
+          !this.progress.scribeSecretCompleted &&
+          this.scribeSecretWindowTimer > 0
+        ) {
+          this.triggerScribeSecretReward();
+          break;
+        }
+        this.openShop(item.id as PlazaShopId);
+        break;
+      }
+
+      case 'plaza_alley': {
+        if (item.id === 'plaza_alley_west') {
+          this.startPlazaExitTransition('west', 'west_street');
+          break;
+        }
+        if (item.id === 'west_street_return_plaza') {
+          this.startPlazaExitTransition('east', 'plaza');
+          break;
+        }
+        if (item.id === 'plaza_alley_east') {
+          this.startPlazaExitTransition('east', 'preview_east');
+          break;
+        }
+        soundEngine.playUiClick();
+        if (item.examineText) {
+          this.pushSubtitle(item.examineText, 4.8);
+        }
+        break;
+      }
+
+      case 'plaza_fountain':
+      case 'plaza_overlook':
+      case 'plaza_gateway': {
+        soundEngine.playUiClick();
+        if (item.examineText) {
+          this.pushSubtitle(item.examineText, 4.8);
+        }
         break;
       }
 
@@ -1691,13 +3334,282 @@ export class GameEngine {
     this.emitHudSnapshot();
   }
 
+  private addGuaranteedStoryItem(item: InventoryItem): void {
+    const emptyHandIdx = this.hands.findIndex((slot) => slot === null);
+    if (emptyHandIdx !== -1) {
+      this.hands[emptyHandIdx] = item;
+      this.syncFlashlightState();
+      return;
+    }
+
+    if (this.progress.bagCapacity <= 0) {
+      this.progress.bagCapacity = 1;
+    }
+
+    for (let i = 0; i < this.progress.bagCapacity; i++) {
+      if (this.bag[i] === null) {
+        this.bag[i] = item;
+        this.syncFlashlightState();
+        return;
+      }
+    }
+
+    if (this.progress.bagCapacity < MAX_BAG_SLOTS) {
+      this.bag[this.progress.bagCapacity] = item;
+      this.progress.bagCapacity += 1;
+    } else {
+      this.bag[MAX_BAG_SLOTS - 1] = item;
+    }
+    this.syncFlashlightState();
+  }
+
+  private triggerScribeSecretReward(): void {
+    this.progress.scribeSecretCompleted = true;
+    this.scribeSecretWindowTimer = 0;
+    this.progress.visitedShops.add('shop_books');
+    this.progress.npcSpeechBubble = null;
+    this.progress.npcSpeechTimer = 0;
+    this.progress.npcSpeechAnchor = null;
+    soundEngine.stopMerchantVoice();
+    void loadScribePortraitFrames();
+
+    const code = this.progress.secretRoomCode;
+    this.addGuaranteedStoryItem({
+      id: 'secret_code_note',
+      name: 'Pergaminho da Sala Secreta',
+      description: `Folha rasgada entregue pelo Escriba Otávio com o código da sala secreta: ${code}.`,
+      inspectDetail: `Um pedaço antigo de pergaminho rasgado às pressas. Em tinta nanquim vê-se o código da sala secreta do rei: ${code}.`,
+      secretCode: code,
+    });
+    setTimeout(() => soundEngine.playKeyPickup(), 180);
+
+    const clip = SCRIBE_SECRET_REVEAL_CLIP;
+    this.dialogueVoiceTimer = clip.duration;
+    this.dialogue = {
+      active: true,
+      speakerId: 'shop_books',
+      speakerName: 'Escriba Otávio',
+      clipIndex: 0,
+      totalClips: 1,
+      text: clip.text,
+      isSpeaking: true,
+      protagonistReaction: '[guarda o pergaminho em silêncio]',
+    };
+    this.heldKeys.clear();
+    this.touchMoveX = 0;
+    this.touchMoveY = 0;
+    void soundEngine.playMerchantVoice(clip.url, clip.duration, () => {
+      if (
+        this.dialogue?.active &&
+        this.dialogue.speakerId === 'shop_books' &&
+        this.dialogue.isSpeaking
+      ) {
+        this.dialogueVoiceTimer = 0;
+        this.dialogue = { ...this.dialogue, isSpeaking: false };
+        this.callbacks.onDialogueChange(this.dialogue);
+      }
+    });
+    this.callbacks.onDialogueChange(this.dialogue);
+  }
+
+  private openShop(shopId: PlazaShopId): void {
+    const shop = PLAZA_SHOPS[shopId];
+    if (!shop) return;
+    this.progress.visitedShops.add(shopId);
+    this.progress.npcSpeechBubble = null;
+    this.progress.npcSpeechTimer = 0;
+    this.progress.npcSpeechAnchor = null;
+    soundEngine.stopMerchantVoice();
+    this.heldKeys.clear();
+    this.touchMoveX = 0;
+    this.touchMoveY = 0;
+    soundEngine.playShopChime();
+    if (shopId === 'shop_blacksmith') {
+      void loadBlacksmithPortraitFrames();
+    } else if (shopId === 'shop_books') {
+      void loadScribePortraitFrames();
+    }
+    const greetingClip =
+      shopId === 'shop_blacksmith'
+        ? BLACKSMITH_GREETING_CLIP
+        : shopId === 'shop_books'
+          ? SCRIBE_GREETING_CLIP
+          : null;
+    const greetingDur = greetingClip ? greetingClip.duration : 2.3;
+    this.shopSpeechTimer = greetingDur;
+    this.shopSpeechCounter += 1;
+    const token = this.shopSpeechCounter;
+    this.activeShop = {
+      shop,
+      coins: this.progress.plazaCoins,
+      purchasedIds: Array.from(this.progress.purchasedWares),
+      merchantNote: null,
+      isSpeaking: true,
+      speechDuration: greetingDur,
+      speechToken: token,
+    };
+    if (greetingClip) {
+      void soundEngine.playMerchantVoice(
+        greetingClip.url,
+        greetingClip.duration,
+        () => {
+          if (this.activeShop && this.activeShop.speechToken === token && this.activeShop.isSpeaking) {
+            this.shopSpeechTimer = 0;
+            this.activeShop = { ...this.activeShop, isSpeaking: false };
+            this.callbacks.onActiveShopChange?.(this.activeShop);
+          }
+        }
+      );
+    }
+    this.callbacks.onActiveShopChange?.(this.activeShop);
+    this.emitHudSnapshot();
+  }
+
+  public buyShopWare(wareId: string): void {
+    if (!this.activeShop) return;
+    const ware = this.activeShop.shop.wares.find((w) => w.id === wareId);
+    if (!ware) return;
+
+    const isVoicedMerchant =
+      this.activeShop.shop.id === 'shop_blacksmith' || this.activeShop.shop.id === 'shop_books';
+
+    if (this.progress.purchasedWares.has(ware.id)) {
+      this.shopSpeechCounter += 1;
+      this.shopSpeechTimer = isVoicedMerchant ? 0 : 1.6;
+      this.activeShop = {
+        ...this.activeShop,
+        merchantNote: 'Você já adquiriu este artigo hoje.',
+        isSpeaking: !isVoicedMerchant,
+        speechDuration: this.shopSpeechTimer,
+        speechToken: this.shopSpeechCounter,
+      };
+      this.callbacks.onActiveShopChange?.(this.activeShop);
+      return;
+    }
+
+    if (this.progress.plazaCoins < ware.price) {
+      soundEngine.playDoorLocked();
+      this.shopSpeechCounter += 1;
+      this.shopSpeechTimer = isVoicedMerchant ? 0 : 1.6;
+      this.activeShop = {
+        ...this.activeShop,
+        merchantNote: 'Moedas insuficientes na sua algibeira.',
+        isSpeaking: !isVoicedMerchant,
+        speechDuration: this.shopSpeechTimer,
+        speechToken: this.shopSpeechCounter,
+      };
+      this.callbacks.onActiveShopChange?.(this.activeShop);
+      return;
+    }
+
+    this.progress.plazaCoins -= ware.price;
+    this.progress.purchasedWares.add(ware.id);
+    soundEngine.playCoinChime();
+
+    this.shopSpeechCounter += 1;
+    const token = this.shopSpeechCounter;
+
+    if (this.activeShop.shop.id === 'shop_blacksmith') {
+      const candidates = BLACKSMITH_PURCHASE_CLIPS.map((_, i) => i).filter(
+        (i) => i !== this.lastBlacksmithPurchaseClip
+      );
+      const pickIdx = candidates[Math.floor(Math.random() * candidates.length)] ?? 0;
+      const clip = BLACKSMITH_PURCHASE_CLIPS[pickIdx];
+      this.lastBlacksmithPurchaseClip = pickIdx;
+      this.shopSpeechTimer = clip.duration;
+      this.activeShop = {
+        ...this.activeShop,
+        coins: this.progress.plazaCoins,
+        purchasedIds: Array.from(this.progress.purchasedWares),
+        merchantNote: clip.text,
+        isSpeaking: true,
+        speechDuration: clip.duration,
+        speechToken: token,
+      };
+      void soundEngine.playMerchantVoice(clip.url, clip.duration, () => {
+        if (this.activeShop && this.activeShop.speechToken === token && this.activeShop.isSpeaking) {
+          this.shopSpeechTimer = 0;
+          this.activeShop = { ...this.activeShop, isSpeaking: false };
+          this.callbacks.onActiveShopChange?.(this.activeShop);
+        }
+      });
+    } else if (this.activeShop.shop.id === 'shop_books') {
+      const candidates = SCRIBE_PURCHASE_CLIPS.map((_, i) => i).filter(
+        (i) => i !== this.lastScribePurchaseClip
+      );
+      const pickIdx = candidates[Math.floor(Math.random() * candidates.length)] ?? 0;
+      const clip = SCRIBE_PURCHASE_CLIPS[pickIdx];
+      this.lastScribePurchaseClip = pickIdx;
+      this.shopSpeechTimer = clip.duration;
+      this.activeShop = {
+        ...this.activeShop,
+        coins: this.progress.plazaCoins,
+        purchasedIds: Array.from(this.progress.purchasedWares),
+        merchantNote: clip.text,
+        isSpeaking: true,
+        speechDuration: clip.duration,
+        speechToken: token,
+      };
+      void soundEngine.playMerchantVoice(clip.url, clip.duration, () => {
+        if (this.activeShop && this.activeShop.speechToken === token && this.activeShop.isSpeaking) {
+          this.shopSpeechTimer = 0;
+          this.activeShop = { ...this.activeShop, isSpeaking: false };
+          this.callbacks.onActiveShopChange?.(this.activeShop);
+        }
+      });
+    } else {
+      this.shopSpeechTimer = 2.25;
+      this.activeShop = {
+        ...this.activeShop,
+        coins: this.progress.plazaCoins,
+        purchasedIds: Array.from(this.progress.purchasedWares),
+        merchantNote: ware.reaction,
+        isSpeaking: true,
+        speechDuration: 2.25,
+        speechToken: token,
+      };
+    }
+
+    this.callbacks.onActiveShopChange?.(this.activeShop);
+    this.emitHudSnapshot();
+  }
+
+  public closeShop(silent = false): void {
+    if (!this.activeShop) return;
+    this.activeShop = null;
+    this.shopSpeechTimer = 0;
+    soundEngine.stopMerchantVoice();
+    if (!silent) {
+      soundEngine.playUiClick();
+    }
+    this.callbacks.onActiveShopChange?.(null);
+    this.emitHudSnapshot();
+  }
+
   private triggerCameraShake(duration: number, intensity: number): void {
     this.shakeTimer = duration;
     this.shakeIntensity = intensity;
   }
 
   private getObjectiveText(): string {
-    if (this.progress.gateTriggered) return 'Limiar alcançado';
+    if (this.progress.gateTriggered || this.progress.gateFlashPhase === 'flash_in') {
+      return 'Limiar alcançado';
+    }
+    if (this.progress.currentZone === 'plaza') {
+      return 'Explore a Praça do Mercado, converse nas barracas e observe os becos ao redor';
+    }
+    if (
+      this.progress.currentZone === 'west_street' ||
+      this.progress.currentZone === 'west_street_2'
+    ) {
+      return 'Explore a rua medieval da ala oeste ou siga em direção à ponte do castelo';
+    }
+    if (this.progress.currentZone === 'castle_bridge') {
+      return 'Atravesse a ponte sobre o fosso e entre pelo portão do castelo';
+    }
+    if (this.progress.currentZone === 'castle_courtyard') {
+      return 'Explore o pátio de treinamento da guarda real dentro do castelo';
+    }
     if (!this.progress.doorUnlocked && !this.progress.hasKey) {
       return 'Procure a chave escondida no estudo';
     }
@@ -1708,27 +3620,46 @@ export class GameEngine {
 
   private emitHudSnapshot(): void {
     const zoneName =
-      this.progress.currentZone === 'study' ? 'Estudo Fechado' : 'Corredor Sombrio';
+      this.progress.currentZone === 'study'
+        ? 'Estudo Fechado'
+        : this.progress.currentZone === 'corridor'
+          ? 'Corredor Sombrio'
+          : this.progress.currentZone === 'west_street'
+            ? 'Rua Medieval'
+            : this.progress.currentZone === 'west_street_2'
+              ? 'Rua Medieval — Curva'
+              : this.progress.currentZone === 'castle_bridge'
+                ? 'Ponte do Castelo'
+                : this.progress.currentZone === 'castle_courtyard'
+                  ? 'Pátio de Treinamento'
+                  : 'Praça do Mercado';
     const objectiveText = this.getObjectiveText();
     const nearestId = this.nearestInteractable?.id ?? null;
 
     const handsSig = this.hands.map((i) => i?.id ?? '-').join(',');
     const bagSig = this.bag.map((i) => i?.id ?? '-').join(',');
     const bpSig = this.progress.equippedBackpack?.id ?? 'none';
-    const cutsceneActive = this.introCutscene.active || this.progress.gateTriggered;
+    const cutsceneActive =
+      this.introCutscene.active ||
+      this.plazaArrival.active ||
+      this.plazaExit.active ||
+      this.progress.gateTriggered ||
+      this.progress.gateFlashPhase === 'flash_in';
     const showPresentDayTitle =
       this.introCutscene.active &&
       this.introCutscene.timer >= 0.45 &&
       this.introCutscene.timer < 3.15;
     const hasPrimaryTarget = this.nearestInteractable !== null;
     const hasSecondaryTarget = this.nearestSecondaryTarget !== null;
-    const sig = `${zoneName}|${objectiveText}|${handsSig}|${this.activeHandIndex}|${bagSig}|${bpSig}|${this.progress.bagCapacity}|${this.inventoryOpen}|${this.progress.flashlightOn}|${nearestId}|${hasPrimaryTarget}|${hasSecondaryTarget}|${cutsceneActive}|${showPresentDayTitle}`;
+    const sig = `${this.progress.currentZone}|${this.progress.plazaCoins}|${zoneName}|${objectiveText}|${handsSig}|${this.activeHandIndex}|${bagSig}|${bpSig}|${this.progress.bagCapacity}|${this.inventoryOpen}|${this.progress.flashlightOn}|${nearestId}|${hasPrimaryTarget}|${hasSecondaryTarget}|${cutsceneActive}|${showPresentDayTitle}`;
     if (sig === this.lastHudSignature) return;
     this.lastHudSignature = sig;
 
     this.callbacks.onHudUpdate({
       zoneName,
       objectiveText,
+      currentZone: this.progress.currentZone,
+      plazaCoins: this.progress.plazaCoins,
       hands: [...this.hands],
       bag: [...this.bag],
       activeHandIndex: this.activeHandIndex,
@@ -1766,9 +3697,18 @@ export class GameEngine {
     }
 
     const minDim = Math.min(rect.width, rect.height);
-    const baseZoom = Math.max(1.05, Math.min(1.55, minDim / 520));
+    const isPlaza =
+      this.progress.currentZone === 'plaza' ||
+      this.progress.currentZone === 'west_street' ||
+      this.progress.currentZone === 'west_street_2' ||
+      this.progress.currentZone === 'castle_bridge' ||
+      this.progress.currentZone === 'castle_courtyard';
+    const minPlazaCoverZoom = Math.max(rect.width / PLAZA_MAP_W, rect.height / PLAZA_MAP_H);
+    const baseZoom = isPlaza
+      ? Math.max(minPlazaCoverZoom, Math.min(1.42, (minDim / 540) * 1.18))
+      : Math.max(1.05, Math.min(1.55, minDim / 520));
     let zoomBoost = 1;
-    if (this.introCutscene.active) {
+    if (this.introCutscene.active && !isPlaza) {
       if (this.introCutscene.timer < INTRO_STARTLE_END) {
         zoomBoost = 1.18;
       } else {
@@ -1783,15 +3723,20 @@ export class GameEngine {
     }
     this.zoom = baseZoom * zoomBoost;
 
-    const wallSegments: Segment[] = [...this.level.wallSightSegments];
-    if (!this.progress.doorOpen && this.progress.doorOpenAmount < 0.2) {
-      wallSegments.push(this.level.doorSightSegment);
-    }
-    const allSegments: Segment[] = [...wallSegments, ...this.level.propSightSegments];
+    let wallVisibilityPoly: Vec2[] = [];
+    let interiorVisibilityPoly: Vec2[] = [];
 
-    const origin = { x: this.player.x, y: this.player.y - 6 };
-    const wallVisibilityPoly = computeVisibilityPolygon(origin, wallSegments, 620);
-    const interiorVisibilityPoly = computeVisibilityPolygon(origin, allSegments, 620);
+    if (!isPlaza) {
+      const wallSegments: Segment[] = [...this.level.wallSightSegments];
+      if (!this.progress.doorOpen && this.progress.doorOpenAmount < 0.2) {
+        wallSegments.push(this.level.doorSightSegment);
+      }
+      const allSegments: Segment[] = [...wallSegments, ...this.level.propSightSegments];
+
+      const origin = { x: this.player.x, y: this.player.y - 6 };
+      wallVisibilityPoly = computeVisibilityPolygon(origin, wallSegments, 620);
+      interiorVisibilityPoly = computeVisibilityPolygon(origin, allSegments, 620);
+    }
 
     const shakeX =
       this.shakeTimer > 0 ? (Math.random() - 0.5) * 2 * this.shakeIntensity : 0;
@@ -1818,10 +3763,21 @@ export class GameEngine {
       progress: this.progress,
       wallVisibilityPoly,
       interiorVisibilityPoly,
-      nearestInteractable: this.introCutscene.active ? null : this.nearestInteractable,
-      nearestSecondaryTarget: this.introCutscene.active ? null : this.nearestSecondaryTarget,
+      nearestInteractable:
+        this.introCutscene.active ||
+        this.plazaArrival.active ||
+        this.plazaExit.active ||
+        this.progress.gateFlashPhase === 'flash_in'
+          ? null
+          : this.nearestInteractable,
+      nearestSecondaryTarget:
+        this.introCutscene.active || isPlaza ? null : this.nearestSecondaryTarget,
       dustMotes: this.dustMotes,
+      plazaNpcs: this.plazaNpcs,
+      activeShopId: this.activeShop?.shop.id ?? null,
       introCutscene: this.introCutscene,
+      plazaArrival: this.plazaArrival,
+      plazaExit: this.plazaExit,
       keyBindings: this.keyBindings,
     });
 

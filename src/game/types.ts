@@ -6,7 +6,14 @@ export type GamePhase =
   | 'PAUSED'
   | 'LEVEL_COMPLETE';
 
-export type ZoneId = 'study' | 'corridor';
+export type ZoneId =
+  | 'study'
+  | 'corridor'
+  | 'plaza'
+  | 'west_street'
+  | 'west_street_2'
+  | 'castle_bridge'
+  | 'castle_courtyard';
 
 export type KeySpotId =
   | 'desk_drawer'
@@ -51,7 +58,7 @@ export interface FloorRegion {
   y: number;
   w: number;
   h: number;
-  material: 'wood' | 'stone';
+  material: 'wood' | 'stone' | 'cobble';
 }
 
 export interface WallBlock {
@@ -81,7 +88,19 @@ export type PropKind =
   | 'study_door'
   | 'large_gate'
   | 'npc_watcher'
-  | 'backpack_pickup';
+  | 'backpack_pickup'
+  | 'plaza_fountain'
+  | 'plaza_shop'
+  | 'plaza_tent'
+  | 'plaza_house'
+  | 'plaza_amphora'
+  | 'plaza_lamp'
+  | 'plaza_bench'
+  | 'plaza_tree'
+  | 'plaza_banner'
+  | 'plaza_balustrade'
+  | 'plaza_planter'
+  | 'arrival_gate';
 
 export interface PropEntity {
   id: string;
@@ -121,7 +140,12 @@ export interface Interactable {
     | 'large_gate'
     | 'examine'
     | 'npc_watcher'
-    | 'backpack_pickup';
+    | 'backpack_pickup'
+    | 'plaza_shop'
+    | 'plaza_fountain'
+    | 'plaza_overlook'
+    | 'plaza_alley'
+    | 'plaza_gateway';
   /** Default examine message if kind === 'examine' */
   examineText?: string;
 }
@@ -146,7 +170,7 @@ export interface LightSource {
   zone: ZoneId;
 }
 
-export type InventoryItemId = 'flashlight' | 'brass_key' | 'backpack_3';
+export type InventoryItemId = 'flashlight' | 'brass_key' | 'backpack_3' | 'secret_code_note';
 export type InventoryZone = 'hands' | 'bag';
 
 export interface InventoryItem {
@@ -155,6 +179,7 @@ export interface InventoryItem {
   description: string;
   inspectDetail?: string;
   backpackSlots?: number;
+  secretCode?: string;
 }
 
 export interface InventorySlotRef {
@@ -195,6 +220,132 @@ export interface PlayerState {
   footstepTimer: number;
 }
 
+export type GateFlashPhase = 'none' | 'flash_in' | 'flash_out';
+export type ArrivalGatePhase = 'none' | 'closing' | 'vanishing' | 'gone';
+export type PlazaArrivalPhase = 'none' | 'stumble' | 'fallen' | 'rising' | 'confused';
+
+export const GATE_FLASH_IN_DURATION = 1.55;
+export const GATE_FLASH_OUT_DURATION = 1.35;
+
+export interface PlazaArrivalCutsceneState {
+  active: boolean;
+  phase: PlazaArrivalPhase;
+  timer: number;
+  impactTriggered: boolean;
+  riseDustTriggered: boolean;
+}
+
+export type PlazaExitSide = 'west' | 'east' | 'north' | 'south';
+
+export type PlazaExitDestination =
+  | 'west_street'
+  | 'west_street_2'
+  | 'castle_bridge'
+  | 'castle_courtyard'
+  | 'plaza'
+  | 'preview_east';
+
+export interface PlazaExitTransitionState {
+  active: boolean;
+  side: PlazaExitSide;
+  destination: PlazaExitDestination;
+  swapped: boolean;
+  phase: 'none' | 'walk_out' | 'hold' | 'return_walk';
+  timer: number;
+  startX: number;
+  startY: number;
+  stepAccum: number;
+}
+
+export type PlazaShopId =
+  | 'shop_bakery'
+  | 'shop_blacksmith'
+  | 'shop_alchemy'
+  | 'shop_tailor'
+  | 'shop_market'
+  | 'shop_books';
+
+export interface PlazaShopWare {
+  id: string;
+  name: string;
+  price: number;
+  category: string;
+  description: string;
+  reaction: string;
+}
+
+export interface PlazaShopDef {
+  id: PlazaShopId;
+  name: string;
+  subtitle: string;
+  merchantName: string;
+  merchantRole: string;
+  greeting: string;
+  accentHex: string;
+  wares: PlazaShopWare[];
+}
+
+export interface ActiveShopState {
+  shop: PlazaShopDef;
+  coins: number;
+  purchasedIds: string[];
+  merchantNote: string | null;
+  isSpeaking: boolean;
+  speechDuration: number;
+  speechToken: number;
+}
+
+export type PlazaNpcAppearance =
+  | 'townsman'
+  | 'townswoman'
+  | 'noble'
+  | 'merchant'
+  | 'guard'
+  | 'child'
+  | 'elder';
+
+export type PlazaNpcBehavior =
+  | 'stroll_circle'
+  | 'chat_pair'
+  | 'shop_browser'
+  | 'family_walk'
+  | 'family_child'
+  | 'vendor_tend';
+
+export interface PlazaNpc {
+  id: string;
+  name: string;
+  appearance: PlazaNpcAppearance;
+  behavior: PlazaNpcBehavior;
+  tunicColor: string;
+  cloakColor: string;
+  hairColor: string;
+  x: number;
+  y: number;
+  facingX: number;
+  facingY: number;
+  walkCycle: number;
+  isMoving: boolean;
+  /** Circular orbit or waypoint route parameters */
+  anchorX: number;
+  anchorY: number;
+  orbitRx?: number;
+  orbitRy?: number;
+  orbitAngle?: number;
+  orbitSpeed?: number;
+  /** Optional parent ID so a child walks cleanly beside a parent */
+  followNpcId?: string;
+  followOffsetX?: number;
+  followOffsetY?: number;
+  /** Pause timer for chatting / browsing */
+  pauseTimer: number;
+  /** Ambient chatter bubble */
+  speechText: string | null;
+  speechTimer: number;
+  chatterLines: string[];
+  nextChatterCooldown: number;
+}
+
 export interface LevelProgress {
   keyLocationId: KeySpotId;
   flashlightLocationId: 'desk_drawer_left' | 'desk_drawer';
@@ -221,17 +372,29 @@ export interface LevelProgress {
   deskLampOn: boolean;
   gateTriggered: boolean;
   gateTransitionTimer: number;
+  gateFlashPhase: GateFlashPhase;
+  gateFlashTimer: number;
+  arrivalGatePhase: ArrivalGatePhase;
+  arrivalGateTimer: number;
+  arrivalGateOpenAmount: number;
+  plazaGatewayLightAlpha: number;
+  plazaCoins: number;
+  purchasedWares: Set<string>;
+  visitedShops: Set<string>;
   currentZone: ZoneId;
   inspectedIds: Set<string>;
   npcSpokenOnce: boolean;
   npcTalkCount: number;
   npcSpeechBubble: string | null;
   npcSpeechTimer: number;
+  npcSpeechAnchor?: Vec2 | null;
+  secretRoomCode: string;
+  scribeSecretCompleted: boolean;
 }
 
 export interface DialogueState {
   active: boolean;
-  speakerId: 'npc_watcher';
+  speakerId: 'npc_watcher' | 'shop_books';
   speakerName: string;
   clipIndex: number;
   totalClips: number;
@@ -332,6 +495,13 @@ export interface GameSaveData {
     inspectedIds: string[];
     npcSpokenOnce: boolean;
     npcTalkCount: number;
+    arrivalGatePhase?: ArrivalGatePhase;
+    plazaGatewayLightAlpha?: number;
+    plazaCoins?: number;
+    purchasedWares?: string[];
+    visitedShops?: string[];
+    secretRoomCode?: string;
+    scribeSecretCompleted?: boolean;
   };
   hands: (InventoryItem | null)[];
   bag: (InventoryItem | null)[];

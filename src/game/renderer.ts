@@ -1,4 +1,14 @@
 import { LevelDefinition } from './levelData';
+import { renderCastleCourtyardScene } from './courtyardRenderer';
+import {
+  drawGateFlashOverlay,
+  drawPlazaExitOverlay,
+  renderCastleBridgeScene,
+  renderPlazaScene,
+  renderWestStreet2Scene,
+  renderWestStreetScene,
+} from './plazaRenderer';
+import { gamepadManager } from './gamepad';
 import { DEFAULT_KEY_BINDINGS, formatKeyCode } from './settings';
 import {
   FacingDir,
@@ -6,6 +16,7 @@ import {
   getNpcSpriteFrames,
   getPlayerHandGridPos,
   getPlayerSpriteSheet,
+  getPlazaArrivalFrames,
   PlayerPoseCategory,
 } from './sprites';
 import { getEnvironmentPatterns } from './textures';
@@ -19,6 +30,10 @@ import {
   IntroCutsceneState,
   KeyBindings,
   LevelProgress,
+  PlazaArrivalCutsceneState,
+  PlazaExitTransitionState,
+  PlazaNpc,
+  PlazaShopId,
   PlayerState,
   PropEntity,
   SecondaryInteractTarget,
@@ -46,7 +61,11 @@ export interface RenderContext {
   nearestInteractable: Interactable | null;
   nearestSecondaryTarget?: SecondaryInteractTarget | null;
   dustMotes: DustMote[];
+  plazaNpcs: PlazaNpc[];
+  activeShopId?: PlazaShopId | null;
   introCutscene?: IntroCutsceneState;
+  plazaArrival?: PlazaArrivalCutsceneState;
+  plazaExit?: PlazaExitTransitionState;
   keyBindings?: KeyBindings;
 }
 
@@ -80,8 +99,63 @@ export function renderScene(rc: RenderContext): void {
     nearestInteractable,
     nearestSecondaryTarget,
     dustMotes,
+    plazaNpcs,
     introCutscene,
   } = rc;
+
+  if (
+    progress.currentZone === 'plaza' ||
+    progress.currentZone === 'west_street' ||
+    progress.currentZone === 'west_street_2' ||
+    progress.currentZone === 'castle_bridge' ||
+    progress.currentZone === 'castle_courtyard'
+  ) {
+    const plazaOrStreetParams = {
+      ctx,
+      width,
+      height,
+      cameraX,
+      cameraY,
+      zoom,
+      time,
+      player,
+      progress,
+      plazaProps: level.plazaProps,
+      plazaNpcs,
+      nearestInteractable,
+      activeShopId: rc.activeShopId ?? null,
+      plazaArrival: rc.plazaArrival,
+      plazaExit: rc.plazaExit,
+      keyBindings: rc.keyBindings ?? DEFAULT_KEY_BINDINGS,
+      deps: {
+        drawPixelPlayer,
+        drawInteractCue: (c: CanvasRenderingContext2D, t: Interactable | null, _s: null, tm: number, kb: KeyBindings) =>
+          drawInteractCue(c, t, null, tm, kb),
+        drawNpcSpeechBubble: (
+          c: CanvasRenderingContext2D,
+          x: number,
+          y: number,
+          text: string,
+          alpha: number,
+          maxWidth?: number
+        ) => drawNpcSpeechBubble(c, x, y, text, alpha, maxWidth),
+      },
+    };
+    if (progress.currentZone === 'west_street') {
+      renderWestStreetScene(plazaOrStreetParams);
+    } else if (progress.currentZone === 'west_street_2') {
+      renderWestStreet2Scene(plazaOrStreetParams);
+    } else if (progress.currentZone === 'castle_bridge') {
+      renderCastleBridgeScene(plazaOrStreetParams);
+    } else if (progress.currentZone === 'castle_courtyard') {
+      renderCastleCourtyardScene(plazaOrStreetParams);
+    } else {
+      renderPlazaScene(plazaOrStreetParams);
+      drawGateFlashOverlay(ctx, width, height, progress);
+    }
+    drawPlazaExitOverlay(ctx, width, height, rc.plazaExit);
+    return;
+  }
 
   // 1. Pitch-dark void background
   ctx.fillStyle = '#040508';
@@ -453,6 +527,9 @@ export function renderScene(rc: RenderContext): void {
       ctx.fillRect(0, 0, width, height);
     }
   }
+
+  // 5. Full-screen blinding gate flash ("clarão") when transitioning through the corridor gate
+  drawGateFlashOverlay(ctx, width, height, progress);
 }
 
 interface LightingSurgeFactors {
@@ -1375,13 +1452,26 @@ function drawProp(
       const gh = prop.h;
 
       const pulse = 0.72 + Math.sin(time * 2.1) * 0.1;
+      const isOpening = progress.gateTriggered || progress.gateFlashPhase === 'flash_in';
+      const openT = isOpening ? Math.min(1, progress.gateFlashTimer / 0.65) : 0;
+      const openEased = 1 - Math.pow(1 - openT, 3);
 
-      // Pale threshold glow bleeding onto flagstones
-      const seamGrad = ctx.createLinearGradient(gx, gy + gh - 8, gx, gy + gh + 54);
-      seamGrad.addColorStop(0, `rgba(218, 192, 138, ${0.36 * pulse})`);
+      // Pale threshold glow bleeding onto flagstones (surges bright white as doors swing open)
+      const seamGrad = ctx.createLinearGradient(
+        gx,
+        gy + gh - 8,
+        gx,
+        gy + gh + 54 + openEased * 90
+      );
+      seamGrad.addColorStop(
+        0,
+        isOpening
+          ? `rgba(255, 252, 240, ${0.42 + openEased * 0.56})`
+          : `rgba(218, 192, 138, ${0.36 * pulse})`
+      );
       seamGrad.addColorStop(1, 'rgba(218, 192, 138, 0)');
       ctx.fillStyle = seamGrad;
-      ctx.fillRect(gx + 10, gy + gh - 6, gw - 20, 60);
+      ctx.fillRect(gx + 10 - openEased * 18, gy + gh - 6, gw - 20 + openEased * 36, 60 + openEased * 90);
 
       // Monumental carved stone archway frame
       ctx.fillStyle = '#0d1016';
@@ -1399,8 +1489,8 @@ function drawProp(
       const innerH = gh - 14;
       const transomH = 14;
 
-      // Upper iron transom grille bars
-      ctx.fillStyle = '#0b0e14';
+      // Upper iron transom grille bars (washed with blinding white light as doors part)
+      ctx.fillStyle = isOpening ? `rgba(255, 252, 238, ${0.15 + openEased * 0.85})` : '#0b0e14';
       ctx.fillRect(innerX, innerY, innerW, transomH);
       ctx.fillStyle = '#343d4d';
       for (let bx = innerX + 6; bx < innerX + innerW - 4; bx += 9) {
@@ -1413,47 +1503,77 @@ function drawProp(
       const doorH = innerH - transomH;
       const halfW = innerW / 2 - 2;
 
-      // Eerie warm-pale vertical seam glow between the twin oak gates
-      ctx.fillStyle = `rgba(235, 206, 148, ${0.65 * pulse})`;
-      ctx.fillRect(gx + gw / 2 - 1.5, doorY, 3, doorH);
+      // Blinding white portal cavity behind the opening doors
+      if (openEased > 0.005) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(innerX, doorY, innerW, doorH);
+      } else {
+        // Eerie warm-pale vertical seam glow between the closed twin oak gates
+        ctx.fillStyle = `rgba(235, 206, 148, ${0.65 * pulse})`;
+        ctx.fillRect(gx + gw / 2 - 1.5, doorY, 3, doorH);
+      }
 
-      // Twin heavy planked dark oak leaves
-      for (const leafX of [innerX, gx + gw / 2 + 2]) {
+      // Twin heavy planked dark oak leaves pivoting open toward left & right jambs
+      const leafDrawW = Math.max(2, Math.round(halfW * (1 - openEased * 0.88)));
+      const leftLeafX = innerX;
+      const rightLeafX = innerX + innerW - leafDrawW;
+
+      for (const leafX of [leftLeafX, rightLeafX]) {
         ctx.fillStyle = '#2a1d14';
-        ctx.fillRect(leafX, doorY, halfW, doorH);
+        ctx.fillRect(leafX, doorY, leafDrawW, doorH);
         ctx.strokeStyle = '#3f2c1f';
         ctx.lineWidth = 1;
-        ctx.strokeRect(leafX + 0.5, doorY + 0.5, halfW - 1, doorH - 1);
+        ctx.strokeRect(leafX + 0.5, doorY + 0.5, Math.max(1, leafDrawW - 1), doorH - 1);
 
         // Vertical timber plank lines
         ctx.fillStyle = '#170f0a';
-        for (let px = leafX + 9; px < leafX + halfW - 4; px += 9) {
+        for (let px = leafX + 9; px < leafX + leafDrawW - 3; px += 9) {
           ctx.fillRect(px, doorY + 1, 1, doorH - 2);
         }
 
         // Forged iron horizontal strap bands & rivets
         for (const bandY of [doorY + 6, doorY + doorH - 9]) {
           ctx.fillStyle = '#1c222c';
-          ctx.fillRect(leafX, bandY, halfW, 4);
+          ctx.fillRect(leafX, bandY, leafDrawW, 4);
           ctx.fillStyle = '#3a4454';
-          ctx.fillRect(leafX + 1, bandY, halfW - 2, 1);
-          for (let rx = leafX + 5; rx < leafX + halfW - 3; rx += 10) {
+          ctx.fillRect(leafX + 1, bandY, Math.max(0, leafDrawW - 2), 1);
+          for (let rx = leafX + 5; rx < leafX + leafDrawW - 2; rx += 10) {
             ctx.fillStyle = '#5c687d';
             ctx.fillRect(rx, bandY + 1, 2, 2);
           }
         }
       }
 
-      // Twin wrought-iron ring knockers near center seam
-      const cy = doorY + doorH * 0.52;
-      for (const ringX of [gx + gw / 2 - 9, gx + gw / 2 + 9]) {
-        ctx.fillStyle = '#151921';
-        ctx.fillRect(ringX - 3, cy - 5, 6, 4);
-        ctx.strokeStyle = '#6c778a';
-        ctx.lineWidth = 1.6;
+      // Radiant blinding light cone spilling forward over the open doorway
+      if (openEased > 0.02) {
+        const portalBeam = ctx.createLinearGradient(0, doorY, 0, doorY + doorH + 90);
+        portalBeam.addColorStop(0, `rgba(255, 255, 255, ${0.85 * openEased})`);
+        portalBeam.addColorStop(0.55, `rgba(255, 252, 236, ${0.42 * openEased})`);
+        portalBeam.addColorStop(1, 'rgba(255, 248, 220, 0)');
+        ctx.fillStyle = portalBeam;
         ctx.beginPath();
-        ctx.arc(ringX, cy + 2, 4, 0, Math.PI * 2);
-        ctx.stroke();
+        ctx.moveTo(leftLeafX + leafDrawW - 2, doorY);
+        ctx.lineTo(rightLeafX + 2, doorY);
+        ctx.lineTo(gx + gw + 28 * openEased, doorY + doorH + 90);
+        ctx.lineTo(gx - 28 * openEased, doorY + doorH + 90);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Twin wrought-iron ring knockers near center seam when closed / barely open
+      if (openEased < 0.42) {
+        const cy = doorY + doorH * 0.52;
+        const leftKnockerX = leftLeafX + leafDrawW - 7;
+        const rightKnockerX = rightLeafX + 7;
+        for (const ringX of [leftKnockerX, rightKnockerX]) {
+          ctx.fillStyle = '#151921';
+          ctx.fillRect(ringX - 3, cy - 5, 6, 4);
+          ctx.strokeStyle = '#6c778a';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(ringX, cy + 2, 4, 0, Math.PI * 2);
+          ctx.stroke();
+        }
       }
 
       break;
@@ -1667,7 +1787,8 @@ function drawPixelPlayer(
   player: PlayerState,
   time: number,
   introCutscene?: IntroCutsceneState,
-  activeHandItemId: LevelProgress['activeHandItemId'] = null
+  activeHandItemId: LevelProgress['activeHandItemId'] = null,
+  plazaArrival?: PlazaArrivalCutsceneState
 ): void {
   const { x, y, isMoving, interactAnim } = player;
 
@@ -1705,6 +1826,69 @@ function drawPixelPlayer(
     const drawH = 60;
     const drawX = Math.round(x - drawW / 2);
     const drawY = Math.round(y - drawH + 12 - bounceY);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(sprite, drawX, drawY, drawW, drawH);
+    ctx.restore();
+    return;
+  }
+
+  if (plazaArrival?.active && plazaArrival.phase !== 'confused') {
+    const arrivalFrames = getPlazaArrivalFrames();
+    let sprite: HTMLCanvasElement;
+    let shadowRx = 11;
+    let shadowRy = 5;
+    let shadowOffsetY = 9;
+    let verticalBounce = 0;
+
+    if (plazaArrival.phase === 'stumble') {
+      sprite = plazaArrival.timer < 0.36 ? arrivalFrames.stumble1 : arrivalFrames.stumble2;
+      shadowRx = 12;
+      shadowRy = 5.5;
+      verticalBounce = Math.abs(Math.sin(plazaArrival.timer * 10.5)) * 2.2;
+    } else if (plazaArrival.phase === 'fallen') {
+      sprite = arrivalFrames.fallen;
+      shadowRx = 18;
+      shadowRy = 7.5;
+      shadowOffsetY = 7;
+    } else {
+      if (plazaArrival.timer < 2.72) {
+        sprite = arrivalFrames.pushUp;
+        shadowRx = 14;
+        shadowRy = 6;
+      } else {
+        sprite = arrivalFrames.standDazed;
+        shadowRx = 10.5;
+        shadowRy = 4.6;
+      }
+    }
+
+    ctx.save();
+
+    // Grounded shadow beneath stumbling/fallen protagonist
+    ctx.fillStyle = 'rgba(10, 8, 7, 0.48)';
+    ctx.beginPath();
+    ctx.ellipse(x, y + shadowOffsetY, shadowRx, shadowRy, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle cobblestone impact dust puffs right as he hits the stones (0.70s .. 1.45s)
+    if (plazaArrival.timer >= 0.7 && plazaArrival.timer <= 1.48) {
+      const dustAge = (plazaArrival.timer - 0.7) / 0.78;
+      const dustAlpha = Math.sin(dustAge * Math.PI) * 0.42;
+      ctx.fillStyle = `rgba(224, 212, 188, ${dustAlpha})`;
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2 + 0.4;
+        const rad = 8 + dustAge * 16;
+        const px = Math.round(x + Math.cos(ang) * rad);
+        const py = Math.round(y + 5 + Math.sin(ang) * (rad * 0.42) - dustAge * 4);
+        ctx.fillRect(px, py, i % 2 === 0 ? 3 : 2, 2);
+      }
+    }
+
+    // 2x scale of 24x25 arrival canvas -> 48x50 world px
+    const drawW = 48;
+    const drawH = 50;
+    const drawX = Math.round(x - drawW / 2);
+    const drawY = Math.round(y - drawH + 12 - verticalBounce);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(sprite, drawX, drawY, drawW, drawH);
     ctx.restore();
@@ -1749,6 +1933,23 @@ function drawPixelPlayer(
   } else if (activeHandItemId === 'brass_key') {
     const pose = getFlashlightPose(player, time, introCutscene);
     drawHandheldBrassKey(ctx, pose);
+  }
+
+  // Subtle floating '?' cue while looking around confused after getting up in the plaza
+  if (plazaArrival?.active && plazaArrival.phase === 'confused') {
+    const bob = Math.sin(time * 4.5) * 1.4;
+    const qx = Math.round(x);
+    const qy = Math.round(y - 44 + bob);
+    ctx.fillStyle = 'rgba(18, 16, 14, 0.82)';
+    ctx.fillRect(qx - 6, qy - 10, 12, 13);
+    ctx.strokeStyle = 'rgba(244, 214, 144, 0.85)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(qx - 5.5, qy - 9.5, 11, 12);
+    ctx.fillStyle = '#fff3cf';
+    ctx.font = 'bold 10px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('?', qx, qy - 3);
   }
 
   ctx.restore();
@@ -1900,13 +2101,16 @@ function drawNpcSpeechBubble(
   x: number,
   y: number,
   text: string,
-  alpha: number
+  alpha: number,
+  maxWidth = 220
 ): void {
   ctx.save();
   ctx.globalAlpha = alpha;
-  ctx.font = '500 10.5px "Plus Jakarta Sans", sans-serif';
-  const paddingX = 10;
-  const maxWidth = 220;
+  const compact = maxWidth < 200;
+  ctx.font = compact
+    ? '500 9.5px "Plus Jakarta Sans", sans-serif'
+    : '500 10.5px "Plus Jakarta Sans", sans-serif';
+  const paddingX = compact ? 8 : 10;
   const words = text.split(' ');
   const lines: string[] = [];
   let current = '';
@@ -1922,12 +2126,12 @@ function drawNpcSpeechBubble(
   }
   if (current) lines.push(current);
 
-  const lineH = 14;
+  const lineH = compact ? 12 : 14;
   const boxW = Math.min(
     maxWidth,
     Math.max(...lines.map((l) => ctx.measureText(l).width)) + paddingX * 2
   );
-  const boxH = lines.length * lineH + 12;
+  const boxH = lines.length * lineH + (compact ? 9 : 12);
   const bx = Math.round(x - boxW / 2);
   const by = Math.round(y - boxH);
 
@@ -1971,26 +2175,194 @@ function drawDustMotes(
   }
 }
 
-function drawCircularKeyBadge(
+function drawRoundedRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+): void {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function drawInteractPromptBadge(
   ctx: CanvasRenderingContext2D,
   cx: number,
   cy: number,
-  label: string,
-  secondary = false
+  keyLabel: string,
+  secondary: boolean,
+  time: number
 ): void {
-  ctx.fillStyle = 'rgba(11, 14, 20, 0.92)';
-  ctx.strokeStyle = secondary ? 'rgba(156, 178, 204, 0.8)' : 'rgba(232, 168, 72, 0.85)';
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.arc(cx, cy, 11, 0, Math.PI * 2);
+  const inputCtx = gamepadManager.getInputContext();
+
+  // 1. Mobile / Touch: dedicated touch-tap (primary) or power-tap (secondary) icon with subtle ripple
+  if (inputCtx.mode === 'touch') {
+    const pulse = 0.5 + 0.5 * Math.sin(time * 4.5);
+    const radius = 12;
+
+    // Outer gentle touch ripple ring
+    ctx.strokeStyle = secondary
+      ? `rgba(120, 190, 255, ${0.22 + pulse * 0.25})`
+      : `rgba(244, 206, 118, ${0.22 + pulse * 0.26})`;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius + 2.2 + pulse * 1.8, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Dark badge fill
+    ctx.fillStyle = secondary ? 'rgba(12, 24, 42, 0.94)' : 'rgba(24, 18, 10, 0.94)';
+    ctx.strokeStyle = secondary ? 'rgba(116, 184, 255, 0.92)' : 'rgba(242, 198, 102, 0.94)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    if (secondary) {
+      // Crisp power-switch icon for TV / desk lamp
+      ctx.strokeStyle = '#9dd0ff';
+      ctx.lineWidth = 1.7;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 5.2);
+      ctx.lineTo(cx, cy - 0.5);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx, cy + 0.6, 4.4, -Math.PI * 0.28, Math.PI * 1.28);
+      ctx.stroke();
+    } else {
+      // Crisp fingertip-tap icon with ripple arc
+      ctx.strokeStyle = 'rgba(247, 212, 132, 0.85)';
+      ctx.lineWidth = 1.25;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(cx, cy - 2.3, 4.3, Math.PI * 1.12, Math.PI * 1.88);
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffe7a6';
+      ctx.beginPath();
+      ctx.arc(cx, cy - 2.2, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#f8e9c8';
+      ctx.lineWidth = 1.65;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 1.2);
+      ctx.lineTo(cx, cy + 5.2);
+      ctx.moveTo(cx - 2.3, cy + 3.2);
+      ctx.lineTo(cx, cy + 5.4);
+      ctx.lineTo(cx + 2.3, cy + 3.2);
+      ctx.stroke();
+    }
+    return;
+  }
+
+  // 2. Gamepad mode: Xbox, PlayStation, or Nintendo authentic face button
+  if (inputCtx.mode === 'gamepad') {
+    const r = 11.5;
+    const family = inputCtx.family;
+
+    if (family === 'playstation') {
+      // PlayStation Cross (primary) / Square (secondary)
+      ctx.fillStyle = secondary ? 'rgba(25, 13, 28, 0.94)' : 'rgba(11, 18, 30, 0.94)';
+      ctx.strokeStyle = secondary ? 'rgba(232, 128, 216, 0.92)' : 'rgba(116, 178, 255, 0.92)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      if (secondary) {
+        ctx.strokeStyle = '#f090e2';
+        ctx.lineWidth = 1.75;
+        ctx.strokeRect(cx - 4.1, cy - 4.1, 8.2, 8.2);
+      } else {
+        ctx.strokeStyle = '#84bcff';
+        ctx.lineWidth = 1.95;
+        ctx.beginPath();
+        ctx.moveTo(cx - 4.2, cy - 4.2);
+        ctx.lineTo(cx + 4.2, cy + 4.2);
+        ctx.moveTo(cx + 4.2, cy - 4.2);
+        ctx.lineTo(cx - 4.2, cy + 4.2);
+        ctx.stroke();
+      }
+      return;
+    }
+
+    if (family === 'nintendo') {
+      // Nintendo Switch A (primary) / X (secondary)
+      ctx.fillStyle = secondary ? 'rgba(13, 22, 34, 0.94)' : 'rgba(28, 22, 15, 0.94)';
+      ctx.strokeStyle = secondary ? 'rgba(104, 182, 242, 0.92)' : 'rgba(236, 186, 102, 0.94)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = secondary ? '#aedcff' : '#ffebc0';
+      ctx.font = '700 11px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(secondary ? 'X' : 'A', cx, cy + 0.5);
+      return;
+    }
+
+    // Xbox / Standard: green A (primary) / blue X (secondary)
+    ctx.fillStyle = secondary ? 'rgba(12, 22, 38, 0.94)' : 'rgba(12, 28, 16, 0.94)';
+    ctx.strokeStyle = secondary ? 'rgba(84, 166, 248, 0.94)' : 'rgba(86, 212, 80, 0.94)';
+    ctx.lineWidth = 1.55;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = secondary ? '#94ccff' : '#8bf284';
+    ctx.font = '700 11px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(secondary ? 'X' : 'A', cx, cy + 0.5);
+    return;
+  }
+
+  // 3. Keyboard / Notebook mode: tactile rounded-square keycap with subtle 3D bottom lip
+  const isWide = keyLabel.length > 1;
+  const kw = isWide ? Math.max(24, keyLabel.length * 7 + 10) : 21;
+  const kh = 21;
+  const kx = cx - kw / 2;
+  const ky = cy - kh / 2;
+
+  // Bottom keycap bevel
+  ctx.fillStyle = secondary ? 'rgba(92, 118, 150, 0.72)' : 'rgba(168, 118, 44, 0.78)';
+  drawRoundedRectPath(ctx, kx, ky + 1.8, kw, kh, 4.5);
+  ctx.fill();
+
+  // Main keycap body
+  ctx.fillStyle = 'rgba(12, 16, 24, 0.95)';
+  ctx.strokeStyle = secondary ? 'rgba(156, 184, 214, 0.88)' : 'rgba(232, 172, 78, 0.9)';
+  ctx.lineWidth = 1.3;
+  drawRoundedRectPath(ctx, kx, ky, kw, kh, 4.5);
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = secondary ? '#d4e2f2' : '#f3d8a3';
-  ctx.font = '700 10.5px "JetBrains Mono", monospace';
+  ctx.fillStyle = secondary ? '#d8e6f5' : '#f5ddb0';
+  ctx.font = `700 ${isWide ? '9px' : '10.5px'} "JetBrains Mono", monospace`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(label, cx, cy + 0.5);
+  ctx.fillText(keyLabel, cx, cy + 0.4);
 }
 
 function drawInteractCue(
@@ -2008,19 +2380,20 @@ function drawInteractCue(
   if (target && secondaryTarget && target.id === 'examine_tv' && secondaryTarget.id === 'tv_power') {
     const cx = target.x;
     const cy = target.y - 36 + bob;
-    drawCircularKeyBadge(ctx, cx - 13, cy, primaryLabel, false);
-    drawCircularKeyBadge(ctx, cx + 13, cy, secondaryLabel, true);
+    drawInteractPromptBadge(ctx, cx - 14, cy, primaryLabel, false, time);
+    drawInteractPromptBadge(ctx, cx + 14, cy, secondaryLabel, true, time);
   } else {
     if (target) {
-      drawCircularKeyBadge(ctx, target.x, target.y - 36 + bob, primaryLabel, false);
+      drawInteractPromptBadge(ctx, target.x, target.y - 36 + bob, primaryLabel, false, time);
     }
     if (secondaryTarget) {
-      drawCircularKeyBadge(
+      drawInteractPromptBadge(
         ctx,
         secondaryTarget.cueX,
         secondaryTarget.cueY + bob,
         secondaryLabel,
-        true
+        true,
+        time
       );
     }
   }

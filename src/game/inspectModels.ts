@@ -529,11 +529,184 @@ function buildBackpack(renderer: THREE.WebGLRenderer): THREE.Group {
   return group;
 }
 
+function createAgedParchmentTexture(
+  renderer: THREE.WebGLRenderer,
+  secretCode: string
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 640;
+  const ctx = canvas.getContext('2d')!;
+
+  // Warm aged parchment base gradient
+  const baseGrad = ctx.createRadialGradient(256, 310, 40, 256, 320, 390);
+  baseGrad.addColorStop(0, '#dfc795');
+  baseGrad.addColorStop(0.58, '#c8a66c');
+  baseGrad.addColorStop(1, '#8d6839');
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(0, 0, 512, 640);
+
+  // Paper fibers & age spots
+  for (let i = 0; i < 1600; i++) {
+    const px = (i * 97) % 512;
+    const py = (i * 193) % 640;
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(65,40,16,0.09)' : 'rgba(252,240,210,0.07)';
+    ctx.fillRect(px, py, (i % 3) + 1, 2);
+  }
+  for (let i = 0; i < 18; i++) {
+    const sx = ((i * 137) % 440) + 36;
+    const sy = ((i * 211) % 560) + 40;
+    const r = 16 + (i % 5) * 10;
+    const stain = ctx.createRadialGradient(sx, sy, 2, sx, sy, r);
+    stain.addColorStop(0, 'rgba(92, 58, 24, 0.16)');
+    stain.addColorStop(1, 'rgba(92, 58, 24, 0)');
+    ctx.fillStyle = stain;
+    ctx.beginPath();
+    ctx.arc(sx, sy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Fold crease lines across the antique sheet
+  ctx.strokeStyle = 'rgba(72, 46, 20, 0.24)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(16, 322);
+  ctx.lineTo(496, 316);
+  ctx.stroke();
+
+  // Hand-drawn ink border & corner ornaments
+  ctx.strokeStyle = 'rgba(54, 34, 16, 0.55)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(42, 46, 428, 548);
+
+  // Header calligraphy
+  ctx.fillStyle = '#2d1c0e';
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 26px Georgia, serif';
+  ctx.fillText('ANOTAÇÃO SECRETA', 256, 114);
+
+  ctx.strokeStyle = 'rgba(58, 36, 18, 0.45)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(116, 134);
+  ctx.lineTo(396, 134);
+  ctx.stroke();
+
+  // Body medieval note
+  ctx.fillStyle = '#382312';
+  ctx.font = 'italic 21px Georgia, serif';
+  ctx.fillText('Guardas do castelo murmuraram', 256, 194);
+  ctx.fillText('sobre a nova sala secreta do rei.', 256, 226);
+  ctx.fillText('A tranca exige estes números:', 256, 258);
+
+  // Ink-framed 4-digit per-run code box
+  ctx.fillStyle = 'rgba(62, 36, 14, 0.1)';
+  ctx.fillRect(108, 298, 296, 126);
+  ctx.strokeStyle = '#3c2410';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(108, 298, 296, 126);
+
+  ctx.fillStyle = '#1f1208';
+  ctx.font = 'bold 78px Georgia, serif';
+  ctx.fillText(secretCode, 256, 386);
+
+  // Crimson quill warning & wax blot
+  ctx.fillStyle = '#6c1f19';
+  ctx.font = 'italic 19px Georgia, serif';
+  ctx.fillText('“Não deixe os guardas verem este papel.”', 256, 488);
+  ctx.fillStyle = '#472c18';
+  ctx.font = '18px Georgia, serif';
+  ctx.fillText('— Escriba Otávio', 256, 534);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return tex;
+}
+
+function buildSecretCodeNote(renderer: THREE.WebGLRenderer, secretCode: string): THREE.Group {
+  const group = new THREE.Group();
+
+  // Custom notched/torn medieval paper silhouette ("cortezinhos nas bordas")
+  const hw = 1.04;
+  const hh = 1.32;
+  const shape = new THREE.Shape();
+  shape.moveTo(-hw + 0.08, -hh + 0.03);
+  shape.lineTo(-0.55, -hh);
+  shape.lineTo(-0.46, -hh + 0.07);
+  shape.lineTo(-0.37, -hh - 0.01);
+  shape.lineTo(0.18, -hh + 0.02);
+  shape.lineTo(0.28, -hh + 0.09);
+  shape.lineTo(0.36, -hh + 0.01);
+  shape.lineTo(hw - 0.06, -hh + 0.04);
+  shape.lineTo(hw, -0.78);
+  shape.lineTo(hw - 0.09, -0.68);
+  shape.lineTo(hw + 0.01, -0.58);
+  shape.lineTo(hw - 0.02, 0.22);
+  shape.lineTo(hw - 0.08, 0.31);
+  shape.lineTo(hw + 0.01, 0.39);
+  shape.lineTo(hw - 0.05, hh - 0.06);
+  shape.lineTo(0.42, hh);
+  shape.lineTo(0.33, hh - 0.08);
+  shape.lineTo(0.24, hh + 0.01);
+  shape.lineTo(-0.32, hh - 0.02);
+  shape.lineTo(-0.41, hh - 0.09);
+  shape.lineTo(-0.5, hh + 0.01);
+  shape.lineTo(-hw + 0.05, hh - 0.05);
+  shape.lineTo(-hw - 0.01, 0.62);
+  shape.lineTo(-hw + 0.09, 0.52);
+  shape.lineTo(-hw, 0.42);
+  shape.lineTo(-hw + 0.02, -0.34);
+  shape.lineTo(-hw + 0.08, -0.44);
+  shape.lineTo(-hw - 0.01, -0.53);
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.028,
+    bevelEnabled: true,
+    bevelThickness: 0.006,
+    bevelSize: 0.006,
+    bevelSegments: 1,
+  });
+  geo.center();
+
+  // Normalize UVs onto 0..1 across front/back face so the calligraphy texture maps edge-to-edge
+  const posAttr = geo.attributes.position;
+  const uvArr = new Float32Array(posAttr.count * 2);
+  for (let i = 0; i < posAttr.count; i++) {
+    const px = posAttr.getX(i);
+    const py = posAttr.getY(i);
+    uvArr[i * 2] = (px + hw) / (hw * 2);
+    uvArr[i * 2 + 1] = (py + hh) / (hh * 2);
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
+
+  const frontTex = createAgedParchmentTexture(renderer, secretCode);
+  const frontMat = new THREE.MeshStandardMaterial({
+    map: frontTex,
+    roughness: 0.9,
+    metalness: 0.02,
+  });
+  const edgeMat = new THREE.MeshStandardMaterial({
+    color: 0x8e6b3c,
+    roughness: 0.94,
+    metalness: 0.02,
+  });
+
+  const sheet = new THREE.Mesh(geo, [frontMat, edgeMat]);
+  group.add(sheet);
+  group.rotation.y = -0.18;
+  group.rotation.x = 0.06;
+  return group;
+}
+
 export function createInspectItemGroup(
   id: InventoryItemId,
-  renderer: THREE.WebGLRenderer
+  renderer: THREE.WebGLRenderer,
+  secretCode = '0000'
 ): THREE.Group {
   if (id === 'brass_key') return buildBrassKey(renderer);
   if (id === 'flashlight') return buildFlashlight(renderer);
+  if (id === 'secret_code_note') return buildSecretCodeNote(renderer, secretCode);
   return buildBackpack(renderer);
 }

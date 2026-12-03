@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Lock } from 'lucide-react';
 import { motion } from 'motion/react';
 import chapterOneArtwork from '../assets/images/study_title_backdrop_clean_1795749762511.jpg';
+import { soundEngine } from '../game/audio';
+import { GAMEPAD_PRIORITY, useGamepadLayer, useInputPromptContext } from '../game/gamepad';
 import { GAME_VERSION } from '../game/version';
 import { useTouchViewport } from '../game/touch';
 
@@ -62,13 +64,22 @@ const FULLSCREEN_CLIP_PATH =
   'polygon(0% 0%, 100% 0%, 100% 0%, 100% 100%, 100% 100%, 0% 100%, 0% 100%, 0% 0%)';
 
 export function ChapterSelectScreen({ onSelectChapter }: ChapterSelectScreenProps) {
-  const [hoveredChapter, setHoveredChapter] = useState<number | null>(null);
+  const inputCtx = useInputPromptContext();
+  const [hoveredChapter, setHoveredChapter] = useState<number | null>(() =>
+    inputCtx.mode === 'gamepad' ? 1 : null
+  );
   const [portal, setPortal] = useState<ExpandingPortalState | null>(null);
   const cardRefs = useRef<Record<number, HTMLButtonElement | null>>({});
   const completedRef = useRef(false);
   const fallbackTimerRef = useRef<number | null>(null);
   const touch = useTouchViewport();
   const isTouchLandscape = touch.isTouch && !touch.isPortrait;
+
+  useEffect(() => {
+    if (inputCtx.mode === 'gamepad' && hoveredChapter === null) {
+      setHoveredChapter(1);
+    }
+  }, [inputCtx.mode, hoveredChapter]);
 
   useEffect(() => {
     return () => {
@@ -117,6 +128,31 @@ export function ChapterSelectScreen({ onSelectChapter }: ChapterSelectScreenProp
   };
 
   const isTransitioning = portal !== null;
+
+  useGamepadLayer(GAMEPAD_PRIORITY.CHAPTER_SELECT, !isTransitioning, (ev) => {
+    const unlocked = CHAPTERS.filter((c) => c.unlocked);
+    if (unlocked.length === 0) return true;
+
+    if (ev.type === 'nav' && ev.direction) {
+      const currentNum = hoveredChapter ?? unlocked[0].number;
+      const curIdx = Math.max(0, unlocked.findIndex((c) => c.number === currentNum));
+      const delta = ev.direction === 'right' || ev.direction === 'down' ? 1 : -1;
+      const next = unlocked[(curIdx + delta + unlocked.length) % unlocked.length];
+      setHoveredChapter(next.number);
+      soundEngine.playUiClick();
+      return true;
+    }
+    if (ev.type === 'button' && ev.action === 'confirm') {
+      const target =
+        unlocked.find((c) => c.number === hoveredChapter) ?? unlocked[0];
+      if (target) {
+        setHoveredChapter(target.number);
+        handleSelect(target);
+      }
+      return true;
+    }
+    return true;
+  });
 
   return (
     <div

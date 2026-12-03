@@ -1026,3 +1026,182 @@ export function getDeskCutsceneFrames(): DeskCutsceneFrames {
   return cachedDeskCutsceneFrames;
 }
 
+// ---------------------------------------------------------------------------
+// Plaza Arrival Cutscene 24x25 Sprites (Stumble -> Fall -> Push Up -> Dazed)
+// Drawn at 2x -> 48x50 world px so outstretched hands and fallen pose never clip
+// ---------------------------------------------------------------------------
+function normalizeGrid24x25(rows: string[]): string[] {
+  const out: string[] = [];
+  for (let y = 0; y < 25; y++) {
+    const r = rows[y] ?? '';
+    out.push(r.padEnd(24, '.').slice(0, 24));
+  }
+  return out;
+}
+
+function embed16x22Into24x25(grid16: string[]): string[] {
+  const out: string[] = [];
+  const blank = '.'.repeat(24);
+  for (let i = 0; i < 3; i++) out.push(blank);
+  for (let y = 0; y < 22; y++) {
+    const row = (grid16[y] ?? '................').padEnd(16, '.').slice(0, 16);
+    out.push('....' + row + '....');
+  }
+  return out;
+}
+
+const PLAZA_STUMBLE_1_24x25 = normalizeGrid24x25([
+  '........................',
+  '........................',
+  '.........KKKK...........',
+  '........KHHHHK..........',
+  '.......KHHHHhhK.........',
+  '.......KHHSSHHK.........',
+  '.......KHSSSSHK.........',
+  '.......KSEsSESK.........',
+  '........KSSSSK..........',
+  '..KK....KFFfFK....KK....',
+  '.KSK...KCLFFLCK...KSK...',
+  '.KCCK.KCCLFFLCCK.KCCK...',
+  '..KCCCKCCCLfLCCKKCCK....',
+  '...KKKKCLCCCCLCKKKK.....',
+  '.......KCCCCCCK.........',
+  '.......KccCCccK.........',
+  '.......KCCCCCCK.........',
+  '.......KPPccPPK.........',
+  '......KPPK..KPPK........',
+  '.....KPPK....KPPK.......',
+  '.....KBBK....KPPK.......',
+  '.....KKKK.....KBBK......',
+  '..............KKKK......',
+  '........................',
+  '........................',
+]);
+
+const PLAZA_STUMBLE_2_24x25 = normalizeGrid24x25([
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+  '.........KKKK...........',
+  '........KHHHHK..........',
+  '.......KHHHHhhK.........',
+  '.......KHHSSHHK.........',
+  '.......KHSSSSHK.........',
+  '.......KSEsSESK.........',
+  '..KK....KSSSSK....KK....',
+  '.KSK...KCLFFLCK...KSK...',
+  '.KCCK.KCCLFFLCCK.KCCK...',
+  '..KCCCKCCCCCCCKKCCCK....',
+  '...KKKKCCCCCCCKKKKK.....',
+  '......KccCCCCccK........',
+  '.......KPPccPPK.........',
+  '......KPPK..KPPK........',
+  '.....KBBK....KBBK.......',
+  '.....KKKK....KKKK.......',
+  '........................',
+  '........................',
+  '........................',
+]);
+
+const PLAZA_FALLEN_24x25 = normalizeGrid24x25([
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+  '........KKKK..KKKK......',
+  '........KBBK..KBBK......',
+  '........KPPK..KPPK......',
+  '.......KPPPPKKPPPPK.....',
+  '......KCCCCCCCCCCCK.....',
+  '.....KCCCCCCCCCCCCCK....',
+  '....KCCCKHHHHHHKCCCCK...',
+  '...KCCCKHHHHHHHHKCCCK...',
+  '..KCCKKHHHHSSHHHHKKCCK..',
+  '.KSSK.KHHSSSSSSHHK.KSSK.',
+  '.KKKK..KSSsEEsSSK..KKKK.',
+  '........KKKKKKKK........',
+  '........................',
+  '........................',
+]);
+
+const PLAZA_PUSH_UP_24x25 = normalizeGrid24x25([
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+  '.........KKKK...........',
+  '........KHHHHK..........',
+  '.......KHHHHhhK.........',
+  '.......KHHSSHHK.........',
+  '.......KHSSSSHK.........',
+  '.......KSEsSESK.........',
+  '........KSSSSK..........',
+  '.......KCLFFLCK.........',
+  '......KCCLFFLCCK........',
+  '.....KCCCLCCCCLCK.......',
+  '....KCCKCCCCCCCCKCCK....',
+  '...KCCK.KccCCccK.KCCK...',
+  '...KSSK.KPPccPPK.KSSK...',
+  '...KKKK.KPP..PPK.KKKK...',
+  '........KBB..BBK........',
+  '........KKK..KKK........',
+  '........................',
+  '........................',
+]);
+
+const PLAZA_STAND_DAZED_24x25 = paintGrid(embed16x22Into24x25(PLAYER_DOWN_IDLE_16), [
+  // Lower original right arm and raise palm to temple catching breath
+  { x: 16, y: 15, ch: '.' },
+  { x: 17, y: 15, ch: '.' },
+  { x: 16, y: 16, ch: '.' },
+  { x: 17, y: 16, ch: '.' },
+  { x: 16, y: 17, ch: '.' },
+  { x: 17, y: 17, ch: '.' },
+  { x: 15, y: 8, ch: 'S' },
+  { x: 16, y: 8, ch: 'K' },
+  { x: 15, y: 9, ch: 'S' },
+  { x: 16, y: 9, ch: 'K' },
+  { x: 16, y: 10, ch: 'C' },
+  { x: 17, y: 10, ch: 'K' },
+  { x: 16, y: 11, ch: 'C' },
+  { x: 17, y: 11, ch: 'K' },
+  { x: 16, y: 12, ch: 'C' },
+  { x: 17, y: 12, ch: 'K' },
+]);
+
+export interface PlazaArrivalFrames {
+  stumble1: HTMLCanvasElement;
+  stumble2: HTMLCanvasElement;
+  fallen: HTMLCanvasElement;
+  pushUp: HTMLCanvasElement;
+  standDazed: HTMLCanvasElement;
+}
+
+let cachedPlazaArrivalFrames: PlazaArrivalFrames | null = null;
+
+export function getPlazaArrivalFrames(): PlazaArrivalFrames {
+  if (cachedPlazaArrivalFrames) return cachedPlazaArrivalFrames;
+  cachedPlazaArrivalFrames = {
+    stumble1: buildCanvasFromGrid(PLAZA_STUMBLE_1_24x25, 24, 25),
+    stumble2: buildCanvasFromGrid(PLAZA_STUMBLE_2_24x25, 24, 25),
+    fallen: buildCanvasFromGrid(PLAZA_FALLEN_24x25, 24, 25),
+    pushUp: buildCanvasFromGrid(PLAZA_PUSH_UP_24x25, 24, 25),
+    standDazed: buildCanvasFromGrid(PLAZA_STAND_DAZED_24x25, 24, 25),
+  };
+  return cachedPlazaArrivalFrames;
+}
+
+

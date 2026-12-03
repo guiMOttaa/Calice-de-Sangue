@@ -3,6 +3,7 @@ import { ChevronLeft } from 'lucide-react';
 import { motion } from 'motion/react';
 import studyBackdropImg from '../assets/images/study_title_backdrop_clean_1795749762511.jpg';
 import { soundEngine } from '../game/audio';
+import { GAMEPAD_PRIORITY, useGamepadLayer, useInputPromptContext } from '../game/gamepad';
 import { useTouchViewport } from '../game/touch';
 import { GameSaveData, GameSettings } from '../game/types';
 import { SettingsModal } from './SettingsModal';
@@ -108,8 +109,54 @@ export function TitleScreen({
 }: TitleScreenProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const fxCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const inputCtx = useInputPromptContext();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [focusedItem, setFocusedItem] = useState<'new' | 'load' | 'settings' | 'exit'>('new');
+  const [gamepadFocused, setGamepadFocused] = useState(() => inputCtx.mode === 'gamepad');
   const touch = useTouchViewport();
+
+  useEffect(() => {
+    setGamepadFocused(inputCtx.mode === 'gamepad');
+  }, [inputCtx.mode]);
+
+  const availableMenuItems: ('new' | 'load' | 'settings' | 'exit')[] = savedGame
+    ? ['new', 'load', 'settings', 'exit']
+    : ['new', 'settings', 'exit'];
+
+  useGamepadLayer(GAMEPAD_PRIORITY.TITLE, !settingsOpen, (ev) => {
+    if (ev.type === 'nav' && ev.direction) {
+      setGamepadFocused(true);
+      const curIdx = Math.max(0, availableMenuItems.indexOf(focusedItem));
+      const delta = ev.direction === 'down' || ev.direction === 'right' ? 1 : -1;
+      const nextIdx = (curIdx + delta + availableMenuItems.length) % availableMenuItems.length;
+      setFocusedItem(availableMenuItems[nextIdx]);
+      soundEngine.playUiClick();
+      return true;
+    }
+    if (ev.type === 'button') {
+      if (ev.action === 'confirm') {
+        setGamepadFocused(true);
+        if (focusedItem === 'new') {
+          onStart();
+        } else if (focusedItem === 'load' && savedGame) {
+          onLoadGame();
+        } else if (focusedItem === 'settings') {
+          soundEngine.playUiClick();
+          setSettingsOpen(true);
+        } else if (focusedItem === 'exit') {
+          soundEngine.playUiClick();
+          onBackToChapters?.();
+        }
+        return true;
+      }
+      if (ev.action === 'cancel' && onBackToChapters) {
+        soundEngine.playUiClick();
+        onBackToChapters();
+        return true;
+      }
+    }
+    return true;
+  });
 
   // Title Screen looping theme music
   useEffect(() => {
@@ -589,9 +636,17 @@ export function TitleScreen({
           >
             <button
               type="button"
+              onMouseEnter={() => {
+                setGamepadFocused(false);
+                setFocusedItem('new');
+              }}
               onClick={onStart}
-              className={`cursor-pointer bg-transparent text-left font-display font-medium tracking-wider text-[#f3dfb8] transition-all duration-150 hover:translate-x-1.5 hover:text-[#ffe8bc] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e6b665] ${
+              className={`cursor-pointer bg-transparent text-left font-display font-medium tracking-wider transition-all duration-150 hover:translate-x-1.5 hover:text-[#ffe8bc] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e6b665] ${
                 touch.isShortLandscape ? 'py-0.5 text-base' : 'py-1 text-lg sm:text-xl'
+              } ${
+                gamepadFocused && focusedItem === 'new'
+                  ? 'translate-x-1.5 text-[#ffe8bc]'
+                  : 'text-[#f3dfb8]'
               }`}
             >
               Novo Jogo
@@ -600,6 +655,12 @@ export function TitleScreen({
             <button
               type="button"
               disabled={!savedGame}
+              onMouseEnter={() => {
+                if (savedGame) {
+                  setGamepadFocused(false);
+                  setFocusedItem('load');
+                }
+              }}
               onClick={() => {
                 if (savedGame) {
                   onLoadGame();
@@ -609,7 +670,9 @@ export function TitleScreen({
                 touch.isShortLandscape ? 'py-0.5 text-base' : 'py-1 text-lg sm:text-xl'
               } ${
                 savedGame
-                  ? 'cursor-pointer text-[#e6dfd3] hover:translate-x-1.5 hover:text-[#ffe8bc]'
+                  ? gamepadFocused && focusedItem === 'load'
+                    ? 'cursor-pointer translate-x-1.5 text-[#ffe8bc]'
+                    : 'cursor-pointer text-[#e6dfd3] hover:translate-x-1.5 hover:text-[#ffe8bc]'
                   : 'cursor-not-allowed text-[#5c6472]'
               }`}
             >
@@ -623,12 +686,20 @@ export function TitleScreen({
 
             <button
               type="button"
+              onMouseEnter={() => {
+                setGamepadFocused(false);
+                setFocusedItem('settings');
+              }}
               onClick={() => {
                 soundEngine.playUiClick();
                 setSettingsOpen(true);
               }}
-              className={`cursor-pointer bg-transparent text-left font-display font-medium tracking-wider text-[#e6dfd3] transition-all duration-150 hover:translate-x-1.5 hover:text-[#ffe8bc] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e6b665] ${
+              className={`cursor-pointer bg-transparent text-left font-display font-medium tracking-wider transition-all duration-150 hover:translate-x-1.5 hover:text-[#ffe8bc] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e6b665] ${
                 touch.isShortLandscape ? 'py-0.5 text-base' : 'py-1 text-lg sm:text-xl'
+              } ${
+                gamepadFocused && focusedItem === 'settings'
+                  ? 'translate-x-1.5 text-[#ffe8bc]'
+                  : 'text-[#e6dfd3]'
               }`}
             >
               Configuração
@@ -636,12 +707,20 @@ export function TitleScreen({
 
             <button
               type="button"
+              onMouseEnter={() => {
+                setGamepadFocused(false);
+                setFocusedItem('exit');
+              }}
               onClick={() => {
                 soundEngine.playUiClick();
                 onBackToChapters?.();
               }}
-              className={`cursor-pointer bg-transparent text-left font-display font-medium tracking-wider text-[#aeb6c4] transition-all duration-150 hover:translate-x-1.5 hover:text-[#f0e9dc] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e6b665] ${
+              className={`cursor-pointer bg-transparent text-left font-display font-medium tracking-wider transition-all duration-150 hover:translate-x-1.5 hover:text-[#f0e9dc] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e6b665] ${
                 touch.isShortLandscape ? 'py-0.5 text-base' : 'py-1 text-lg sm:text-xl'
+              } ${
+                gamepadFocused && focusedItem === 'exit'
+                  ? 'translate-x-1.5 text-[#f0e9dc]'
+                  : 'text-[#aeb6c4]'
               }`}
             >
               Sair do Jogo

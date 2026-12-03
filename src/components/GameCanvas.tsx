@@ -1,6 +1,12 @@
 import { useEffect, useRef } from 'react';
 import { GameEngine, HudSnapshot } from '../game/engine';
-import { DialogueState, GamePhase, KeyBindings, SubtitleCue } from '../game/types';
+import {
+  ActiveShopState,
+  DialogueState,
+  GamePhase,
+  KeyBindings,
+  SubtitleCue,
+} from '../game/types';
 
 interface GameCanvasProps {
   phase: GamePhase;
@@ -9,6 +15,7 @@ interface GameCanvasProps {
   onHudUpdate: (hud: HudSnapshot) => void;
   onSubtitle: (cue: SubtitleCue | null) => void;
   onDialogueChange: (dialogue: DialogueState | null) => void;
+  onActiveShopChange: (shop: ActiveShopState | null) => void;
   onLevelComplete: () => void;
   onPauseRequest: () => void;
   onToggleMute: () => void;
@@ -22,6 +29,7 @@ export function GameCanvas({
   onHudUpdate,
   onSubtitle,
   onDialogueChange,
+  onActiveShopChange,
   onLevelComplete,
   onPauseRequest,
   onToggleMute,
@@ -36,6 +44,7 @@ export function GameCanvas({
     onHudUpdate,
     onSubtitle,
     onDialogueChange,
+    onActiveShopChange,
     onLevelComplete,
     onPauseRequest,
     onToggleMute,
@@ -44,6 +53,7 @@ export function GameCanvas({
     onHudUpdate,
     onSubtitle,
     onDialogueChange,
+    onActiveShopChange,
     onLevelComplete,
     onPauseRequest,
     onToggleMute,
@@ -57,6 +67,7 @@ export function GameCanvas({
       onHudUpdate: (hud) => callbacksRef.current.onHudUpdate(hud),
       onSubtitle: (cue) => callbacksRef.current.onSubtitle(cue),
       onDialogueChange: (dialogue) => callbacksRef.current.onDialogueChange(dialogue),
+      onActiveShopChange: (shop) => callbacksRef.current.onActiveShopChange(shop),
       onLevelComplete: () => callbacksRef.current.onLevelComplete(),
       onPauseRequest: () => callbacksRef.current.onPauseRequest(),
       onToggleMute: () => callbacksRef.current.onToggleMute(),
