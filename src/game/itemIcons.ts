@@ -186,6 +186,61 @@ function createSecretCodeNoteIcon(): string {
   return c.toDataURL();
 }
 
+function createTapePlayerIcon(): string {
+  const [c, ctx] = makeIconCanvas();
+  const palette: Record<string, string> = {
+    K: '#0b0d12', // outer outline
+    S: '#1d212b', // left 3D bevel shadow
+    C: '#2a303c', // weathered charcoal body
+    H: '#444c5c', // subtle top highlight
+    G: '#7d7a72', // weathered metal speaker grille
+    g: '#9b988f', // bright grille highlight
+    d: '#282a30', // grille slot dark
+    W: '#3c4347', // cassette glass bay tint
+    w: '#5a6369', // glass catchlight
+    L: '#dcd4be', // cassette paper label
+    A: '#e4982a', // amber stripe on cassette label
+    R: '#1a1e25', // cassette reel hub
+    r: '#727b85', // cassette reel teeth glint
+    E: '#ea3728', // glowing red LED
+    e: '#ff9684', // red LED core
+    N: '#c9c4b8', // mechanical counter digits window
+    M: '#5c5852', // weathered metallic handle arm
+    B: '#283fa8', // royal blue handle grip
+    b: '#435fe0', // blue grip highlight
+  };
+
+  const grid = [
+    '.....KKKKKKKKKKKK.......',
+    '....KSCHHHHHHHHHCK......',
+    '....KSCGGGGGGGGGGK......',
+    '....KSCGggggggggGK......',
+    '....KSCGddddddddGK......',
+    '....KSCGggggggggGK......',
+    '....KSCGddddddddGK......',
+    '....KSCGGGGGGGGGGK......',
+    '....KSCCCCCCCCCCCK......',
+    '....KSCKwLLLLLLWCK......',
+    '....KSCKWLAALLLWCK......',
+    '....KSCKWWRWWRWWCK......',
+    '....KSCKWWrWWrWWCK......',
+    '....KSCKWWRWWRWWCK......',
+    '....KSCKKKKKKKKKCK......',
+    '....KSCKeECNNNCCCK......',
+    '....KSCCCCCCCCCCCK......',
+    '....KSCCHCHCHCHCCK......',
+    '....KMKKKKKKKKKKMK......',
+    '....KM..........MK......',
+    '....KMKbbbbbbbbKMK......',
+    '....KMMBBBBBBBBMMK......',
+    '.....KKKKKKKKKKKK.......',
+    '........................',
+  ];
+
+  drawGrid(ctx, grid, palette, 0, 0);
+  return c.toDataURL();
+}
+
 let cachedIcons: Record<InventoryItemId, string> | null = null;
 
 export function getItemIcons(): Record<InventoryItemId, string> {
@@ -195,6 +250,7 @@ export function getItemIcons(): Record<InventoryItemId, string> {
     brass_key: createBrassKeyIcon(),
     backpack_3: createBackpackIcon(),
     secret_code_note: createSecretCodeNoteIcon(),
+    tape_player: createTapePlayerIcon(),
   };
   return cachedIcons;
 }

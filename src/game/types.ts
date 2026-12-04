@@ -167,7 +167,9 @@ export interface Interactable {
     | 'house_door'
     | 'house_exit'
     | 'house_stairs'
-    | 'castle_guard';
+    | 'castle_guard'
+    | 'castle_hall_exit'
+    | 'tape_player_pickup';
   /** Optional world coordinates for the floating interaction button so it never obstructs NPC faces */
   cueX?: number;
   cueY?: number;
@@ -195,7 +197,12 @@ export interface LightSource {
   zone: ZoneId;
 }
 
-export type InventoryItemId = 'flashlight' | 'brass_key' | 'backpack_3' | 'secret_code_note';
+export type InventoryItemId =
+  | 'flashlight'
+  | 'brass_key'
+  | 'backpack_3'
+  | 'secret_code_note'
+  | 'tape_player';
 export type InventoryZone = 'hands' | 'bag';
 
 export interface InventoryItem {
@@ -205,6 +212,8 @@ export interface InventoryItem {
   inspectDetail?: string;
   backpackSlots?: number;
   secretCode?: string;
+  /** When true, the item can be rearranged freely between hands and backpack but never deleted or removed */
+  permanent?: boolean;
 }
 
 export interface InventorySlotRef {
@@ -400,6 +409,9 @@ export interface LevelProgress {
   hasBackpack: boolean;
   equippedBackpack: InventoryItem | null;
   bagCapacity: number;
+  hasTapePlayer: boolean;
+  collectedTapes: string[];
+  listenedTapes: string[];
   hasKey: boolean;
   doorUnlocked: boolean;
   doorOpen: boolean;
@@ -525,6 +537,9 @@ export interface GameSaveData {
     hasBackpack: boolean;
     equippedBackpack: InventoryItem | null;
     bagCapacity: number;
+    hasTapePlayer?: boolean;
+    collectedTapes?: string[];
+    listenedTapes?: string[];
     hasKey: boolean;
     doorUnlocked: boolean;
     doorOpen: boolean;

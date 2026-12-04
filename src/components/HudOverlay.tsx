@@ -10,9 +10,11 @@ interface HudOverlayProps {
   keyBindings: KeyBindings;
   dialogueActive?: boolean;
   shopActive?: boolean;
+  tapePlayerOpen?: boolean;
   isTouch?: boolean;
   isShortLandscape?: boolean;
   onSelectHandSlot: (index: number) => void;
+  onOpenTapePlayer?: () => void;
   onToggleInventory: () => void;
   onPauseRequest?: () => void;
 }
@@ -81,9 +83,11 @@ export function HudOverlay({
   keyBindings,
   dialogueActive = false,
   shopActive = false,
+  tapePlayerOpen = false,
   isTouch = false,
   isShortLandscape = false,
   onSelectHandSlot,
+  onOpenTapePlayer,
   onToggleInventory,
   onPauseRequest,
 }: HudOverlayProps) {
@@ -234,7 +238,7 @@ export function HudOverlay({
       </div>
 
       {/* Bottom-Centered Compact 3-Slot Hand Hotbar (auto-hides smoothly when idle) */}
-      {!dialogueActive && !shopActive && !hud.inventoryOpen && (
+      {!dialogueActive && !shopActive && !hud.inventoryOpen && !tapePlayerOpen && (
         <div className="flex justify-center pb-0.5">
           <div
             aria-label="Mãos do personagem"
@@ -251,11 +255,21 @@ export function HudOverlay({
                   <button
                     key={idx}
                     type="button"
-                    onClick={() => onSelectHandSlot(idx)}
+                    onClick={() => {
+                      if (isActive && item?.id === 'tape_player' && onOpenTapePlayer) {
+                        onOpenTapePlayer();
+                      } else {
+                        onSelectHandSlot(idx);
+                      }
+                    }}
                     title={
-                      item
-                        ? `${item.name} — Tecla [${idx + 1}] para segurar ou [${inventoryKey}] para inventário`
-                        : `Mão ${idx + 1} vazia — Tecla [${idx + 1}] para selecionar ou [${inventoryKey}] para inventário`
+                      item?.id === 'tape_player'
+                        ? isActive
+                          ? `${item.name} — Clique novamente ou pressione [${formatKeyCode(keyBindings.interact)}] para abrir`
+                          : `${item.name} — Tecla [${idx + 1}] para segurar`
+                        : item
+                          ? `${item.name} — Tecla [${idx + 1}] para segurar ou [${inventoryKey}] para inventário`
+                          : `Mão ${idx + 1} vazia — Tecla [${idx + 1}] para selecionar ou [${inventoryKey}] para inventário`
                     }
                     className={`relative flex cursor-pointer items-center justify-center border transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e6b665] ${
                       isShortLandscape

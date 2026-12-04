@@ -4,6 +4,7 @@ import {
   CASTLE_HALL_MAP_X,
   CASTLE_HALL_MAP_Y,
   CASTLE_HALL_STAIR_SENTINELS,
+  CASTLE_HALL_WING_EXITS,
   CastleHallRuntimeState,
 } from './castleHallData';
 import {
@@ -369,6 +370,59 @@ function drawSouthExitChevron(ctx: CanvasRenderingContext2D, time: number): void
   ctx.restore();
 }
 
+/** Pulsing golden directional exit chevrons & subtle stone corridor glow for West & East Wings */
+function drawWingExitChevrons(ctx: CanvasRenderingContext2D, time: number): void {
+  const pulse = 0.48 + Math.sin(time * 3.2 + 0.9) * 0.26;
+  const drift = Math.sin(time * 3.2 + 0.9) * 2.4;
+
+  ctx.save();
+  for (const exit of CASTLE_HALL_WING_EXITS) {
+    const isWest = exit.dir === 'west';
+    const cx = MX + exit.chevronLx + (isWest ? -drift : drift);
+    const cy = MY + exit.chevronLy;
+
+    // Soft warm archway threshold spill guiding the eye toward each wing corridor
+    const grad = ctx.createLinearGradient(
+      isWest ? MX : MX + CASTLE_HALL_MAP_W,
+      cy,
+      isWest ? MX + 44 : MX + CASTLE_HALL_MAP_W - 44,
+      cy
+    );
+    grad.addColorStop(0, 'rgba(18, 12, 10, 0.42)');
+    grad.addColorStop(0.45, 'rgba(248, 212, 124, 0.09)');
+    grad.addColorStop(1, 'rgba(248, 212, 124, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(
+      isWest ? MX : MX + CASTLE_HALL_MAP_W - 44,
+      MY + exit.triggerMinLy + 8,
+      44,
+      exit.triggerMaxLy - exit.triggerMinLy - 16
+    );
+
+    // Double subtle golden chevrons pointing cleanly outward (< left / > right)
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (let i = 0; i < 2; i++) {
+      const ox = (isWest ? 1 : -1) * i * 6.5;
+      const alpha = i === 0 ? pulse : pulse * 0.55;
+      ctx.strokeStyle = `rgba(248, 212, 124, ${alpha})`;
+      ctx.lineWidth = 2.1;
+      ctx.beginPath();
+      if (isWest) {
+        ctx.moveTo(cx + ox + 4, cy - 7);
+        ctx.lineTo(cx + ox - 3, cy);
+        ctx.lineTo(cx + ox + 4, cy + 7);
+      } else {
+        ctx.moveTo(cx + ox - 4, cy - 7);
+        ctx.lineTo(cx + ox + 3, cy);
+        ctx.lineTo(cx + ox - 4, cy + 7);
+      }
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
 let cachedHallVignette: { w: number; h: number; grad: CanvasGradient } | null = null;
 function getHallVignette(
   ctx: CanvasRenderingContext2D,
@@ -430,8 +484,9 @@ export function renderCastleHallScene(
     ctx.fillRect(MX, MY, CASTLE_HALL_MAP_W, CASTLE_HALL_MAP_H);
   }
 
-  // Subtle exit indicator at the bottom of the blue lion carpet
+  // Subtle exit indicators for South Courtyard & Left/Right Castle Wings
   drawSouthExitChevron(ctx, time);
+  drawWingExitChevrons(ctx, time);
 
   // 2. Y-Sorted Actors (Staircase Sentinels, Patrolling Royal Guards, Player) & Foreground 2.5D Props
   type DrawItem = { sortY: number; draw: () => void };

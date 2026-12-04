@@ -16,6 +16,7 @@ interface GameCanvasProps {
   onSubtitle: (cue: SubtitleCue | null) => void;
   onDialogueChange: (dialogue: DialogueState | null) => void;
   onActiveShopChange: (shop: ActiveShopState | null) => void;
+  onOpenTapePlayer: (initialTapeId?: string | null, autoPlay?: boolean) => void;
   onLevelComplete: () => void;
   onPauseRequest: () => void;
   onToggleMute: () => void;
@@ -30,6 +31,7 @@ export function GameCanvas({
   onSubtitle,
   onDialogueChange,
   onActiveShopChange,
+  onOpenTapePlayer,
   onLevelComplete,
   onPauseRequest,
   onToggleMute,
@@ -45,6 +47,7 @@ export function GameCanvas({
     onSubtitle,
     onDialogueChange,
     onActiveShopChange,
+    onOpenTapePlayer,
     onLevelComplete,
     onPauseRequest,
     onToggleMute,
@@ -54,6 +57,7 @@ export function GameCanvas({
     onSubtitle,
     onDialogueChange,
     onActiveShopChange,
+    onOpenTapePlayer,
     onLevelComplete,
     onPauseRequest,
     onToggleMute,
@@ -68,6 +72,8 @@ export function GameCanvas({
       onSubtitle: (cue) => callbacksRef.current.onSubtitle(cue),
       onDialogueChange: (dialogue) => callbacksRef.current.onDialogueChange(dialogue),
       onActiveShopChange: (shop) => callbacksRef.current.onActiveShopChange(shop),
+      onOpenTapePlayer: (initialTapeId, autoPlay) =>
+        callbacksRef.current.onOpenTapePlayer(initialTapeId, autoPlay),
       onLevelComplete: () => callbacksRef.current.onLevelComplete(),
       onPauseRequest: () => callbacksRef.current.onPauseRequest(),
       onToggleMute: () => callbacksRef.current.onToggleMute(),

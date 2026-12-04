@@ -19,6 +19,7 @@ interface InventoryModalProps {
   bagCapacity: number;
   equippedBackpack: InventoryItem | null;
   flashlightOn: boolean;
+  collectedTapeCount?: number;
   onMoveSlot: (from: InventorySlotRef, to: InventorySlotRef) => void;
   onQuickTransfer: (from: InventorySlotRef) => void;
   onEquipSlot: (ref: InventorySlotRef) => void;
@@ -42,6 +43,7 @@ export function InventoryModal({
   bagCapacity,
   equippedBackpack,
   flashlightOn,
+  collectedTapeCount = 0,
   onMoveSlot,
   onQuickTransfer,
   onEquipSlot,
@@ -735,7 +737,7 @@ export function InventoryModal({
                   : 'border-[#3c4352] bg-[#141822] text-[#dde3ee] hover:border-[#d8a24a] hover:bg-[#1c2230]'
               }`}
             >
-              Examinar
+              {selectedItem?.id === 'tape_player' ? 'Abrir Tocador' : 'Examinar'}
             </button>
 
             {canEquipSelected && (
@@ -865,6 +867,11 @@ export function InventoryModal({
                   <p className={`mt-0.5 leading-relaxed text-[#adb5c4] ${compact ? 'text-[11px]' : 'mt-1 text-xs'}`}>
                     {selectedItem.description}
                   </p>
+                  {selectedItem.id === 'tape_player' && (
+                    <p className="mt-1 font-mono text-[11px] tabular-nums text-[#d8a24a]">
+                      Fitas salvas no arquivo interno: {collectedTapeCount}
+                    </p>
+                  )}
                 </>
               ) : (
                 <p className={compact ? 'text-[11px] text-[#737b8a]' : 'text-xs text-[#737b8a]'}>

@@ -273,6 +273,11 @@ function drawKnightTorso(
   pxRect(ctx, tx - 6, ty + 2, 3, 11, p.blueDark);
   pxRect(ctx, tx + 2, ty + 2, 4, 11, p.blueHi);
 
+  // Armored steel neck / gorget collar connecting helmet solidly to shoulders
+  pxRect(ctx, tx - 4, ty - 2.5, 8, 5, p.outline);
+  pxRect(ctx, tx - 3, ty - 1.5, 6, 3.5, p.steelDark);
+  pxRect(ctx, tx - 1.5, ty - 1.5, 3.8, 2.5, p.steelMid);
+
   // Upper steel gorget & breastplate yoke
   pxRect(ctx, tx - 6, ty + 1.5, 12, 4.5, p.steelDark);
   pxRect(ctx, tx - 4.5, ty + 1.5, 9, 3.5, p.steelMid);
@@ -310,7 +315,7 @@ function drawKnightHelmet(
   isArcher = false
 ): void {
   ctx.save();
-  ctx.translate(leanX + 0.5, -33 + bobY);
+  ctx.translate(leanX + 0.5, -31 + bobY);
   if (headTilt !== 0) ctx.rotate(headTilt);
 
   if (isArcher) {
@@ -1201,6 +1206,10 @@ export function drawDetailedPatrolGuard(
   pxRect(ctx, -6.5, ty + 2, 13, 12.5, p.blueMid);
   pxRect(ctx, -6.5, ty + 2, 3, 12, p.blueDark);
   pxRect(ctx, 2.5, ty + 2, 4, 12, p.blueHi);
+  // Armored steel neck / gorget collar connecting helmet seamlessly to shoulders
+  pxRect(ctx, -4.4, ty - 2.5, 8.8, 5.2, p.outline);
+  pxRect(ctx, -3.4, ty - 1.5, 6.8, 3.6, p.steelDark);
+  pxRect(ctx, -2, ty - 1.5, 4.4, 2.4, p.steelMid);
   // Steel gorget / yoke
   pxRect(ctx, -6.5, ty + 1.5, 13, 4.2, p.steelDark);
   pxRect(ctx, -5, ty + 1.5, 10, 3.2, p.steelMid);
@@ -1268,8 +1277,8 @@ export function drawDetailedPatrolGuard(
   pxRect(ctx, 5.6, ty + 7, 3.6, 8, p.outline);
   pxRect(ctx, 6.4, ty + 7.8, 1.8, 6.2, p.steelMid);
 
-  // Crested Knight Helmet (front visor or back steel dome + plume)
-  const hy = -33 + stepBob;
+  // Crested Knight Helmet (front visor or back steel dome + plume) — seated solidly onto gorget
+  const hy = -30.5 + stepBob;
   // Plume crest rising cleanly atop helm
   pxRect(ctx, -2.2, hy - 12.5, 4.4, 5, p.outline);
   pxRect(ctx, -1.2, hy - 11.5, 2.4, 3.6, p.plumeMid);

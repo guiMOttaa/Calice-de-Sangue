@@ -10,6 +10,7 @@ import {
   SCRIBE_SECRET_WHISPER_CLIP,
   soundEngine,
 } from './audio';
+import { createTapePlayerItem, getTapeDefinition } from './tapeData';
 import { GAMEPAD_PRIORITY, GamepadEvent, gamepadManager } from './gamepad';
 import {
   clampHouseInteriorPlayerPosition,
@@ -44,6 +45,7 @@ import {
   CASTLE_HALL_MAP_Y,
   CASTLE_HALL_SPAWN_SOUTH_X,
   CASTLE_HALL_SPAWN_SOUTH_Y,
+  CASTLE_HALL_WING_EXITS,
   CASTLE_PATROL_TALK_LINES,
   CASTLE_STAIR_BLOCK_LINES,
   CastleHallRuntimeState,
@@ -177,6 +179,9 @@ export interface HudSnapshot {
   activeHandIndex: number;
   bagCapacity: number;
   equippedBackpack: InventoryItem | null;
+  hasTapePlayer: boolean;
+  collectedTapes: string[];
+  listenedTapes: string[];
   inventoryOpen: boolean;
   flashlightOn: boolean;
   nearestId: string | null;
@@ -191,6 +196,7 @@ export interface EngineCallbacks {
   onSubtitle: (cue: SubtitleCue | null) => void;
   onDialogueChange: (dialogue: DialogueState | null) => void;
   onActiveShopChange?: (shop: ActiveShopState | null) => void;
+  onOpenTapePlayer?: (initialTapeId?: string | null, autoPlay?: boolean) => void;
   onLevelComplete: () => void;
   onPauseRequest: () => void;
   onToggleMute: () => void;
@@ -257,6 +263,7 @@ export class GameEngine {
   private bag: (InventoryItem | null)[] = Array(MAX_BAG_SLOTS).fill(null);
   private activeHandIndex = 0;
   private inventoryOpen = false;
+  private tapePlayerOpen = false;
   private dustMotes: DustMote[] = [];
   private lastKeyLocationId: KeySpotId | null = null;
 
@@ -428,6 +435,9 @@ export class GameEngine {
       hasBackpack: false,
       equippedBackpack: null,
       bagCapacity: 0,
+      hasTapePlayer: false,
+      collectedTapes: [],
+      listenedTapes: [],
       hasKey: false,
       doorUnlocked: false,
       doorOpen: false,
@@ -513,6 +523,7 @@ export class GameEngine {
       this.touchMoveX = 0;
       this.touchMoveY = 0;
       this.inventoryOpen = false;
+      this.tapePlayerOpen = false;
       soundEngine.stopWakeVoice();
       soundEngine.stopMerchantVoice();
       if (phase === 'PAUSED') {
@@ -551,6 +562,7 @@ export class GameEngine {
     this.activeHandIndex = 0;
     this.flashlightManualOff = false;
     this.inventoryOpen = false;
+    this.tapePlayerOpen = false;
     this.introCutscene = {
       active: true,
       phase: 'sleeping',
@@ -684,6 +696,9 @@ export class GameEngine {
           ? { ...this.progress.equippedBackpack }
           : null,
         bagCapacity: this.progress.bagCapacity,
+        hasTapePlayer: this.progress.hasTapePlayer,
+        collectedTapes: [...this.progress.collectedTapes],
+        listenedTapes: [...this.progress.listenedTapes],
         hasKey: this.progress.hasKey,
         doorUnlocked: this.progress.doorUnlocked,
         doorOpen: this.progress.doorOpen,
@@ -765,6 +780,17 @@ export class GameEngine {
         ? { ...save.progress.equippedBackpack }
         : null,
       bagCapacity: save.progress.bagCapacity ?? 0,
+      hasTapePlayer: Boolean(
+        save.progress.hasTapePlayer ||
+          this.hands.some((i) => i?.id === 'tape_player') ||
+          this.bag.some((i) => i?.id === 'tape_player')
+      ),
+      collectedTapes: Array.isArray(save.progress.collectedTapes)
+        ? [...save.progress.collectedTapes]
+        : [],
+      listenedTapes: Array.isArray(save.progress.listenedTapes)
+        ? [...save.progress.listenedTapes]
+        : [],
       hasKey: Boolean(save.progress.hasKey),
       doorUnlocked: Boolean(save.progress.doorUnlocked),
       doorOpen: Boolean(save.progress.doorOpen),
@@ -841,6 +867,7 @@ export class GameEngine {
     this.plazaNpcs = createInitialPlazaNpcs();
     this.flashlightManualOff = false;
     this.inventoryOpen = false;
+    this.tapePlayerOpen = false;
     this.cameraX = save.camera?.x ?? this.player.x;
     this.cameraY = save.camera?.y ?? this.player.y;
     this.shakeTimer = 0;
@@ -903,7 +930,7 @@ export class GameEngine {
 
   private handleGamepadEvent(ev: GamepadEvent): boolean {
     if (this.phase !== 'PLAYING') return false;
-    if (this.dialogue?.active || this.activeShop || this.inventoryOpen) {
+    if (this.dialogue?.active || this.activeShop || this.inventoryOpen || this.tapePlayerOpen) {
       return false;
     }
 
@@ -1011,6 +1038,16 @@ export class GameEngine {
         } else if (isMuteKey) {
           this.callbacks.onToggleMute();
         }
+      }
+      return;
+    }
+
+    if (this.tapePlayerOpen) {
+      if (isMoveKey || code === 'Space' || isInteractKey || isInventoryKey) {
+        e.preventDefault();
+      }
+      if (!e.repeat && isMuteKey) {
+        this.callbacks.onToggleMute();
       }
       return;
     }
@@ -1130,7 +1167,8 @@ export class GameEngine {
       this.progress.gateFlashPhase === 'flash_in' ||
       this.dialogue?.active ||
       this.activeShop ||
-      this.inventoryOpen
+      this.inventoryOpen ||
+      this.tapePlayerOpen
     ) {
       return;
     }
@@ -1160,6 +1198,9 @@ export class GameEngine {
         continue;
       }
       if (item.id === 'study_backpack' && this.progress.hasBackpack) {
+        continue;
+      }
+      if (item.id === 'study_tape_player' && this.progress.hasTapePlayer) {
         continue;
       }
       const box = item.hitBox;
@@ -1331,7 +1372,7 @@ export class GameEngine {
 
     this.updateTvState(dt);
 
-    if (this.dialogue?.active || this.inventoryOpen || this.activeShop) {
+    if (this.dialogue?.active || this.inventoryOpen || this.activeShop || this.tapePlayerOpen) {
       this.player.vx = 0;
       this.player.vy = 0;
       this.player.isMoving = false;
@@ -1556,6 +1597,29 @@ export class GameEngine {
         ) {
           const side = this.player.x <= CASTLE_HALL_CENTER_X ? 'left' : 'right';
           this.triggerCastleStairGuardBlock(side, false);
+        }
+        // West & East Castle Wing Exits (ready to transition once future wing rooms are added)
+        const hallLx = this.player.x - CASTLE_HALL_MAP_X;
+        const hallLy = this.player.y - CASTLE_HALL_MAP_Y;
+        for (const wingExit of CASTLE_HALL_WING_EXITS) {
+          const pushingOut =
+            wingExit.dir === 'west' ? moveDirX < -0.15 : moveDirX > 0.15;
+          if (
+            pushingOut &&
+            hallLx >= wingExit.triggerMinLx &&
+            hallLx <= wingExit.triggerMaxLx &&
+            hallLy >= wingExit.triggerMinLy &&
+            hallLy <= wingExit.triggerMaxLy
+          ) {
+            if (wingExit.targetZone) {
+              this.startPlazaExitTransition(wingExit.dir, wingExit.targetZone);
+              return;
+            }
+            if (this.castleHallState.wingExitCooldown <= 0) {
+              this.triggerCastleHallWingExit(wingExit.dir, false);
+            }
+            break;
+          }
         }
       } else if (isHouseInteriorZone(this.progress.currentZone) && !this.houseTransition.active) {
         const houseId = this.progress.currentZone;
@@ -1861,6 +1925,18 @@ export class GameEngine {
     this.pushSubtitle(line, 3.8, 'Guarda Real');
   }
 
+  private triggerCastleHallWingExit(dir: 'west' | 'east', fromInteract: boolean): void {
+    const exit = CASTLE_HALL_WING_EXITS.find((e) => e.dir === dir);
+    if (!exit) return;
+    if (exit.targetZone) {
+      this.startPlazaExitTransition(exit.dir, exit.targetZone);
+      return;
+    }
+    this.castleHallState.wingExitCooldown = fromInteract ? 1.0 : 2.6;
+    soundEngine.playUiClick();
+    this.pushSubtitle(exit.lockedNotice, 3.6);
+  }
+
   private updateCastleHallGuards(dt: number): void {
     const ch = this.castleHallState;
     if (ch.stairAlertTimer > 0) {
@@ -1868,6 +1944,9 @@ export class GameEngine {
     }
     if (ch.stairWarningCooldown > 0) {
       ch.stairWarningCooldown = Math.max(0, ch.stairWarningCooldown - dt);
+    }
+    if (ch.wingExitCooldown > 0) {
+      ch.wingExitCooldown = Math.max(0, ch.wingExitCooldown - dt);
     }
     if (ch.stairSpeechTimer > 0) {
       ch.stairSpeechTimer = Math.max(0, ch.stairSpeechTimer - dt);
@@ -3188,7 +3267,8 @@ export class GameEngine {
         this.scribeSecretWindowTimer > 0 &&
         !this.activeShop &&
         !this.dialogue?.active &&
-        !this.inventoryOpen
+        !this.inventoryOpen &&
+        !this.tapePlayerOpen
       ) {
         this.scribeSecretWindowTimer = Math.max(0, this.scribeSecretWindowTimer - dt);
       }
@@ -3199,6 +3279,7 @@ export class GameEngine {
         !this.activeShop &&
         !this.dialogue?.active &&
         !this.inventoryOpen &&
+        !this.tapePlayerOpen &&
         this.progress.gateFlashPhase !== 'flash_in'
       ) {
         const distToSmith = Math.hypot(this.player.x - 3098, this.player.y - 280);
@@ -3549,6 +3630,9 @@ export class GameEngine {
       if (item.id === 'study_backpack' && this.progress.hasBackpack) {
         continue;
       }
+      if (item.id === 'study_tape_player' && this.progress.hasTapePlayer) {
+        continue;
+      }
       const dist = Math.hypot(this.player.x - item.x, this.player.y - item.y);
       if (dist <= item.radius && dist < bestDist) {
         best = item;
@@ -3604,12 +3688,17 @@ export class GameEngine {
       this.progress.gateFlashPhase === 'flash_in' ||
       this.dialogue?.active ||
       this.activeShop ||
-      this.inventoryOpen
+      this.inventoryOpen ||
+      this.tapePlayerOpen
     ) {
       return;
     }
     if (this.nearestInteractable) {
       this.interactWith(this.nearestInteractable);
+      return;
+    }
+    if (this.hands[this.activeHandIndex]?.id === 'tape_player') {
+      this.openTapePlayer();
     }
   }
 
@@ -3621,12 +3710,17 @@ export class GameEngine {
       this.progress.gateFlashPhase === 'flash_in' ||
       this.dialogue?.active ||
       this.activeShop ||
-      this.inventoryOpen
+      this.inventoryOpen ||
+      this.tapePlayerOpen
     ) {
       return;
     }
     if (this.nearestSecondaryTarget) {
       this.secondaryInteractWith(this.nearestSecondaryTarget);
+      return;
+    }
+    if (this.hands[this.activeHandIndex]?.id === 'tape_player') {
+      this.openTapePlayer();
     }
   }
 
@@ -3800,7 +3894,8 @@ export class GameEngine {
       this.introCutscene.active ||
       this.progress.gateTriggered ||
       this.dialogue?.active ||
-      this.inventoryOpen
+      this.inventoryOpen ||
+      this.tapePlayerOpen
     ) {
       return;
     }
@@ -3819,12 +3914,17 @@ export class GameEngine {
       this.progress.gateTriggered ||
       this.dialogue?.active ||
       this.activeShop ||
-      this.inventoryOpen
+      this.inventoryOpen ||
+      this.tapePlayerOpen
     ) {
       return;
     }
 
     const activeItem = this.hands[this.activeHandIndex] ?? null;
+    if (activeItem?.id === 'tape_player') {
+      this.openTapePlayer();
+      return;
+    }
     if (activeItem?.id === 'flashlight') {
       this.flashlightManualOff = this.progress.flashlightOn;
       this.progress.flashlightOn = !this.flashlightManualOff;
@@ -3896,20 +3996,23 @@ export class GameEngine {
   }
 
   private consumeInventoryItem(itemId: InventoryItem['id']): boolean {
-    if (this.hands[this.activeHandIndex]?.id === itemId) {
+    if (
+      this.hands[this.activeHandIndex]?.id === itemId &&
+      !this.hands[this.activeHandIndex]?.permanent
+    ) {
       this.hands[this.activeHandIndex] = null;
       this.syncFlashlightState();
       return true;
     }
 
-    const handIdx = this.hands.findIndex((slot) => slot?.id === itemId);
+    const handIdx = this.hands.findIndex((slot) => slot?.id === itemId && !slot.permanent);
     if (handIdx !== -1) {
       this.hands[handIdx] = null;
       this.syncFlashlightState();
       return true;
     }
 
-    const bagIdx = this.bag.findIndex((slot) => slot?.id === itemId);
+    const bagIdx = this.bag.findIndex((slot) => slot?.id === itemId && !slot.permanent);
     if (bagIdx !== -1) {
       this.bag[bagIdx] = null;
       this.syncFlashlightState();
@@ -3920,7 +4023,14 @@ export class GameEngine {
   }
 
   public toggleInventory(): void {
-    if (this.phase !== 'PLAYING' || this.dialogue?.active || this.progress.gateTriggered) return;
+    if (
+      this.phase !== 'PLAYING' ||
+      this.dialogue?.active ||
+      this.progress.gateTriggered ||
+      this.tapePlayerOpen
+    ) {
+      return;
+    }
     this.setInventoryOpen(!this.inventoryOpen);
   }
 
@@ -3930,6 +4040,53 @@ export class GameEngine {
     this.heldKeys.clear();
     soundEngine.playUiClick();
     this.emitHudSnapshot();
+  }
+
+  public setTapePlayerOpen(open: boolean): void {
+    if (this.tapePlayerOpen === open) return;
+    this.tapePlayerOpen = open;
+    if (open) {
+      this.inventoryOpen = false;
+      this.heldKeys.clear();
+      this.touchMoveX = 0;
+      this.touchMoveY = 0;
+      this.emitHudSnapshot();
+    }
+  }
+
+  public openTapePlayer(initialTapeId: string | null = null, autoPlay = false): void {
+    if (!this.progress.hasTapePlayer) return;
+    soundEngine.playTapeButtonClick('play');
+    this.setTapePlayerOpen(true);
+    this.callbacks.onOpenTapePlayer?.(initialTapeId, autoPlay);
+  }
+
+  /**
+   * Collects a story cassette tape by ID, persists it permanently, and opens the foreground
+   * Tape Player animation auto-playing the discovered recording.
+   */
+  public collectTape(tapeId: string): boolean {
+    const def = getTapeDefinition(tapeId);
+    if (!def) return false;
+    if (!this.progress.collectedTapes.includes(tapeId)) {
+      this.progress.collectedTapes = [...this.progress.collectedTapes, tapeId];
+    }
+    soundEngine.playKeyPickup();
+    this.emitHudSnapshot();
+    if (this.progress.hasTapePlayer) {
+      this.openTapePlayer(tapeId, true);
+    } else {
+      this.pushSubtitle(`Fita "${def.title}" guardada.`, 3.4);
+    }
+    return true;
+  }
+
+  public markTapeListened(tapeId: string): void {
+    if (!tapeId) return;
+    if (!this.progress.listenedTapes.includes(tapeId)) {
+      this.progress.listenedTapes = [...this.progress.listenedTapes, tapeId];
+      this.emitHudSnapshot();
+    }
   }
 
   public moveInventorySlot(from: InventorySlotRef, to: InventorySlotRef): void {
@@ -4045,6 +4202,15 @@ export class GameEngine {
     setTimeout(() => soundEngine.playKeyPickup(), 140);
   }
 
+  private awardTapePlayer(): void {
+    if (this.progress.hasTapePlayer) return;
+    this.progress.hasTapePlayer = true;
+    this.addCollectedItem(createTapePlayerItem());
+    soundEngine.playTapeButtonClick('play');
+    setTimeout(() => soundEngine.playKeyPickup(), 110);
+    this.pushSubtitle('Tocador de Fita Portátil coletado.', 3.2);
+  }
+
   private awardKeyFromSpot(_spotId: KeySpotId): void {
     this.progress.hasKey = true;
     this.addCollectedItem({
@@ -4058,7 +4224,7 @@ export class GameEngine {
   }
 
   private interactWith(item: Interactable): void {
-    if (item.id === 'desk_drawer' || item.id === 'desk_drawer_left') {
+    if (item.id === 'desk_drawer' || item.id === 'desk_drawer_left' || item.id === 'study_tape_player') {
       this.player.interactKind = 'drawer';
       this.player.interactDuration = 0.65;
     } else if (item.id === 'examine_corner_books' || item.id === 'study_backpack') {
@@ -4083,6 +4249,13 @@ export class GameEngine {
     this.player.interactAnim = 1;
 
     switch (item.kind) {
+      case 'tape_player_pickup': {
+        if (!this.progress.hasTapePlayer) {
+          this.awardTapePlayer();
+        }
+        break;
+      }
+
       case 'backpack_pickup': {
         if (!this.progress.hasBackpack) {
           soundEngine.playFabricSearch();
@@ -4258,6 +4431,12 @@ export class GameEngine {
           soundEngine.playUiClick();
           this.pushSubtitle(line, 3.6, patrol.name);
         }
+        break;
+      }
+
+      case 'castle_hall_exit': {
+        const dir = item.id === 'castle_hall_exit_west' ? 'west' : 'east';
+        this.triggerCastleHallWingExit(dir, true);
         break;
       }
 
@@ -4633,7 +4812,8 @@ export class GameEngine {
       this.introCutscene.timer < 3.15;
     const hasPrimaryTarget = this.nearestInteractable !== null;
     const hasSecondaryTarget = this.nearestSecondaryTarget !== null;
-    const sig = `${this.progress.currentZone}|${this.progress.plazaCoins}|${zoneName}|${objectiveText}|${handsSig}|${this.activeHandIndex}|${bagSig}|${bpSig}|${this.progress.bagCapacity}|${this.inventoryOpen}|${this.progress.flashlightOn}|${nearestId}|${hasPrimaryTarget}|${hasSecondaryTarget}|${cutsceneActive}|${showPresentDayTitle}`;
+    const tapesSig = `${this.progress.collectedTapes.join(',')}#${this.progress.listenedTapes.join(',')}`;
+    const sig = `${this.progress.currentZone}|${this.progress.plazaCoins}|${zoneName}|${objectiveText}|${handsSig}|${this.activeHandIndex}|${bagSig}|${bpSig}|${this.progress.bagCapacity}|${this.progress.hasTapePlayer}|${tapesSig}|${this.inventoryOpen}|${this.progress.flashlightOn}|${nearestId}|${hasPrimaryTarget}|${hasSecondaryTarget}|${cutsceneActive}|${showPresentDayTitle}`;
     if (sig === this.lastHudSignature) return;
     this.lastHudSignature = sig;
 
@@ -4647,6 +4827,9 @@ export class GameEngine {
       activeHandIndex: this.activeHandIndex,
       bagCapacity: this.progress.bagCapacity,
       equippedBackpack: this.progress.equippedBackpack,
+      hasTapePlayer: this.progress.hasTapePlayer,
+      collectedTapes: [...this.progress.collectedTapes],
+      listenedTapes: [...this.progress.listenedTapes],
       inventoryOpen: this.inventoryOpen,
       flashlightOn: this.progress.flashlightOn,
       nearestId,

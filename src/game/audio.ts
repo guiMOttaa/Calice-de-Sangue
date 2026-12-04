@@ -2289,6 +2289,122 @@ class SoundEngine {
     return Math.min(1, rms * 5.2);
   }
 
+  private tapeMotorNodes: AudioNode[] = [];
+  private tapeMotorGain: GainNode | null = null;
+
+  public playTapeButtonClick(kind: 'play' | 'stop' | 'seek' = 'play'): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Tactile heavy plastic cassette-deck mechanical switch clunk
+    const clunk = ctx.createOscillator();
+    const clunkGain = ctx.createGain();
+    clunk.type = 'triangle';
+    const startHz = kind === 'play' ? 420 : kind === 'stop' ? 310 : 520;
+    const endHz = kind === 'play' ? 118 : kind === 'stop' ? 84 : 165;
+    clunk.frequency.setValueAtTime(startHz, now);
+    clunk.frequency.exponentialRampToValueAtTime(endHz, now + 0.048);
+    clunkGain.gain.setValueAtTime(0.11, now);
+    clunkGain.gain.exponentialRampToValueAtTime(0.001, now + 0.056);
+    clunk.connect(clunkGain);
+    clunkGain.connect(this.getOutputDestination(ctx));
+    clunk.start(now);
+    clunk.stop(now + 0.06);
+
+    // Secondary metallic spring latch snap
+    const snap = ctx.createOscillator();
+    const snapGain = ctx.createGain();
+    snap.type = 'square';
+    snap.frequency.setValueAtTime(kind === 'stop' ? 1150 : 1480, now + 0.022);
+    snap.frequency.exponentialRampToValueAtTime(340, now + 0.05);
+    snapGain.gain.setValueAtTime(0.036, now + 0.022);
+    snapGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.054);
+    snap.connect(snapGain);
+    snapGain.connect(this.getOutputDestination(ctx));
+    snap.start(now + 0.022);
+    snap.stop(now + 0.058);
+  }
+
+  public startTapeMotorHum(fastSeek = false): void {
+    this.stopTapeMotorHum();
+    if (this.muted) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const master = ctx.createGain();
+    const targetVol = (fastSeek ? 0.065 : 0.034) * Math.max(0.25, this.musicVolume);
+    master.gain.setValueAtTime(0.0008, now);
+    master.gain.linearRampToValueAtTime(targetVol, now + 0.08);
+    master.connect(this.getOutputDestination(ctx));
+
+    // Gentle analog tape hiss filtered like a real compact cassette
+    const noiseSrc = ctx.createBufferSource();
+    noiseSrc.buffer = this.getBrownNoiseBuffer(ctx);
+    noiseSrc.loop = true;
+    const hissBand = ctx.createBiquadFilter();
+    hissBand.type = 'bandpass';
+    hissBand.frequency.value = fastSeek ? 2400 : 1450;
+    hissBand.Q.value = fastSeek ? 1.1 : 0.7;
+    const hissGain = ctx.createGain();
+    hissGain.gain.value = fastSeek ? 0.75 : 0.55;
+
+    noiseSrc.connect(hissBand);
+    hissBand.connect(hissGain);
+    hissGain.connect(master);
+
+    // Subtle DC capstan motor whir
+    const motorOsc = ctx.createOscillator();
+    motorOsc.type = 'triangle';
+    motorOsc.frequency.value = fastSeek ? 215 : 88;
+    const motorFilter = ctx.createBiquadFilter();
+    motorFilter.type = 'lowpass';
+    motorFilter.frequency.value = fastSeek ? 540 : 210;
+    const motorGain = ctx.createGain();
+    motorGain.gain.value = fastSeek ? 0.42 : 0.28;
+
+    motorOsc.connect(motorFilter);
+    motorFilter.connect(motorGain);
+    motorGain.connect(master);
+
+    noiseSrc.start(now);
+    motorOsc.start(now);
+
+    this.tapeMotorGain = master;
+    this.tapeMotorNodes = [noiseSrc, motorOsc, master];
+  }
+
+  public stopTapeMotorHum(): void {
+    const ctx = this.ctx;
+    const nodes = this.tapeMotorNodes;
+    const gain = this.tapeMotorGain;
+    this.tapeMotorNodes = [];
+    this.tapeMotorGain = null;
+    if (!nodes.length) return;
+    if (ctx && gain) {
+      try {
+        const now = ctx.currentTime;
+        gain.gain.cancelScheduledValues(now);
+        gain.gain.setTargetAtTime(0.0001, now, 0.03);
+      } catch {
+        // Ignore ramp error
+      }
+    }
+    window.setTimeout(() => {
+      for (const node of nodes) {
+        try {
+          if ('stop' in node && typeof (node as OscillatorNode).stop === 'function') {
+            (node as OscillatorNode).stop();
+          }
+          node.disconnect();
+        } catch {
+          // Ignore cleanup
+        }
+      }
+    }, 120);
+  }
+
   public playUiClick(): void {
     const ctx = this.ensureContext();
     if (!ctx) return;

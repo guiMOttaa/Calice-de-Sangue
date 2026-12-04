@@ -1,4 +1,4 @@
-import { Interactable, Rect, Vec2 } from './types';
+import { Interactable, PlazaExitDestination, Rect, Vec2 } from './types';
 
 // ============================================================================
 // Castle Grand Hall ("Salão Principal do Castelo") inside Castle Courtyard
@@ -57,6 +57,56 @@ export const CASTLE_PATROL_TALK_LINES: string[] = [
   'Se precisar de audiência no andar superior, precisará de permissão oficial.',
 ];
 
+/** Structured side-wing exits (West & East corridors) ready for future Castle Hall rooms */
+export interface CastleHallWingExitDef {
+  id: 'castle_hall_exit_west' | 'castle_hall_exit_east';
+  dir: 'west' | 'east';
+  label: string;
+  /** Local coordinates inside 960x540 Castle Hall for the pulsing exit chevron */
+  chevronLx: number;
+  chevronLy: number;
+  /** Walkable threshold trigger bounds in local coordinates */
+  triggerMinLx: number;
+  triggerMaxLx: number;
+  triggerMinLy: number;
+  triggerMaxLy: number;
+  /** Future destination zone ID (null while wing room is awaiting implementation) */
+  targetZone: PlazaExitDestination | null;
+  /** Feedback shown when attempting to enter before the wing room is unlocked/implemented */
+  lockedNotice: string;
+}
+
+export const CASTLE_HALL_WING_EXITS: CastleHallWingExitDef[] = [
+  {
+    id: 'castle_hall_exit_west',
+    dir: 'west',
+    label: 'Ala Oeste do Castelo',
+    chevronLx: 20,
+    chevronLy: 298,
+    triggerMinLx: 0,
+    triggerMaxLx: 30,
+    triggerMinLy: 220,
+    triggerMaxLy: 376,
+    targetZone: null,
+    lockedNotice:
+      'Corredor da Ala Oeste do Castelo — esta passagem levará às salas da ala oeste em breve.',
+  },
+  {
+    id: 'castle_hall_exit_east',
+    dir: 'east',
+    label: 'Ala Leste do Castelo',
+    chevronLx: 940,
+    chevronLy: 298,
+    triggerMinLx: 930,
+    triggerMaxLx: 960,
+    triggerMinLy: 220,
+    triggerMaxLy: 376,
+    targetZone: null,
+    lockedNotice:
+      'Corredor da Ala Leste do Castelo — esta passagem levará às salas da ala leste em breve.',
+  },
+];
+
 export interface PatrolWaypoint {
   /** Local coordinates inside 960x540 Castle Hall */
   lx: number;
@@ -100,6 +150,8 @@ export interface CastleHallRuntimeState {
   stairSpeechTimer: number;
   stairLineIndex: number;
   patrolLineIndex: number;
+  /** Cooldown preventing repeated automatic west/east wing exit notices every frame */
+  wingExitCooldown: number;
 }
 
 export function createInitialCastleHallState(): CastleHallRuntimeState {
@@ -188,6 +240,7 @@ export function createInitialCastleHallState(): CastleHallRuntimeState {
     stairSpeechTimer: 0,
     stairLineIndex: 0,
     patrolLineIndex: 0,
+    wingExitCooldown: 0,
   };
 }
 
@@ -226,9 +279,10 @@ export function clampCastleHallPlayerPosition(x: number, y: number): Vec2 {
   let lx = x - CASTLE_HALL_MAP_X;
   let ly = y - CASTLE_HALL_MAP_Y;
 
-  // Left & right side walls leave wide-open east/west wings (candelabras removed for future corridors)
-  const minX = 24;
-  const maxX = CASTLE_HALL_MAP_W - 24; // 936
+  // Left & right side walls leave wide-open east/west wings (candelabras removed for side exits)
+  const inSideWingCorridor = ly >= 220 && ly <= 376;
+  const minX = inSideWingCorridor ? 12 : 24;
+  const maxX = inSideWingCorridor ? CASTLE_HALL_MAP_W - 12 : CASTLE_HALL_MAP_W - 24;
   // North stone wall & blocked grand staircase threshold (y = 186 stops player right at the bottom step)
   const minY = 186;
   const maxMainY = 516;
@@ -295,6 +349,27 @@ export function buildCastleHallInteractables(state: CastleHallRuntimeState): Int
       kind: 'castle_guard',
       cueX: guard.x,
       cueY: guard.y - 54,
+    });
+  }
+
+  for (const exit of CASTLE_HALL_WING_EXITS) {
+    const wx = CASTLE_HALL_MAP_X + exit.chevronLx;
+    const wy = CASTLE_HALL_MAP_Y + exit.chevronLy;
+    list.push({
+      id: exit.id,
+      label: exit.label,
+      x: wx,
+      y: wy,
+      radius: 48,
+      hitBox: {
+        x: CASTLE_HALL_MAP_X + exit.triggerMinLx,
+        y: CASTLE_HALL_MAP_Y + exit.triggerMinLy,
+        w: Math.max(36, exit.triggerMaxLx - exit.triggerMinLx),
+        h: exit.triggerMaxLy - exit.triggerMinLy,
+      },
+      kind: 'castle_hall_exit',
+      cueX: wx + (exit.dir === 'west' ? 18 : -18),
+      cueY: wy - 36,
     });
   }
 

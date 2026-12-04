@@ -11,6 +11,7 @@ import { LevelCompleteModal, PauseModal } from './components/ModalScreens';
 import { OpeningCutscene } from './components/OpeningCutscene';
 import { SettingsModal } from './components/SettingsModal';
 import { ShopModal } from './components/ShopModal';
+import { TapePlayerOverlay } from './components/TapePlayerOverlay';
 import { TitleScreen } from './components/TitleScreen';
 import { TouchControls } from './components/TouchControls';
 import { RotateCw } from 'lucide-react';
@@ -49,6 +50,9 @@ const INITIAL_HUD: HudSnapshot = {
   activeHandIndex: 0,
   bagCapacity: 0,
   equippedBackpack: null,
+  hasTapePlayer: false,
+  collectedTapes: [],
+  listenedTapes: [],
   inventoryOpen: false,
   flashlightOn: false,
   nearestId: null,
@@ -65,6 +69,11 @@ export default function App() {
   const [dialogue, setDialogue] = useState<DialogueState | null>(null);
   const [activeShop, setActiveShop] = useState<ActiveShopState | null>(null);
   const [inspectedItem, setInspectedItem] = useState<InventoryItem | null>(null);
+  const [tapePlayerState, setTapePlayerState] = useState<{
+    open: boolean;
+    initialTapeId: string | null;
+    autoPlay: boolean;
+  }>({ open: false, initialTapeId: null, autoPlay: false });
   const [settings, setSettings] = useState<GameSettings>(() => loadGameSettings());
   const [pauseSettingsOpen, setPauseSettingsOpen] = useState(false);
   const [resetToken, setResetToken] = useState(0);
@@ -94,7 +103,8 @@ export default function App() {
     !hud.inventoryOpen &&
     !dialogue?.active &&
     !activeShop &&
-    !inspectedItem;
+    !inspectedItem &&
+    !tapePlayerState.open;
 
   useEffect(() => {
     const clearCursorTimer = () => {
@@ -197,6 +207,10 @@ export default function App() {
   useEffect(() => {
     if (phase !== 'PLAYING' || !hud.inventoryOpen) {
       setInspectedItem(null);
+    }
+    if (phase !== 'PLAYING') {
+      setTapePlayerState({ open: false, initialTapeId: null, autoPlay: false });
+      engineRef.current?.setTapePlayerOpen(false);
     }
     if (phase !== 'PAUSED') {
       setPauseSettingsOpen(false);
@@ -337,10 +351,36 @@ export default function App() {
     engineRef.current?.equipBackpackSlot(ref);
   }, []);
 
-  const handleInspectItem = useCallback((item: InventoryItem) => {
-    soundEngine.playUiClick();
-    setInspectedItem(item);
+  const handleOpenTapePlayer = useCallback(
+    (initialTapeId: string | null = null, autoPlay = false) => {
+      setInspectedItem(null);
+      engineRef.current?.setTapePlayerOpen(true);
+      setTapePlayerState({ open: true, initialTapeId, autoPlay });
+    },
+    []
+  );
+
+  const handleCloseTapePlayer = useCallback(() => {
+    setTapePlayerState({ open: false, initialTapeId: null, autoPlay: false });
+    engineRef.current?.setTapePlayerOpen(false);
   }, []);
+
+  const handleTapeListened = useCallback((tapeId: string) => {
+    engineRef.current?.markTapeListened(tapeId);
+  }, []);
+
+  const handleInspectItem = useCallback(
+    (item: InventoryItem) => {
+      if (item.id === 'tape_player') {
+        soundEngine.playTapeButtonClick('play');
+        handleOpenTapePlayer(null, false);
+        return;
+      }
+      soundEngine.playUiClick();
+      setInspectedItem(item);
+    },
+    [handleOpenTapePlayer]
+  );
 
   const handleSkipActiveCutscene = useCallback(() => {
     if (phase === 'OPENING_CUTSCENE') {
@@ -384,7 +424,8 @@ export default function App() {
     !hud.cutsceneActive &&
     !dialogue?.active &&
     !activeShop &&
-    !hud.inventoryOpen;
+    !hud.inventoryOpen &&
+    !tapePlayerState.open;
 
   return (
     <>
@@ -401,6 +442,7 @@ export default function App() {
         onSubtitle={handleSubtitle}
         onDialogueChange={setDialogue}
         onActiveShopChange={setActiveShop}
+        onOpenTapePlayer={handleOpenTapePlayer}
         onLevelComplete={handleLevelComplete}
         onPauseRequest={handlePauseRequest}
         onToggleMute={handleToggleMute}
@@ -445,9 +487,11 @@ export default function App() {
               keyBindings={settings.controls}
               dialogueActive={Boolean(dialogue?.active)}
               shopActive={Boolean(activeShop)}
+              tapePlayerOpen={tapePlayerState.open}
               isTouch={touch.isTouch}
               isShortLandscape={touch.isShortLandscape}
               onSelectHandSlot={handleSelectHandSlot}
+              onOpenTapePlayer={() => handleOpenTapePlayer(null, false)}
               onToggleInventory={handleToggleInventory}
               onPauseRequest={handlePauseRequest}
             />
@@ -482,7 +526,7 @@ export default function App() {
             )}
           </AnimatePresence>
 
-          {subtitle && !dialogue?.active && !activeShop && !hud.inventoryOpen && (
+          {subtitle && !dialogue?.active && !activeShop && !hud.inventoryOpen && !tapePlayerState.open && (
             <div
               key={subtitle.id}
               aria-live="polite"
@@ -510,7 +554,7 @@ export default function App() {
             </div>
           )}
 
-          {hud.inventoryOpen && !dialogue?.active && !activeShop && (
+          {hud.inventoryOpen && !dialogue?.active && !activeShop && !tapePlayerState.open && (
             <InventoryModal
               hands={hud.hands}
               bag={hud.bag}
@@ -518,6 +562,7 @@ export default function App() {
               bagCapacity={hud.bagCapacity}
               equippedBackpack={hud.equippedBackpack}
               flashlightOn={hud.flashlightOn}
+              collectedTapeCount={hud.collectedTapes.length}
               onMoveSlot={handleMoveSlot}
               onQuickTransfer={handleQuickTransfer}
               onEquipSlot={handleEquipSlot}
@@ -525,7 +570,24 @@ export default function App() {
               onClose={handleCloseInventory}
             />
           )}
-          {inspectedItem && !dialogue?.active && !activeShop && (
+          <AnimatePresence>
+            {tapePlayerState.open && !dialogue?.active && !activeShop && (
+              <TapePlayerOverlay
+                key="tape-player-overlay"
+                collectedTapeIds={hud.collectedTapes}
+                listenedTapeIds={hud.listenedTapes}
+                initialTapeId={tapePlayerState.initialTapeId}
+                autoPlayInitial={tapePlayerState.autoPlay}
+                isTouch={touch.isTouch}
+                subtitleSize={settings.subtitleSize}
+                subtitleBgOpacity={settings.subtitleBgOpacity}
+                speechVolume={settings.speechVolume}
+                onTapeListened={handleTapeListened}
+                onClose={handleCloseTapePlayer}
+              />
+            )}
+          </AnimatePresence>
+          {inspectedItem && !dialogue?.active && !activeShop && !tapePlayerState.open && (
             <ItemInspectOverlay item={inspectedItem} onClose={() => setInspectedItem(null)} />
           )}
           {dialogue?.active && (

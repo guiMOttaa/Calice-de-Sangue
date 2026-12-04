@@ -442,6 +442,17 @@ export function createLevelOne(): LevelDefinition {
       kind: 'desk_drawer_left',
     },
     {
+      id: 'study_tape_player',
+      label: 'Tocador de Fita Portátil',
+      x: 194,
+      y: 132,
+      cueX: 186,
+      cueY: 82,
+      radius: 64,
+      hitBox: { x: 168, y: 84, w: 34, h: 36 },
+      kind: 'tape_player_pickup',
+    },
+    {
       id: 'desk_drawer',
       label: 'Gaveta Direita da Escrivaninha',
       x: 172,

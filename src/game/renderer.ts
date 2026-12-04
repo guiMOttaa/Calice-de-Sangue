@@ -1031,6 +1031,66 @@ function drawProp(
       ctx.fillStyle = '#8b7a58';
       ctx.fillRect(prop.x + 83, prop.y + 19, 2, 4);
 
+      // Portable Cassette Tape Player resting on the right edge of the desk until collected
+      if (!progress.hasTapePlayer) {
+        const tx = prop.x + 96;
+        const ty = prop.y + 18;
+        const glint = 0.55 + Math.sin(time * 3.1) * 0.3;
+
+        // Soft table contact shadow
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
+        ctx.fillRect(tx - 1, ty + 2, 18, 22);
+
+        // Dark charcoal angled body
+        ctx.fillStyle = '#0d1016';
+        ctx.fillRect(tx, ty, 16, 20);
+        ctx.fillStyle = '#252a35';
+        ctx.fillRect(tx + 1, ty + 1, 14, 18);
+        ctx.fillStyle = '#404858';
+        ctx.fillRect(tx + 1, ty + 1, 14, 1);
+
+        // Metallic slotted top speaker grille
+        ctx.fillStyle = '#7e7a72';
+        ctx.fillRect(tx + 2, ty + 2, 12, 5);
+        ctx.fillStyle = '#292b31';
+        ctx.fillRect(tx + 3, ty + 3, 10, 1);
+        ctx.fillRect(tx + 3, ty + 5, 10, 1);
+
+        // Glass cassette bay window + reels
+        ctx.fillStyle = '#1a2027';
+        ctx.fillRect(tx + 2, ty + 8, 12, 6);
+        ctx.fillStyle = '#3d454a';
+        ctx.fillRect(tx + 3, ty + 9, 10, 4);
+        ctx.fillStyle = '#d4ccb8';
+        ctx.fillRect(tx + 4, ty + 9, 8, 1);
+        ctx.fillStyle = '#e5992c';
+        ctx.fillRect(tx + 5, ty + 9, 2, 1);
+        ctx.fillStyle = '#161a20';
+        ctx.fillRect(tx + 4, ty + 11, 2, 2);
+        ctx.fillRect(tx + 10, ty + 11, 2, 2);
+
+        // Red indicator LED + mechanical counter strip
+        ctx.fillStyle = `rgba(242, 64, 46, ${0.75 + glint * 0.25})`;
+        ctx.fillRect(tx + 3, ty + 15, 2, 2);
+        ctx.fillStyle = '#c5bfb2';
+        ctx.fillRect(tx + 7, ty + 15, 4, 2);
+        ctx.fillStyle = '#24272d';
+        ctx.fillRect(tx + 9, ty + 15, 1, 2);
+
+        // Weathered folding handle + royal blue grip at bottom
+        ctx.fillStyle = '#5e5a53';
+        ctx.fillRect(tx + 1, ty + 19, 1, 3);
+        ctx.fillRect(tx + 14, ty + 19, 1, 3);
+        ctx.fillStyle = '#2a43b5';
+        ctx.fillRect(tx + 2, ty + 21, 12, 2);
+        ctx.fillStyle = '#4c6ae8';
+        ctx.fillRect(tx + 3, ty + 21, 10, 1);
+
+        // Subtle warm catchlight glint so the player notices the key story item immediately
+        ctx.fillStyle = `rgba(255, 232, 178, ${(0.22 + glint * 0.26).toFixed(3)})`;
+        ctx.fillRect(tx + 3, ty + 8, 3, 1);
+      }
+
       // Front pedestal & drawer bays facing chair (south side)
       ctx.fillStyle = '#251810';
       ctx.fillRect(prop.x + 2, prop.y + prop.h - 20, prop.w - 4, 20);
@@ -1795,6 +1855,69 @@ function drawHandheldBrassKey(ctx: CanvasRenderingContext2D, pose: FlashlightPos
   ctx.restore();
 }
 
+function drawHandheldTapePlayer(ctx: CanvasRenderingContext2D, pose: FlashlightPose): void {
+  const hx = pose.handX;
+  const hy = pose.handY;
+
+  ctx.save();
+  if (pose.dir === 'right') {
+    ctx.fillStyle = '#0b0d12';
+    ctx.fillRect(hx - 1, hy - 5, 7, 10);
+    ctx.fillStyle = '#282e3a';
+    ctx.fillRect(hx, hy - 4, 5, 8);
+    ctx.fillStyle = '#85827a';
+    ctx.fillRect(hx + 1, hy - 3, 3, 2);
+    ctx.fillStyle = '#475056';
+    ctx.fillRect(hx + 1, hy, 3, 2);
+    ctx.fillStyle = '#eb3b2c';
+    ctx.fillRect(hx + 1, hy + 2, 1, 1);
+    ctx.fillStyle = '#314ec9';
+    ctx.fillRect(hx, hy + 4, 5, 1);
+    ctx.fillStyle = '#ccb69f';
+    ctx.fillRect(hx - 1, hy - 1, 2, 2);
+  } else if (pose.dir === 'left') {
+    ctx.fillStyle = '#0b0d12';
+    ctx.fillRect(hx - 6, hy - 5, 7, 10);
+    ctx.fillStyle = '#282e3a';
+    ctx.fillRect(hx - 5, hy - 4, 5, 8);
+    ctx.fillStyle = '#85827a';
+    ctx.fillRect(hx - 4, hy - 3, 3, 2);
+    ctx.fillStyle = '#475056';
+    ctx.fillRect(hx - 4, hy, 3, 2);
+    ctx.fillStyle = '#eb3b2c';
+    ctx.fillRect(hx - 2, hy + 2, 1, 1);
+    ctx.fillStyle = '#314ec9';
+    ctx.fillRect(hx - 5, hy + 4, 5, 1);
+    ctx.fillStyle = '#ccb69f';
+    ctx.fillRect(hx - 1, hy - 1, 2, 2);
+  } else if (pose.dir === 'up') {
+    ctx.fillStyle = '#0b0d12';
+    ctx.fillRect(hx - 3, hy - 6, 6, 8);
+    ctx.fillStyle = '#282e3a';
+    ctx.fillRect(hx - 2, hy - 5, 4, 6);
+    ctx.fillStyle = '#314ec9';
+    ctx.fillRect(hx - 2, hy + 1, 4, 1);
+    ctx.fillStyle = '#ccb69f';
+    ctx.fillRect(hx - 1, hy - 1, 2, 2);
+  } else {
+    ctx.fillStyle = '#0b0d12';
+    ctx.fillRect(hx - 3, hy - 2, 7, 9);
+    ctx.fillStyle = '#282e3a';
+    ctx.fillRect(hx - 2, hy - 1, 5, 7);
+    ctx.fillStyle = '#85827a';
+    ctx.fillRect(hx - 1, hy, 3, 2);
+    ctx.fillStyle = '#475056';
+    ctx.fillRect(hx - 1, hy + 2, 3, 2);
+    ctx.fillStyle = '#eb3b2c';
+    ctx.fillRect(hx - 1, hy + 4, 1, 1);
+    ctx.fillStyle = '#314ec9';
+    ctx.fillRect(hx - 2, hy + 6, 5, 1);
+    ctx.fillStyle = '#ccb69f';
+    ctx.fillRect(hx - 1, hy - 1, 2, 2);
+  }
+  ctx.restore();
+}
+
 function drawPixelPlayer(
   ctx: CanvasRenderingContext2D,
   player: PlayerState,
@@ -1946,6 +2069,9 @@ function drawPixelPlayer(
   } else if (activeHandItemId === 'brass_key') {
     const pose = getFlashlightPose(player, time, introCutscene);
     drawHandheldBrassKey(ctx, pose);
+  } else if (activeHandItemId === 'tape_player') {
+    const pose = getFlashlightPose(player, time, introCutscene);
+    drawHandheldTapePlayer(ctx, pose);
   }
 
   // Subtle floating '?' cue while looking around confused after getting up in the plaza
