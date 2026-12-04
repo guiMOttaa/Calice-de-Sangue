@@ -1,4 +1,6 @@
 import { LevelDefinition } from './levelData';
+import { CastleHallRuntimeState } from './castleHallData';
+import { renderCastleHallScene } from './castleHallRenderer';
 import { renderCastleCourtyardScene } from './courtyardRenderer';
 import { isHouseInteriorZone } from './houseData';
 import { drawHouseDoorTransitionOverlay, renderHouseInteriorScene } from './houseRenderer';
@@ -71,6 +73,7 @@ export interface RenderContext {
   plazaArrival?: PlazaArrivalCutsceneState;
   plazaExit?: PlazaExitTransitionState;
   houseTransition?: HouseDoorTransitionState;
+  castleHallState?: CastleHallRuntimeState;
   keyBindings?: KeyBindings;
 }
 
@@ -115,6 +118,7 @@ export function renderScene(rc: RenderContext): void {
     progress.currentZone === 'east_street' ||
     progress.currentZone === 'castle_bridge' ||
     progress.currentZone === 'castle_courtyard' ||
+    progress.currentZone === 'castle_hall' ||
     isHouseInteriorZone(progress.currentZone)
   ) {
     const plazaOrStreetParams = {
@@ -161,6 +165,8 @@ export function renderScene(rc: RenderContext): void {
       renderCastleBridgeScene(plazaOrStreetParams);
     } else if (progress.currentZone === 'castle_courtyard') {
       renderCastleCourtyardScene(plazaOrStreetParams);
+    } else if (progress.currentZone === 'castle_hall') {
+      renderCastleHallScene(plazaOrStreetParams, rc.castleHallState);
     } else {
       renderPlazaScene(plazaOrStreetParams);
       drawGateFlashOverlay(ctx, width, height, progress);

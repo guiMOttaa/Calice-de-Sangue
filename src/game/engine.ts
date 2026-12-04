@@ -34,6 +34,23 @@ import {
 } from './houseData';
 import { createLevelOne, KEY_HIDING_SPOTS, LevelDefinition } from './levelData';
 import {
+  buildCastleHallInteractables,
+  CASTLE_HALL_CENTER_X,
+  CASTLE_HALL_CENTER_Y,
+  CASTLE_HALL_COLLIDERS,
+  CASTLE_HALL_MAP_H,
+  CASTLE_HALL_MAP_W,
+  CASTLE_HALL_MAP_X,
+  CASTLE_HALL_MAP_Y,
+  CASTLE_HALL_SPAWN_SOUTH_X,
+  CASTLE_HALL_SPAWN_SOUTH_Y,
+  CASTLE_PATROL_TALK_LINES,
+  CASTLE_STAIR_BLOCK_LINES,
+  CastleHallRuntimeState,
+  clampCastleHallPlayerPosition,
+  createInitialCastleHallState,
+} from './castleHallData';
+import {
   CASTLE_BRIDGE_CENTER_X,
   CASTLE_BRIDGE_CENTER_Y,
   CASTLE_BRIDGE_MAP_H,
@@ -51,6 +68,8 @@ import {
   CASTLE_COURTYARD_MAP_W,
   CASTLE_COURTYARD_MAP_X,
   CASTLE_COURTYARD_MAP_Y,
+  CASTLE_COURTYARD_SPAWN_NORTH_X,
+  CASTLE_COURTYARD_SPAWN_NORTH_Y,
   CASTLE_COURTYARD_SPAWN_SOUTH_X,
   CASTLE_COURTYARD_SPAWN_SOUTH_Y,
   clampCastleBridgePlayerPosition,
@@ -320,6 +339,7 @@ export class GameEngine {
     swapped: false,
   };
   private zoneTransitionCooldown = 0;
+  private castleHallState: CastleHallRuntimeState = createInitialCastleHallState();
 
   constructor(canvas: HTMLCanvasElement, callbacks: EngineCallbacks) {
     this.canvas = canvas;
@@ -627,9 +647,11 @@ export class GameEngine {
                 ? 'Ponte do Castelo'
                 : this.progress.currentZone === 'castle_courtyard'
                   ? 'Pátio de Treinamento'
-                  : isHouseInteriorZone(this.progress.currentZone)
-                    ? HOUSE_INTERIOR_DEFS[this.progress.currentZone].title
-                    : 'Praça do Mercado';
+                  : this.progress.currentZone === 'castle_hall'
+                    ? 'Salão Principal do Castelo'
+                    : isHouseInteriorZone(this.progress.currentZone)
+                      ? HOUSE_INTERIOR_DEFS[this.progress.currentZone].title
+                      : 'Praça do Mercado';
 
     return {
       version: 1,
@@ -719,11 +741,14 @@ export class GameEngine {
               ? 'castle_bridge'
               : save.progress.currentZone === 'castle_courtyard'
                 ? 'castle_courtyard'
-                : isHouseInteriorZone(save.progress.currentZone)
-                  ? save.progress.currentZone
-                  : save.progress.currentZone === 'corridor'
-                    ? 'corridor'
-                    : 'study';
+                : save.progress.currentZone === 'castle_hall'
+                  ? 'castle_hall'
+                  : isHouseInteriorZone(save.progress.currentZone)
+                    ? save.progress.currentZone
+                    : save.progress.currentZone === 'corridor'
+                      ? 'corridor'
+                      : 'study';
+    this.castleHallState = createInitialCastleHallState();
 
     this.progress = {
       keyLocationId: save.progress.keyLocationId,
@@ -1127,6 +1152,7 @@ export class GameEngine {
         this.progress.currentZone !== 'east_street' &&
         this.progress.currentZone !== 'castle_bridge' &&
         this.progress.currentZone !== 'castle_courtyard' &&
+        this.progress.currentZone !== 'castle_hall' &&
         !isHouseInteriorZone(this.progress.currentZone) &&
         (item.id === 'large_gate' || item.id === 'npc_watcher') &&
         !this.progress.doorUnlocked
@@ -1280,8 +1306,12 @@ export class GameEngine {
       this.progress.currentZone === 'east_street' ||
       this.progress.currentZone === 'castle_bridge' ||
       this.progress.currentZone === 'castle_courtyard' ||
+      this.progress.currentZone === 'castle_hall' ||
       isHouseInteriorZone(this.progress.currentZone)
     ) {
+      if (this.progress.currentZone === 'castle_hall') {
+        this.updateCastleHallGuards(dt);
+      }
       if (this.plazaExit.active) {
         this.updatePlazaExit(dt);
         return;
@@ -1496,6 +1526,37 @@ export class GameEngine {
           this.startPlazaExitTransition('south', 'castle_bridge');
           return;
         }
+        if (
+          this.player.y <= CASTLE_COURTYARD_MAP_Y + 154 &&
+          this.player.x >= CASTLE_COURTYARD_MAP_X + 446 &&
+          this.player.x <= CASTLE_COURTYARD_MAP_X + 514 &&
+          (moveDirY < -0.1 || this.player.y <= CASTLE_COURTYARD_MAP_Y + 146)
+        ) {
+          this.startPlazaExitTransition('north', 'castle_hall');
+          return;
+        }
+      } else if (this.progress.currentZone === 'castle_hall') {
+        // South exit down the royal blue lion carpet back to the Training Courtyard
+        if (
+          this.player.y >= CASTLE_HALL_MAP_Y + CASTLE_HALL_MAP_H - 18 &&
+          this.player.x >= CASTLE_HALL_MAP_X + 426 &&
+          this.player.x <= CASTLE_HALL_MAP_X + 534 &&
+          (moveDirY > 0.1 || this.player.y >= CASTLE_HALL_MAP_Y + CASTLE_HALL_MAP_H - 10)
+        ) {
+          this.startPlazaExitTransition('south', 'castle_courtyard');
+          return;
+        }
+        // Grand Staircase blocked by the two flanking Royal Sentinel Guards
+        if (
+          this.player.y <= CASTLE_HALL_MAP_Y + 194 &&
+          this.player.x >= CASTLE_HALL_MAP_X + 398 &&
+          this.player.x <= CASTLE_HALL_MAP_X + 562 &&
+          moveDirY < -0.15 &&
+          this.castleHallState.stairWarningCooldown <= 0
+        ) {
+          const side = this.player.x <= CASTLE_HALL_CENTER_X ? 'left' : 'right';
+          this.triggerCastleStairGuardBlock(side, false);
+        }
       } else if (isHouseInteriorZone(this.progress.currentZone) && !this.houseTransition.active) {
         const houseId = this.progress.currentZone;
         const def = HOUSE_INTERIOR_DEFS[houseId];
@@ -1534,6 +1595,7 @@ export class GameEngine {
       this.progress.currentZone !== 'east_street' &&
       this.progress.currentZone !== 'castle_bridge' &&
       this.progress.currentZone !== 'castle_courtyard' &&
+      this.progress.currentZone !== 'castle_hall' &&
       !isHouseInteriorZone(this.progress.currentZone)
     ) {
       const nextZone = this.player.x > 690 ? 'corridor' : 'study';
@@ -1573,11 +1635,13 @@ export class GameEngine {
                 ? CASTLE_BRIDGE_CENTER_X + (this.player.x - CASTLE_BRIDGE_CENTER_X) * 0.45
                 : this.progress.currentZone === 'castle_courtyard'
                   ? CASTLE_COURTYARD_CENTER_X + (this.player.x - CASTLE_COURTYARD_CENTER_X) * 0.45
-                  : houseCenter
-                    ? isLargeHouse
-                      ? this.player.x
-                      : houseCenter.x + (this.player.x - houseCenter.x) * 0.42
-                    : this.player.x + this.player.facingX * 26;
+                  : this.progress.currentZone === 'castle_hall'
+                    ? CASTLE_HALL_CENTER_X + (this.player.x - CASTLE_HALL_CENTER_X) * 0.45
+                    : houseCenter
+                      ? isLargeHouse
+                        ? this.player.x
+                        : houseCenter.x + (this.player.x - houseCenter.x) * 0.42
+                      : this.player.x + this.player.facingX * 26;
     const targetCamY =
       this.progress.currentZone === 'plaza'
         ? PLAZA_CENTER_Y + (this.player.y - PLAZA_CENTER_Y) * 0.45
@@ -1591,11 +1655,13 @@ export class GameEngine {
                 ? CASTLE_BRIDGE_CENTER_Y + (this.player.y - CASTLE_BRIDGE_CENTER_Y) * 0.6
                 : this.progress.currentZone === 'castle_courtyard'
                   ? CASTLE_COURTYARD_CENTER_Y + (this.player.y - CASTLE_COURTYARD_CENTER_Y) * 0.45
-                  : houseCenter
-                    ? isLargeHouse
-                      ? this.player.y
-                      : houseCenter.y + (this.player.y - houseCenter.y) * 0.42
-                    : this.player.y + this.player.facingY * 20;
+                  : this.progress.currentZone === 'castle_hall'
+                    ? CASTLE_HALL_CENTER_Y + (this.player.y - CASTLE_HALL_CENTER_Y) * 0.45
+                    : houseCenter
+                      ? isLargeHouse
+                        ? this.player.y
+                        : houseCenter.y + (this.player.y - houseCenter.y) * 0.42
+                      : this.player.y + this.player.facingY * 20;
     const lerpFactor = 1 - Math.exp(-6.5 * dt);
     this.cameraX =
       Math.abs(targetCamX - this.cameraX) < 0.05
@@ -1618,6 +1684,8 @@ export class GameEngine {
       this.clampCastleBridgeCamera();
     } else if (this.progress.currentZone === 'castle_courtyard') {
       this.clampCastleCourtyardCamera();
+    } else if (this.progress.currentZone === 'castle_hall') {
+      this.clampCastleHallCamera();
     } else if (isHouseInteriorZone(this.progress.currentZone)) {
       this.clampHouseInteriorCamera(this.progress.currentZone);
     }
@@ -1755,6 +1823,136 @@ export class GameEngine {
         CASTLE_COURTYARD_MAP_Y + halfViewH,
         Math.min(CASTLE_COURTYARD_MAP_Y + CASTLE_COURTYARD_MAP_H - halfViewH, this.cameraY)
       );
+    }
+  }
+
+  private clampCastleHallCamera(): void {
+    const rect = this.canvas.getBoundingClientRect();
+    const halfViewW = rect.width / (2 * Math.max(0.5, this.zoom));
+    const halfViewH = rect.height / (2 * Math.max(0.5, this.zoom));
+    if (halfViewW * 2 >= CASTLE_HALL_MAP_W) {
+      this.cameraX = CASTLE_HALL_CENTER_X;
+    } else {
+      this.cameraX = Math.max(
+        CASTLE_HALL_MAP_X + halfViewW,
+        Math.min(CASTLE_HALL_MAP_X + CASTLE_HALL_MAP_W - halfViewW, this.cameraX)
+      );
+    }
+    if (halfViewH * 2 >= CASTLE_HALL_MAP_H) {
+      this.cameraY = CASTLE_HALL_CENTER_Y;
+    } else {
+      this.cameraY = Math.max(
+        CASTLE_HALL_MAP_Y + halfViewH,
+        Math.min(CASTLE_HALL_MAP_Y + CASTLE_HALL_MAP_H - halfViewH, this.cameraY)
+      );
+    }
+  }
+
+  private triggerCastleStairGuardBlock(preferredSide: 'left' | 'right', fromInteract: boolean): void {
+    const ch = this.castleHallState;
+    const line = CASTLE_STAIR_BLOCK_LINES[ch.stairLineIndex % CASTLE_STAIR_BLOCK_LINES.length];
+    ch.stairLineIndex = (ch.stairLineIndex + 1) % CASTLE_STAIR_BLOCK_LINES.length;
+    ch.stairSpeakerSide = preferredSide;
+    ch.stairAlertTimer = 2.6;
+    ch.stairSpeechText = line;
+    ch.stairSpeechTimer = 3.8;
+    ch.stairWarningCooldown = fromInteract ? 1.0 : 2.8;
+    soundEngine.playFootstep('stone');
+    this.pushSubtitle(line, 3.8, 'Guarda Real');
+  }
+
+  private updateCastleHallGuards(dt: number): void {
+    const ch = this.castleHallState;
+    if (ch.stairAlertTimer > 0) {
+      ch.stairAlertTimer = Math.max(0, ch.stairAlertTimer - dt);
+    }
+    if (ch.stairWarningCooldown > 0) {
+      ch.stairWarningCooldown = Math.max(0, ch.stairWarningCooldown - dt);
+    }
+    if (ch.stairSpeechTimer > 0) {
+      ch.stairSpeechTimer = Math.max(0, ch.stairSpeechTimer - dt);
+      if (ch.stairSpeechTimer === 0) {
+        ch.stairSpeechText = null;
+      }
+    }
+
+    for (const guard of ch.patrolGuards) {
+      if (guard.speechTimer > 0) {
+        guard.speechTimer = Math.max(0, guard.speechTimer - dt);
+        if (guard.speechTimer === 0) {
+          guard.speechText = null;
+        }
+      }
+      if (guard.yieldTimer > 0) {
+        guard.yieldTimer = Math.max(0, guard.yieldTimer - dt);
+        guard.isMoving = false;
+        const dxP = this.player.x - guard.x;
+        const dyP = this.player.y - guard.y;
+        guard.facing =
+          Math.abs(dxP) >= Math.abs(dyP)
+            ? dxP >= 0
+              ? 'right'
+              : 'left'
+            : dyP >= 0
+              ? 'down'
+              : 'up';
+        continue;
+      }
+
+      // Gracefully pause and face the protagonist when standing directly in the patrol path
+      const distToPlayer = Math.hypot(this.player.x - guard.x, this.player.y - guard.y);
+      if (distToPlayer < 36) {
+        guard.isMoving = false;
+        const dxP = this.player.x - guard.x;
+        const dyP = this.player.y - guard.y;
+        guard.facing =
+          Math.abs(dxP) >= Math.abs(dyP)
+            ? dxP >= 0
+              ? 'right'
+              : 'left'
+            : dyP >= 0
+              ? 'down'
+              : 'up';
+        continue;
+      }
+
+      if (guard.pauseTimer > 0) {
+        guard.pauseTimer = Math.max(0, guard.pauseTimer - dt);
+        guard.isMoving = false;
+        continue;
+      }
+
+      const wp = guard.waypoints[guard.waypointIndex];
+      const tx = CASTLE_HALL_MAP_X + wp.lx;
+      const ty = CASTLE_HALL_MAP_Y + wp.ly;
+      const dx = tx - guard.x;
+      const dy = ty - guard.y;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist <= 2.5) {
+        guard.x = tx;
+        guard.y = ty;
+        guard.isMoving = false;
+        guard.pauseTimer = wp.pauseSec;
+        if (wp.lookFacing) {
+          guard.facing = wp.lookFacing;
+        }
+        guard.waypointIndex = (guard.waypointIndex + 1) % guard.waypoints.length;
+      } else {
+        const step = Math.min(dist, guard.speed * dt);
+        guard.x += (dx / dist) * step;
+        guard.y += (dy / dist) * step;
+        guard.isMoving = true;
+        guard.walkCycle = (guard.walkCycle + dt * 1.15) % 1;
+        guard.facing =
+          Math.abs(dx) >= Math.abs(dy)
+            ? dx >= 0
+              ? 'right'
+              : 'left'
+            : dy >= 0
+              ? 'down'
+              : 'up';
+      }
     }
   }
 
@@ -2492,6 +2690,7 @@ export class GameEngine {
       pe.destination === 'east_street' ||
       pe.destination === 'castle_bridge' ||
       pe.destination === 'castle_courtyard' ||
+      pe.destination === 'castle_hall' ||
       pe.destination === 'plaza'
     ) {
       const movingWest = pe.side === 'west';
@@ -2536,7 +2735,27 @@ export class GameEngine {
             faceY: 0,
           };
         }
+        if (pe.destination === 'castle_hall') {
+          return {
+            entryX: CASTLE_HALL_SPAWN_SOUTH_X,
+            entryY: CASTLE_HALL_MAP_Y + CASTLE_HALL_MAP_H - 14,
+            landX: CASTLE_HALL_SPAWN_SOUTH_X,
+            landY: CASTLE_HALL_SPAWN_SOUTH_Y,
+            faceX: 0,
+            faceY: -1,
+          };
+        }
         if (pe.destination === 'castle_courtyard') {
+          if (movingSouth) {
+            return {
+              entryX: CASTLE_COURTYARD_SPAWN_NORTH_X,
+              entryY: CASTLE_COURTYARD_MAP_Y + 152,
+              landX: CASTLE_COURTYARD_SPAWN_NORTH_X,
+              landY: CASTLE_COURTYARD_SPAWN_NORTH_Y,
+              faceX: 0,
+              faceY: 1,
+            };
+          }
           return {
             entryX: CASTLE_COURTYARD_SPAWN_SOUTH_X,
             entryY: CASTLE_COURTYARD_MAP_Y + CASTLE_COURTYARD_MAP_H - 18,
@@ -2618,31 +2837,46 @@ export class GameEngine {
         const p = Math.min(1, t / 0.17);
         if (movingNorth) {
           const isBridgeGate = this.progress.currentZone === 'castle_bridge';
-          const outY = isBridgeGate ? CASTLE_BRIDGE_MAP_Y + 132 : WEST_STREET_2_MAP_Y - 10;
+          const isCourtyardArch = this.progress.currentZone === 'castle_courtyard';
+          const outY = isBridgeGate
+            ? CASTLE_BRIDGE_MAP_Y + 132
+            : isCourtyardArch
+              ? CASTLE_COURTYARD_MAP_Y + 128
+              : WEST_STREET_2_MAP_Y - 10;
           const laneX = isBridgeGate
             ? CASTLE_BRIDGE_CENTER_X
-            : Math.max(
-                WEST_STREET_2_MAP_X + 86,
-                Math.min(WEST_STREET_2_MAP_X + 178, pe.startX)
-              );
+            : isCourtyardArch
+              ? CASTLE_COURTYARD_CENTER_X
+              : Math.max(
+                  WEST_STREET_2_MAP_X + 86,
+                  Math.min(WEST_STREET_2_MAP_X + 178, pe.startX)
+                );
           this.player.x = pe.startX + (laneX - pe.startX) * p;
           this.player.y = pe.startY + (outY - pe.startY) * p;
           this.player.facingX = 0;
           this.player.facingY = -1;
         } else if (movingSouth) {
           const isCourtyard = this.progress.currentZone === 'castle_courtyard';
+          const isCastleHall = this.progress.currentZone === 'castle_hall';
           const outY = isCourtyard
             ? CASTLE_COURTYARD_MAP_Y + CASTLE_COURTYARD_MAP_H + 12
-            : CASTLE_BRIDGE_MAP_Y + CASTLE_BRIDGE_MAP_H + 12;
+            : isCastleHall
+              ? CASTLE_HALL_MAP_Y + CASTLE_HALL_MAP_H + 14
+              : CASTLE_BRIDGE_MAP_Y + CASTLE_BRIDGE_MAP_H + 12;
           const laneX = isCourtyard
             ? Math.max(
                 CASTLE_COURTYARD_MAP_X + 432,
                 Math.min(CASTLE_COURTYARD_MAP_X + 528, pe.startX)
               )
-            : Math.max(
-                CASTLE_BRIDGE_MAP_X + 372,
-                Math.min(CASTLE_BRIDGE_MAP_X + 588, pe.startX)
-              );
+            : isCastleHall
+              ? Math.max(
+                  CASTLE_HALL_MAP_X + 444,
+                  Math.min(CASTLE_HALL_MAP_X + 516, pe.startX)
+                )
+              : Math.max(
+                  CASTLE_BRIDGE_MAP_X + 372,
+                  Math.min(CASTLE_BRIDGE_MAP_X + 588, pe.startX)
+                );
           this.player.x = pe.startX + (laneX - pe.startX) * p;
           this.player.y = pe.startY + (outY - pe.startY) * p;
           this.player.facingX = 0;
@@ -2703,6 +2937,10 @@ export class GameEngine {
             this.cameraY =
               CASTLE_COURTYARD_CENTER_Y + (target.landY - CASTLE_COURTYARD_CENTER_Y) * 0.45;
             this.clampCastleCourtyardCamera();
+          } else if (pe.destination === 'castle_hall') {
+            this.cameraX = CASTLE_HALL_CENTER_X + (target.landX - CASTLE_HALL_CENTER_X) * 0.45;
+            this.cameraY = CASTLE_HALL_CENTER_Y + (target.landY - CASTLE_HALL_CENTER_Y) * 0.45;
+            this.clampCastleHallCamera();
           } else {
             this.cameraX = PLAZA_CENTER_X + (target.landX - PLAZA_CENTER_X) * 0.45;
             this.cameraY = PLAZA_CENTER_Y + (target.landY - PLAZA_CENTER_Y) * 0.45;
@@ -2770,6 +3008,12 @@ export class GameEngine {
         this.cameraX += (targetCamX - this.cameraX) * lerpFactor;
         this.cameraY += (targetCamY - this.cameraY) * lerpFactor;
         this.clampCastleCourtyardCamera();
+      } else if (this.progress.currentZone === 'castle_hall') {
+        const targetCamX = CASTLE_HALL_CENTER_X + (this.player.x - CASTLE_HALL_CENTER_X) * 0.45;
+        const targetCamY = CASTLE_HALL_CENTER_Y + (this.player.y - CASTLE_HALL_CENTER_Y) * 0.45;
+        this.cameraX += (targetCamX - this.cameraX) * lerpFactor;
+        this.cameraY += (targetCamY - this.cameraY) * lerpFactor;
+        this.clampCastleHallCamera();
       } else {
         const targetCamX = PLAZA_CENTER_X + (this.player.x - PLAZA_CENTER_X) * 0.45;
         const targetCamY = PLAZA_CENTER_Y + (this.player.y - PLAZA_CENTER_Y) * 0.45;
@@ -3108,6 +3352,15 @@ export class GameEngine {
     if (this.progress.currentZone === 'castle_courtyard') {
       return CASTLE_COURTYARD_COLLIDERS;
     }
+    if (this.progress.currentZone === 'castle_hall') {
+      const patrolBoxes: Rect[] = this.castleHallState.patrolGuards.map((g) => ({
+        x: g.x - 10,
+        y: g.y - 8,
+        w: 20,
+        h: 14,
+      }));
+      return [...CASTLE_HALL_COLLIDERS, ...patrolBoxes];
+    }
     if (isHouseInteriorZone(this.progress.currentZone)) {
       return getHouseInteriorColliders(this.progress.currentZone);
     }
@@ -3143,6 +3396,7 @@ export class GameEngine {
     const isEastStreet = this.progress.currentZone === 'east_street';
     const isCastleBridge = this.progress.currentZone === 'castle_bridge';
     const isCastleCourtyard = this.progress.currentZone === 'castle_courtyard';
+    const isCastleHall = this.progress.currentZone === 'castle_hall';
     const isHouse = isHouseInteriorZone(this.progress.currentZone);
     const r =
       isPlaza ||
@@ -3151,6 +3405,7 @@ export class GameEngine {
       isEastStreet ||
       isCastleBridge ||
       isCastleCourtyard ||
+      isCastleHall ||
       isHouse
         ? 11
         : this.player.radius;
@@ -3204,6 +3459,15 @@ export class GameEngine {
       const clamped = clampCastleCourtyardPlayerPosition(this.player.x, this.player.y);
       this.player.x = clamped.x;
       this.player.y = clamped.y;
+    } else if (isCastleHall) {
+      for (const box of colliders) {
+        const resolved = resolveCircleRect(this.player.x, this.player.y, r, box);
+        this.player.x = resolved.x;
+        this.player.y = resolved.y;
+      }
+      const clamped = clampCastleHallPlayerPosition(this.player.x, this.player.y);
+      this.player.x = clamped.x;
+      this.player.y = clamped.y;
     } else if (isHouse && isHouseInteriorZone(this.progress.currentZone)) {
       for (const box of colliders) {
         const resolved = resolveCircleRect(this.player.x, this.player.y, r, box);
@@ -3236,6 +3500,9 @@ export class GameEngine {
     if (this.progress.currentZone === 'east_street') {
       return createStreetHouseDoorInteractables('east_street');
     }
+    if (this.progress.currentZone === 'castle_hall') {
+      return buildCastleHallInteractables(this.castleHallState);
+    }
     if (isHouseInteriorZone(this.progress.currentZone)) {
       return getHouseInteriorInteractables(this.progress.currentZone);
     }
@@ -3259,6 +3526,7 @@ export class GameEngine {
       this.progress.currentZone === 'east_street' ||
       this.progress.currentZone === 'castle_bridge' ||
       this.progress.currentZone === 'castle_courtyard' ||
+      this.progress.currentZone === 'castle_hall' ||
       isHouseInteriorZone(this.progress.currentZone)
     ) {
       const list = this.getActiveZoneInteractables();
@@ -3972,6 +4240,27 @@ export class GameEngine {
         break;
       }
 
+      case 'castle_guard': {
+        if (item.id === 'hall_stair_guard_left' || item.id === 'hall_stair_guard_right') {
+          const side = item.id === 'hall_stair_guard_left' ? 'left' : 'right';
+          this.triggerCastleStairGuardBlock(side, true);
+          break;
+        }
+        const patrol = this.castleHallState.patrolGuards.find((g) => g.id === item.id);
+        if (patrol) {
+          const ch = this.castleHallState;
+          const line =
+            CASTLE_PATROL_TALK_LINES[ch.patrolLineIndex % CASTLE_PATROL_TALK_LINES.length];
+          ch.patrolLineIndex = (ch.patrolLineIndex + 1) % CASTLE_PATROL_TALK_LINES.length;
+          patrol.yieldTimer = 3.5;
+          patrol.speechText = line;
+          patrol.speechTimer = 3.6;
+          soundEngine.playUiClick();
+          this.pushSubtitle(line, 3.6, patrol.name);
+        }
+        break;
+      }
+
       case 'plaza_fountain':
       case 'plaza_overlook':
       case 'plaza_gateway': {
@@ -4290,6 +4579,9 @@ export class GameEngine {
     if (this.progress.currentZone === 'castle_courtyard') {
       return 'Explore o pátio de treinamento da guarda real dentro do castelo';
     }
+    if (this.progress.currentZone === 'castle_hall') {
+      return 'Explore o Salão Principal do castelo sob os olhos da Guarda Real';
+    }
     if (isHouseInteriorZone(this.progress.currentZone)) {
       return HOUSE_INTERIOR_DEFS[this.progress.currentZone].subtitle;
     }
@@ -4317,9 +4609,11 @@ export class GameEngine {
                   ? 'Ponte do Castelo'
                   : this.progress.currentZone === 'castle_courtyard'
                     ? 'Pátio de Treinamento'
-                    : isHouseInteriorZone(this.progress.currentZone)
-                      ? HOUSE_INTERIOR_DEFS[this.progress.currentZone].title
-                      : 'Praça do Mercado';
+                    : this.progress.currentZone === 'castle_hall'
+                      ? 'Salão Principal do Castelo'
+                      : isHouseInteriorZone(this.progress.currentZone)
+                        ? HOUSE_INTERIOR_DEFS[this.progress.currentZone].title
+                        : 'Praça do Mercado';
     const objectiveText = this.getObjectiveText();
     const nearestId = this.nearestInteractable?.id ?? null;
 
@@ -4392,6 +4686,7 @@ export class GameEngine {
       this.progress.currentZone === 'east_street' ||
       this.progress.currentZone === 'castle_bridge' ||
       this.progress.currentZone === 'castle_courtyard' ||
+      this.progress.currentZone === 'castle_hall' ||
       isHouseInteriorZone(this.progress.currentZone);
     const minPlazaCoverZoom = Math.max(rect.width / PLAZA_MAP_W, rect.height / PLAZA_MAP_H);
     // Keep the exact same locked 16:9 map zoom across Plaza, Streets, Bridge, Courtyard, and all
@@ -4472,6 +4767,7 @@ export class GameEngine {
       plazaArrival: this.plazaArrival,
       plazaExit: this.plazaExit,
       houseTransition: this.houseTransition,
+      castleHallState: this.castleHallState,
       keyBindings: this.keyBindings,
     });
 

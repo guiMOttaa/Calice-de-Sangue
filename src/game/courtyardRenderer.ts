@@ -1537,6 +1537,27 @@ export function renderCastleCourtyardScene(params: PlazaRenderParams): void {
       ctx.stroke();
       ctx.restore();
     }
+
+    // Subtle North Castle Hall Archway Entrance Cue
+    const distToNorth = player.y - (MY + 148);
+    if (distToNorth < 130 && player.x >= MX + 408 && player.x <= MX + 552) {
+      const prox = Math.max(0, Math.min(1, 1 - distToNorth / 130));
+      const drift = -Math.sin(time * 5.2) * 2.4;
+      const cx = MX + 480;
+      const cy = MY + 152 + drift;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(cx - 7, cy + 4);
+      ctx.lineTo(cx, cy - 4);
+      ctx.lineTo(cx + 7, cy + 4);
+      ctx.strokeStyle = `rgba(255, 224, 136, ${(0.35 + 0.55 * prox) * (0.75 + 0.25 * Math.sin(time * 5.0))})`;
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   // Pre-evaluate dummy & target strike ages so the painted wooden props physically shudder on hit!

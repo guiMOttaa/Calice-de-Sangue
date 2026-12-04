@@ -30,6 +30,7 @@ export type ZoneId =
   | 'east_street'
   | 'castle_bridge'
   | 'castle_courtyard'
+  | 'castle_hall'
   | HouseInteriorId;
 
 export type KeySpotId =
@@ -165,7 +166,8 @@ export interface Interactable {
     | 'plaza_gateway'
     | 'house_door'
     | 'house_exit'
-    | 'house_stairs';
+    | 'house_stairs'
+    | 'castle_guard';
   /** Optional world coordinates for the floating interaction button so it never obstructs NPC faces */
   cueX?: number;
   cueY?: number;
@@ -266,6 +268,7 @@ export type PlazaExitDestination =
   | 'east_street'
   | 'castle_bridge'
   | 'castle_courtyard'
+  | 'castle_hall'
   | 'plaza'
   | 'preview_east';
 

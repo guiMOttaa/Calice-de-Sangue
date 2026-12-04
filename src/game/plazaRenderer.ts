@@ -23,6 +23,7 @@ import {
   WEST_STREET_2_MAP_Y,
 } from './plazaData';
 import { preloadCourtyardAssets } from './courtyardRenderer';
+import { preloadCastleHallAssets } from './castleHallRenderer';
 import {
   EAST_STREET_CHIMNEYS,
   WEST_STREET_2_CHIMNEYS,
@@ -199,6 +200,7 @@ export function preloadPlazaAssets(): void {
   getEastStreetImage();
   getCastleBridgeImage();
   preloadCourtyardAssets();
+  preloadCastleHallAssets();
   preloadHouseInteriorAssets();
   if (typeof document !== 'undefined') {
     getPlazaVendorSprites();

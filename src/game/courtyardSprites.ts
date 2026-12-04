@@ -873,3 +873,437 @@ export function drawDetailedChatGuard(
 
   ctx.restore();
 }
+
+/** Shared slender royal halberd helper (2px oak shaft, fluttering pennant, gleaming steel axe & spear tip) */
+function drawRoyalHalberd(
+  ctx: CanvasRenderingContext2D,
+  p: GuardPalette,
+  officer: boolean,
+  botX: number,
+  botY: number,
+  topX: number,
+  topY: number,
+  flutter: number
+): void {
+  drawPixelLine(ctx, botX, botY, topX, topY, 2, p.leatherMid, p.outline, p.leatherHi);
+
+  const dx = topX - botX;
+  const dy = topY - botY;
+  const len = Math.max(1, Math.hypot(dx, dy));
+  const ux = dx / len;
+  const uy = dy / len;
+  // Perpendicular vector pointing left of shaft direction (for pennant)
+  const px = uy;
+  const py = -ux;
+
+  // Fluttering royal pennant just below the steel head
+  const penBaseX = topX - ux * 7;
+  const penBaseY = topY - uy * 7;
+  const penBotX = topX - ux * 13;
+  const penBotY = topY - uy * 13;
+  const tip1X = penBaseX - px * 9.5 + ux * (flutter * 0.4);
+  const tip1Y = penBaseY - py * 9.5 + flutter;
+  const midX = (penBaseX + penBotX) * 0.5 - px * 7.5;
+  const midY = (penBaseY + penBotY) * 0.5 - py * 7.5 + flutter * 0.65;
+  const tip2X = penBotX - px * 9.5 + ux * (flutter * 0.4);
+  const tip2Y = penBotY - py * 9.5 + flutter;
+
+  ctx.fillStyle = p.outline;
+  ctx.beginPath();
+  ctx.moveTo(penBaseX, penBaseY - 1);
+  ctx.lineTo(tip1X - 1, tip1Y);
+  ctx.lineTo(midX, midY);
+  ctx.lineTo(tip2X - 1, tip2Y + 1);
+  ctx.lineTo(penBotX, penBotY + 1);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = officer ? p.plumeMid : p.blueHi;
+  ctx.beginPath();
+  ctx.moveTo(penBaseX - px * 0.6, penBaseY);
+  ctx.lineTo(tip1X + px * 0.8, tip1Y + 0.5);
+  ctx.lineTo(midX + px * 0.8, midY);
+  ctx.lineTo(tip2X + px * 0.8, tip2Y - 0.5);
+  ctx.lineTo(penBotX - px * 0.6, penBotY);
+  ctx.closePath();
+  ctx.fill();
+
+  // Steel spearhead + crescent axe head aligned along the halberd shaft angle
+  const angle = Math.atan2(dy, dx) + Math.PI / 2;
+  ctx.save();
+  ctx.translate(topX, topY);
+  ctx.rotate(angle);
+
+  pxRect(ctx, -1.6, 5, 3.2, 2.2, p.goldHi);
+
+  ctx.fillStyle = p.outline;
+  ctx.beginPath();
+  ctx.moveTo(0, -6.5);
+  ctx.lineTo(2.6, 1);
+  ctx.lineTo(6.6, 2.6);
+  ctx.lineTo(4.6, 7.6);
+  ctx.lineTo(-2.5, 5);
+  ctx.lineTo(-2.2, 1);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = p.bladeMid;
+  ctx.beginPath();
+  ctx.moveTo(0, -5);
+  ctx.lineTo(1.6, 1);
+  ctx.lineTo(5.3, 3);
+  ctx.lineTo(3.9, 6.4);
+  ctx.lineTo(-1.3, 4.5);
+  ctx.closePath();
+  ctx.fill();
+
+  pxRect(ctx, 0, -4, 1.2, 5, p.bladeHi);
+  pxRect(ctx, 3.7, 3, 1.3, 3.2, p.bladeHi);
+  ctx.restore();
+}
+
+/** Articulated walking legs for patrolling Royal Guards (calm, dignified stride) */
+function drawWalkingArmoredLegs(
+  ctx: CanvasRenderingContext2D,
+  p: GuardPalette,
+  stridePhase: number,
+  isMoving: boolean,
+  bobY: number
+): void {
+  const swing = isMoving ? Math.sin(stridePhase * Math.PI * 2) : 0;
+  const backLift = isMoving ? Math.max(0, -Math.cos(stridePhase * Math.PI * 2)) * 2.1 : 0;
+  const frontLift = isMoving ? Math.max(0, Math.cos(stridePhase * Math.PI * 2)) * 2.1 : 0;
+
+  const backFootX = -2.2 - swing * 4.8;
+  const frontFootX = 2.2 + swing * 4.8;
+  const hipY = -13 + bobY;
+
+  const drawLeg = (hipX: number, footX: number, lift: number, isFront: boolean) => {
+    const fy = -2.2 - lift;
+    const midX = (hipX + footX) * 0.5 + (isFront ? 1.1 : -0.4);
+    const midY = (hipY + fy) * 0.5 - lift * 0.25;
+
+    drawPixelLine(
+      ctx,
+      hipX,
+      hipY,
+      midX,
+      midY,
+      4.4,
+      isFront ? p.steelDark : p.steelDeep,
+      p.outline
+    );
+    drawPixelLine(
+      ctx,
+      midX,
+      midY,
+      footX,
+      fy,
+      4.1,
+      isFront ? p.steelMid : p.steelDark,
+      p.outline,
+      isFront ? p.steelHi : undefined
+    );
+    pxRect(ctx, midX - 1.4, midY - 1.4, 2.8, 2.4, isFront ? p.steelHi : p.steelMid);
+
+    pxRect(ctx, footX - 3, fy - 1.2, 7, 4.4, p.outline);
+    pxRect(ctx, footX - 2, fy - 0.2, 5, 2.4, isFront ? p.leatherHi : p.leatherMid);
+    pxRect(ctx, footX + 1, fy - 0.2, 2, 1.2, isFront ? p.steelMid : p.steelDark);
+  };
+
+  drawLeg(-1.8, backFootX, backLift, false);
+  drawLeg(1.8, frontFootX, frontLift, true);
+}
+
+/**
+ * Ceremonial Castle Hall Staircase Sentinel Guard stationed flanking the grand staircase pillars.
+ * Same exact Royal Guard model as the Courtyard guards, with a live `alertAmount` (0..1) animation
+ * that angles their royal halberd firmly across the steps when blocking unauthorized entry!
+ */
+export function drawDetailedStairSentinelGuard(
+  ctx: CanvasRenderingContext2D,
+  footX: number,
+  footY: number,
+  facing: GuardFacing,
+  officer: boolean,
+  alertAmount: number,
+  isSpeaking: boolean,
+  time: number
+): void {
+  const p = officer ? OFFICER_GUARD_PALETTE : ROYAL_GUARD_PALETTE;
+  const dir = facing === 'right' ? 1 : -1;
+  const alert = Math.max(0, Math.min(1, alertAmount));
+  const breath = Math.sin(time * 2.2 + (officer ? 1.4 : 0)) * 0.45;
+  const leanX = alert * 1.8;
+  const bobY = breath + alert * 0.7;
+  const nod = isSpeaking ? Math.sin(time * 6.8) * 0.06 : alert * 0.04;
+
+  drawGroundedGuardShadow(ctx, footX + dir * alert * 1.2, footY, 1.02 + alert * 0.12);
+
+  ctx.save();
+  ctx.translate(Math.round(footX), Math.round(footY));
+  if (dir === -1) ctx.scale(-1, 1);
+
+  // 1. Royal blue cape draped cleanly behind armor
+  drawRoyalCape(ctx, p, 0.06 + alert * 0.16 + Math.sin(time * 1.6) * 0.04, leanX, bobY);
+
+  // 2. Planted ceremonial armored legs (wider brace when halting the hero!)
+  drawArmoredLegs(ctx, p, 0.18 + alert * 0.42, bobY * 0.6);
+
+  // 3. Sculpted Torso, Cuirass, Royal Blue Surcoat & Sheathed Sword
+  drawKnightTorso(ctx, p, leanX, bobY, false);
+  drawPixelLine(ctx, -4 + leanX, -14 + bobY, -10.5 + leanX, -6 + bobY, 2.4, p.leatherDark, p.outline);
+  pxRect(ctx, -4.5 + leanX, -16 + bobY, 3, 2, p.goldMid);
+
+  // 4. Crested Bassinet Helmet
+  drawKnightHelmet(ctx, p, leanX, bobY, nod, false);
+
+  // 5. Tall Royal Halberd: upright at attention, smoothly angling diagonally across stairs when alert!
+  const flutter = Math.sin(time * 3.9 + footX * 0.04) * 1.4;
+  const botX = 7.5 - alert * 10.5 + leanX;
+  const botY = 1 - alert * 11;
+  const topX = 8.5 + alert * 22 + leanX;
+  const topY = -47 + alert * 17 + breath * 0.2;
+  drawRoyalHalberd(ctx, p, officer, botX, botY, topX, topY, flutter);
+
+  // 6. Front Armored Arm gripping halberd firmly or gesturing halt while speaking
+  const speakLift = isSpeaking ? (Math.sin(time * 6.2) + 1) * 1.5 : 0;
+  const handX = 6.8 + leanX + alert * 3.2;
+  const handY = -20.5 + bobY - alert * 2.4 - speakLift * 0.5;
+  drawSwordArm(ctx, p, -1.2 + leanX, -25.5 + bobY, handX, handY);
+
+  ctx.restore();
+}
+
+export type PatrolGuardFacing = 'left' | 'right' | 'up' | 'down';
+
+/**
+ * Indoor Patrolling Royal Guard for the Castle Grand Hall.
+ * Exact same armor, surcoat, helmet plume, and weapon detail as the Courtyard guards,
+ * supporting smooth 4-direction patrol walking and dignified idle pauses.
+ */
+export function drawDetailedPatrolGuard(
+  ctx: CanvasRenderingContext2D,
+  footX: number,
+  footY: number,
+  facing: PatrolGuardFacing,
+  officer: boolean,
+  weapon: 'halberd' | 'sword_shield',
+  walkCycle: number,
+  isMoving: boolean,
+  isSpeaking: boolean,
+  time: number
+): void {
+  const p = officer ? OFFICER_GUARD_PALETTE : ROYAL_GUARD_PALETTE;
+  const breath = Math.sin(time * 2.4 + footX * 0.02) * 0.4;
+  const stepBob = isMoving ? -Math.abs(Math.sin(walkCycle * Math.PI * 2)) * 1.5 : breath;
+  const flutter = Math.sin(time * 4.4 + footX * 0.05) * 1.4;
+
+  drawGroundedGuardShadow(ctx, footX, footY, isMoving ? 1.04 : 0.96);
+
+  ctx.save();
+  ctx.translate(Math.round(footX), Math.round(footY));
+
+  if (facing === 'left' || facing === 'right') {
+    const dir = facing === 'right' ? 1 : -1;
+    if (dir === -1) ctx.scale(-1, 1);
+
+    const capeBillow = isMoving
+      ? 0.22 + Math.abs(Math.sin(walkCycle * Math.PI * 2)) * 0.16
+      : 0.06 + Math.sin(time * 1.7) * 0.04;
+    const leanX = isMoving ? 0.9 : 0;
+
+    // 1. Flowing Royal Cape
+    drawRoyalCape(ctx, p, capeBillow, leanX, stepBob);
+
+    // 2. Off-hand Kite Shield (for sword_shield patrol guard)
+    if (weapon === 'sword_shield') {
+      drawKiteShield(ctx, p, 5.5 + leanX, -18.5 + stepBob, isMoving ? 0.08 : 0.02);
+    }
+
+    // 3. Calm articulated walking legs
+    drawWalkingArmoredLegs(ctx, p, walkCycle, isMoving, stepBob);
+
+    // 4. Sculpted Torso, Cuirass & Royal Surcoat
+    drawKnightTorso(ctx, p, leanX, stepBob, false);
+    if (weapon === 'halberd') {
+      drawPixelLine(ctx, -4 + leanX, -14 + stepBob, -10.5 + leanX, -6 + stepBob, 2.4, p.leatherDark, p.outline);
+      pxRect(ctx, -4.5 + leanX, -16 + stepBob, 3, 2, p.goldMid);
+    }
+
+    // 5. Crested Bassinet Helmet
+    const nod = isSpeaking ? Math.sin(time * 6.8) * 0.06 : 0;
+    drawKnightHelmet(ctx, p, leanX, stepBob, nod, false);
+
+    // 6. Weapon & Armored Front Arm
+    if (weapon === 'halberd') {
+      const sway = isMoving ? Math.sin(walkCycle * Math.PI * 2) * 1.6 : 0;
+      drawRoyalHalberd(
+        ctx,
+        p,
+        officer,
+        5.5 + leanX - sway * 0.4,
+        -2 + stepBob,
+        9.5 + leanX + sway,
+        -48 + stepBob,
+        flutter
+      );
+      const handX = 6.2 + leanX + sway * 0.25;
+      const handY = -19.5 + stepBob - (isSpeaking ? Math.abs(Math.sin(time * 6)) * 2.2 : 0);
+      drawSwordArm(ctx, p, -1.2 + leanX, -25.5 + stepBob, handX, handY);
+    } else {
+      const armSwing = isMoving ? Math.sin(walkCycle * Math.PI * 2) * 2.2 : 0;
+      const hx = 4.2 + leanX + armSwing;
+      const hy = -17.5 + stepBob - (isSpeaking ? Math.abs(Math.sin(time * 6)) * 2.5 : 0);
+      drawLongsword(ctx, p, hx, hy, -1.18 + armSwing * 0.04, 21);
+      drawSwordArm(ctx, p, -1.2 + leanX, -25.5 + stepBob, hx, hy);
+    }
+
+    ctx.restore();
+    return;
+  }
+
+  // Front ('down') & Back ('up') vertical patrol silhouettes in the exact same Royal Guard palette
+  const isUp = facing === 'up';
+  const stride = isMoving ? Math.sin(walkCycle * Math.PI * 2) : 0;
+  const leftFootY = -2.2 - Math.max(0, stride) * 2.4;
+  const rightFootY = -2.2 - Math.max(0, -stride) * 2.4;
+
+  // Back cape when facing down (drawn behind body)
+  if (!isUp) {
+    ctx.fillStyle = p.outline;
+    ctx.fillRect(-8.5, -28 + stepBob, 17, 21);
+    ctx.fillStyle = p.blueDark;
+    ctx.fillRect(-7.5, -27 + stepBob, 15, 19);
+    ctx.fillStyle = p.goldMid;
+    ctx.fillRect(-7.5, -9.5 + stepBob, 15, 1.2);
+  }
+
+  // Front/Back armored legs
+  const drawVertLeg = (lx: number, fy: number, shaded: boolean) => {
+    pxRect(ctx, lx - 2.6, -13 + stepBob, 5.2, Math.max(5, fy - (-13 + stepBob)), p.outline);
+    pxRect(ctx, lx - 1.6, -12 + stepBob, 3.2, Math.max(4, fy - (-12 + stepBob)), shaded ? p.steelDark : p.steelMid);
+    if (!shaded) pxRect(ctx, lx - 0.6, -10 + stepBob, 1.4, 3, p.steelHi);
+    pxRect(ctx, lx - 3, fy - 1.5, 6, 4.2, p.outline);
+    pxRect(ctx, lx - 2, fy - 0.5, 4, 2.2, shaded ? p.leatherMid : p.leatherHi);
+  };
+  drawVertLeg(-3.2, leftFootY, isUp);
+  drawVertLeg(3.2, rightFootY, false);
+
+  // Halberd behind torso if facing up
+  if (weapon === 'halberd' && isUp) {
+    drawRoyalHalberd(ctx, p, officer, 8.5, -2 + stepBob, 9.5, -48 + stepBob, flutter);
+  }
+
+  // Torso (cuirass + royal blue surcoat)
+  const ty = -29 + stepBob;
+  pxRect(ctx, -7.5, ty + 1, 15, 14.5, p.outline);
+  pxRect(ctx, -6.5, ty + 2, 13, 12.5, p.blueMid);
+  pxRect(ctx, -6.5, ty + 2, 3, 12, p.blueDark);
+  pxRect(ctx, 2.5, ty + 2, 4, 12, p.blueHi);
+  // Steel gorget / yoke
+  pxRect(ctx, -6.5, ty + 1.5, 13, 4.2, p.steelDark);
+  pxRect(ctx, -5, ty + 1.5, 10, 3.2, p.steelMid);
+  pxRect(ctx, -2, ty + 1.5, 5, 1.6, p.steelHi);
+  // Tabard skirt
+  pxRect(ctx, -6.5, ty + 14.5, 13, 5.5, p.outline);
+  pxRect(ctx, -5.5, ty + 15.5, 11, 3.5, p.blueMid);
+  pxRect(ctx, -5.5, ty + 18, 11, 1, p.goldMid);
+  // Leather belt
+  pxRect(ctx, -6.5, ty + 12, 13, 2.8, p.outline);
+  pxRect(ctx, -5.5, ty + 12.5, 11, 1.8, p.leatherMid);
+
+  if (!isUp) {
+    // Golden heraldic chest emblem & brass belt buckle (front)
+    pxRect(ctx, -1.5, ty + 6.5, 3, 4.5, p.goldMid);
+    pxRect(ctx, -2.5, ty + 7.5, 5, 1.5, p.goldHi);
+    pxRect(ctx, -1.5, ty + 12.2, 3, 2.4, p.goldHi);
+  } else {
+    // Flowing royal blue cloak covering the back when walking north!
+    const sway = isMoving ? stride * 1.8 : 0;
+    ctx.fillStyle = p.outline;
+    ctx.beginPath();
+    ctx.moveTo(-7.5, ty + 2);
+    ctx.lineTo(7.5, ty + 2);
+    ctx.lineTo(8.5 + sway, ty + 22);
+    ctx.lineTo(-8.5 + sway, ty + 22);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = p.blueDark;
+    ctx.beginPath();
+    ctx.moveTo(-6.5, ty + 3);
+    ctx.lineTo(6.5, ty + 3);
+    ctx.lineTo(7.2 + sway, ty + 20.5);
+    ctx.lineTo(-7.2 + sway, ty + 20.5);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = p.blueMid;
+    ctx.beginPath();
+    ctx.moveTo(-2.5, ty + 3);
+    ctx.lineTo(4.5, ty + 3);
+    ctx.lineTo(5 + sway, ty + 19.5);
+    ctx.lineTo(-1.5 + sway, ty + 19.5);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = p.goldMid;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-6.8 + sway, ty + 20);
+    ctx.lineTo(6.8 + sway, ty + 20);
+    ctx.stroke();
+  }
+
+  // Armored Pauldrons & Arms
+  pxRect(ctx, -10, ty + 1.5, 4.8, 5.8, p.outline);
+  pxRect(ctx, -9, ty + 2.5, 2.8, 3.8, p.steelDark);
+  pxRect(ctx, -9.2, ty + 7, 3.6, 8, p.outline);
+  pxRect(ctx, -8.2, ty + 7.8, 1.8, 6.2, p.steelMid);
+
+  pxRect(ctx, 5.2, ty + 1.5, 4.8, 5.8, p.outline);
+  pxRect(ctx, 6.2, ty + 2.5, 2.8, 3.8, p.steelMid);
+  pxRect(ctx, 6.2, ty + 2.5, 2.4, 1.6, p.steelHi);
+  pxRect(ctx, 5.6, ty + 7, 3.6, 8, p.outline);
+  pxRect(ctx, 6.4, ty + 7.8, 1.8, 6.2, p.steelMid);
+
+  // Crested Knight Helmet (front visor or back steel dome + plume)
+  const hy = -33 + stepBob;
+  // Plume crest rising cleanly atop helm
+  pxRect(ctx, -2.2, hy - 12.5, 4.4, 5, p.outline);
+  pxRect(ctx, -1.2, hy - 11.5, 2.4, 3.6, p.plumeMid);
+  pxRect(ctx, -0.5, hy - 11.2, 1.2, 2.2, p.plumeHi);
+
+  pxRect(ctx, -6, hy - 9, 12, 12, p.outline);
+  pxRect(ctx, -5, hy - 8, 10, 10, p.steelMid);
+  pxRect(ctx, -5, hy - 8, 2.8, 9.5, p.steelDark);
+  pxRect(ctx, -1.5, hy - 8, 5.5, 3, p.steelHi);
+  pxRect(ctx, -4.5, hy - 5, 9, 1.2, p.goldMid);
+
+  if (!isUp) {
+    // Symmetrical pointed front visor + dark eye slit
+    pxRect(ctx, -4, hy - 3.4, 8, 4.4, p.outline);
+    pxRect(ctx, -3, hy - 2.6, 6, 2.6, p.steelMid);
+    pxRect(ctx, -2.5, hy - 2, 5, 1.3, p.outline);
+    pxRect(ctx, -1, hy - 2.6, 2, 0.8, p.steelHi);
+  } else {
+    // Trailing feathered plume tail over back of helm
+    pxRect(ctx, -2.4, hy - 7.5, 4.8, 7.5, p.outline);
+    pxRect(ctx, -1.4, hy - 6.5, 2.8, 5.8, p.plumeMid);
+    pxRect(ctx, -0.6, hy - 6, 1.4, 3.5, p.plumeHi);
+  }
+
+  // Front weapon
+  if (weapon === 'halberd' && !isUp) {
+    drawRoyalHalberd(ctx, p, officer, 8.5, -1 + stepBob, 9.5, -48 + stepBob, flutter);
+  } else if (weapon === 'sword_shield') {
+    drawKiteShield(ctx, p, isUp ? -7.5 : -6.5, -18 + stepBob, 0.04);
+    if (!isUp) {
+      drawLongsword(ctx, p, 8, -16 + stepBob, -1.45, 20);
+    }
+  }
+
+  ctx.restore();
+}
+
