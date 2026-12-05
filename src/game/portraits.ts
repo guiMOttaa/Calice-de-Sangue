@@ -16,6 +16,10 @@ export interface ProtagonistPortraitFrames {
   blink: string;
 }
 
+export interface ProtagonistSpeechPortraits extends NpcPortraitFrames {
+  blink: string;
+}
+
 const W = 48;
 const H = 56;
 
@@ -215,7 +219,11 @@ function drawNpcWatcherFrame(mouthState: 'closed' | 'halfOpen' | 'open'): string
   return c.toDataURL();
 }
 
-function drawProtagonistFrame(blink: boolean): string {
+function drawProtagonistFrame(
+  blink: boolean,
+  mouthState: 'closed' | 'halfOpen' | 'open' = 'closed',
+  faceRight = false
+): string {
   const [c, ctx] = makeCanvas();
 
   // Palette for Casual-Elegant Writer Protagonist (3/4 facing LEFT toward NPC)
@@ -319,12 +327,21 @@ function drawProtagonistFrame(blink: boolean): string {
     hSpan(ctx, 21, 22, 24, eyeDark);
   }
 
-  // Serious brow & nose + calm closed mouth
+  // Serious brow & nose + animated mouth
   hSpan(ctx, 18, 15, 18, hairDeep);
   hSpan(ctx, 18, 22, 25, hairDeep);
   px(ctx, 18, 22, skinShadow);
   px(ctx, 18, 23, skinShadow);
-  hSpan(ctx, 26, 19, 22, skinShadow);
+  if (mouthState === 'closed') {
+    hSpan(ctx, 26, 19, 22, skinShadow);
+  } else if (mouthState === 'halfOpen') {
+    rect(ctx, 19, 25, 4, 2, '#2a1819');
+    hSpan(ctx, 27, 19, 22, skinShadow);
+  } else {
+    rect(ctx, 18, 25, 5, 3, '#1e1012');
+    hSpan(ctx, 25, 19, 22, '#d8cfc3');
+    hSpan(ctx, 28, 19, 22, skinShadow);
+  }
 
   // --- Tousled Dark Hair Crown & Bangs (rows 4..24) ---
   const hairMass: Array<[number, number, number]> = [
@@ -370,6 +387,13 @@ function drawProtagonistFrame(blink: boolean): string {
   rect(ctx, 31, 12, 3, 9, hairDeep);
 
   applyDarkOutline(ctx, '#090b10');
+  if (faceRight) {
+    const [flipped, fctx] = makeCanvas();
+    fctx.translate(W, 0);
+    fctx.scale(-1, 1);
+    fctx.drawImage(c, 0, 0);
+    return flipped.toDataURL();
+  }
   return c.toDataURL();
 }
 
@@ -1176,10 +1200,23 @@ export function getNpcWatcherPortraits(): NpcPortraitFrames {
 export function getProtagonistPortraits(): ProtagonistPortraitFrames {
   if (cachedProtagonistPortraits) return cachedProtagonistPortraits;
   cachedProtagonistPortraits = {
-    idle: drawProtagonistFrame(false),
-    blink: drawProtagonistFrame(true),
+    idle: drawProtagonistFrame(false, 'closed', false),
+    blink: drawProtagonistFrame(true, 'closed', false),
   };
   return cachedProtagonistPortraits;
+}
+
+let cachedProtagonistSpeechPortraits: ProtagonistSpeechPortraits | null = null;
+
+export function getProtagonistSpeechPortraits(): ProtagonistSpeechPortraits {
+  if (cachedProtagonistSpeechPortraits) return cachedProtagonistSpeechPortraits;
+  cachedProtagonistSpeechPortraits = {
+    closed: drawProtagonistFrame(false, 'closed', true),
+    halfOpen: drawProtagonistFrame(false, 'halfOpen', true),
+    open: drawProtagonistFrame(false, 'open', true),
+    blink: drawProtagonistFrame(true, 'closed', true),
+  };
+  return cachedProtagonistSpeechPortraits;
 }
 
 export function loadBlacksmithPortraitFrames(): Promise<NpcPortraitFrames | null> {

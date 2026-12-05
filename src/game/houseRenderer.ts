@@ -1,3 +1,11 @@
+import basementRitualSigilUrl from '../assets/images/basement_ritual_sigil.png';
+import basementRitualSigilPurpleUrl from '../assets/images/basement_ritual_sigil_purple.png';
+import { soundEngine } from './audio';
+import {
+  drawBasementFloorRunes,
+  getBasementStudyYSortedProps,
+  preloadBasementRuneAssets,
+} from './basementRunes';
 import {
   ChimneySpec,
   getHouseSize,
@@ -25,7 +33,8 @@ import {
   WEST_STREET_MAP_X,
   WEST_STREET_MAP_Y,
 } from './plazaData';
-import { HouseDoorTransitionState, HouseInteriorId, Interactable } from './types';
+import { getFlashlightPose } from './renderer';
+import { HouseDoorTransitionState, HouseInteriorId, Interactable, PlayerState } from './types';
 
 // ============================================================================
 // Seamless 16-Frame Looping Pixel-Art Chimney Smoke Sprite Sheet (GIF-like loop)
@@ -465,9 +474,337 @@ function getHouseInteriorImage(houseId: HouseInteriorId): HTMLImageElement | nul
   return houseImageReady[houseId] ? existing : null;
 }
 
+// Exact symmetrical center between the 4 subterranean stone pillars
+// (cx_img=690, cy_img=362, diameter_img=136 in 1376x768 => flush inside the 4 pillar gaps with crisp margins)
+const BASEMENT_SIGIL_CENTER_LOCAL_X = 963;
+const BASEMENT_SIGIL_CENTER_LOCAL_Y = 509;
+const BASEMENT_SIGIL_DIAMETER_LOCAL = 190;
+const BASEMENT_SIGIL_ENTER_RADIUS = 58;
+const BASEMENT_SIGIL_EXIT_RADIUS = 68;
+
+let basementSigilRedImg: HTMLImageElement | null = null;
+let basementSigilRedReady = false;
+let basementSigilPurpleImg: HTMLImageElement | null = null;
+let basementSigilPurpleReady = false;
+
+let ritualPurpleBlend = 0;
+let ritualStandTimer = 0;
+let ritualActive = false;
+let ritualLastTime = -1;
+let ritualGlitchTimer = 0;
+let ritualGlitchPrevLow = false;
+let ritualGlitchSoundCooldown = 0;
+
+let houseLightCanvas: HTMLCanvasElement | null = null;
+let houseLightCtx: CanvasRenderingContext2D | null = null;
+
+function getHouseLightSurface(
+  width: number,
+  height: number
+): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null {
+  if (typeof document === 'undefined') return null;
+  if (!houseLightCanvas) {
+    houseLightCanvas = document.createElement('canvas');
+    houseLightCtx = houseLightCanvas.getContext('2d');
+  }
+  if (!houseLightCanvas || !houseLightCtx) return null;
+  if (houseLightCanvas.width !== width || houseLightCanvas.height !== height) {
+    houseLightCanvas.width = width;
+    houseLightCanvas.height = height;
+  }
+  return { canvas: houseLightCanvas, ctx: houseLightCtx };
+}
+
+function getBasementRitualSigilRedImage(): HTMLImageElement | null {
+  if (typeof Image === 'undefined') return null;
+  if (!basementSigilRedImg) {
+    const img = new Image();
+    img.onload = () => {
+      basementSigilRedReady = true;
+    };
+    img.src = basementRitualSigilUrl;
+    basementSigilRedImg = img;
+  }
+  return basementSigilRedReady ||
+    (basementSigilRedImg.complete && basementSigilRedImg.naturalWidth > 0)
+    ? basementSigilRedImg
+    : null;
+}
+
+function getBasementRitualSigilPurpleImage(): HTMLImageElement | null {
+  if (typeof Image === 'undefined') return null;
+  if (!basementSigilPurpleImg) {
+    const img = new Image();
+    img.onload = () => {
+      basementSigilPurpleReady = true;
+    };
+    img.src = basementRitualSigilPurpleUrl;
+    basementSigilPurpleImg = img;
+  }
+  return basementSigilPurpleReady ||
+    (basementSigilPurpleImg.complete && basementSigilPurpleImg.naturalWidth > 0)
+    ? basementSigilPurpleImg
+    : null;
+}
+
+function drawBasementRitualCircle(
+  ctx: CanvasRenderingContext2D,
+  mapX: number,
+  mapY: number,
+  player: PlayerState,
+  time: number
+): number {
+  const redImg = getBasementRitualSigilRedImage();
+  const purpleImg = getBasementRitualSigilPurpleImage();
+
+  const cx = mapX + BASEMENT_SIGIL_CENTER_LOCAL_X * HOUSE_WORLD_SCALE;
+  const cy = mapY + BASEMENT_SIGIL_CENTER_LOCAL_Y * HOUSE_WORLD_SCALE;
+  const size = BASEMENT_SIGIL_DIAMETER_LOCAL * HOUSE_WORLD_SCALE;
+  const dx = cx - size / 2;
+  const dy = cy - size / 2;
+
+  const rawDt = ritualLastTime < 0 ? 0.016 : time - ritualLastTime;
+  const dt = rawDt > 0 && rawDt < 0.25 ? rawDt : 0.016;
+  ritualLastTime = time;
+
+  // Detect protagonist standing still in the middle of the ritual circle
+  const distToCenter = Math.hypot(player.x - cx, player.y + 8 - cy);
+  if (ritualActive) {
+    if (distToCenter > BASEMENT_SIGIL_EXIT_RADIUS) {
+      ritualActive = false;
+      ritualStandTimer = 0;
+    }
+  } else if (distToCenter <= BASEMENT_SIGIL_ENTER_RADIUS) {
+    if (!player.isMoving) {
+      ritualStandTimer += dt;
+      if (ritualStandTimer >= 0.14) {
+        ritualActive = true;
+      }
+    } else {
+      ritualStandTimer = Math.max(0, ritualStandTimer - dt * 0.6);
+    }
+  } else {
+    ritualStandTimer = 0;
+  }
+
+  // Smooth red <-> purple transition
+  if (ritualActive) {
+    ritualPurpleBlend = Math.min(1, ritualPurpleBlend + dt / 0.85);
+  } else {
+    ritualPurpleBlend = Math.max(0, ritualPurpleBlend - dt / 0.95);
+  }
+
+  const eased = ritualPurpleBlend * ritualPurpleBlend * (3 - 2 * ritualPurpleBlend);
+  const redWeight = 1 - eased;
+  const purplePulse = 0.5 + 0.5 * Math.sin(time * 2.75);
+  const redPulse = 0.5 + 0.5 * Math.sin(time * 1.4);
+
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+
+  // 1. Subtle ground aura beneath the ritual circle (shifts smoothly from dark crimson to violet)
+  const auraR = size * (0.58 + eased * (0.06 + purplePulse * 0.05));
+  const aura = ctx.createRadialGradient(cx, cy, size * 0.08, cx, cy, auraR);
+  if (eased < 0.99) {
+    aura.addColorStop(0, `rgba(68, 12, 16, ${0.24 * redWeight})`);
+    aura.addColorStop(0.68, `rgba(42, 8, 12, ${0.14 * redWeight})`);
+    aura.addColorStop(1, 'rgba(24, 6, 10, 0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(cx, cy, auraR, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 2. Crimson Red Sigil Pass (fades out cleanly to 0 when fully purple)
+  if (redImg && redWeight > 0.005) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.globalAlpha = 0.45 * redWeight;
+    ctx.drawImage(redImg, dx, dy + 1, size, size);
+
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 0.92 * redWeight;
+    ctx.drawImage(redImg, dx, dy, size, size);
+
+    ctx.globalCompositeOperation = 'screen';
+    ctx.globalAlpha = (0.06 + redPulse * 0.05) * redWeight;
+    ctx.drawImage(redImg, dx, dy, size, size);
+    ctx.restore();
+  }
+
+  // 3. Mystic Purple Sigil Pass with smooth pulsing violet line glow
+  if (purpleImg && eased > 0.005) {
+    ctx.save();
+
+    // Soft ambient violet floor bloom pulsing beneath the lines
+    ctx.globalCompositeOperation = 'screen';
+    const violetFloor = ctx.createRadialGradient(cx, cy, 4, cx, cy, size * 0.62);
+    violetFloor.addColorStop(0, `rgba(168, 76, 255, ${(0.22 + purplePulse * 0.16) * eased})`);
+    violetFloor.addColorStop(0.55, `rgba(124, 42, 224, ${(0.12 + purplePulse * 0.1) * eased})`);
+    violetFloor.addColorStop(1, 'rgba(84, 22, 172, 0)');
+    ctx.fillStyle = violetFloor;
+    ctx.beginPath();
+    ctx.arc(cx, cy, size * 0.62, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp dark ground definition so every purple rune reads sharply over the grey stone
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.globalAlpha = 0.36 * eased;
+    ctx.drawImage(purpleImg, dx, dy + 1, size, size);
+
+    // Primary sharp purple lines & runes
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 0.96 * eased;
+    ctx.shadowColor = `rgba(166, 78, 255, ${(0.55 + purplePulse * 0.4) * eased})`;
+    ctx.shadowBlur = (6 + purplePulse * 10) * eased;
+    ctx.drawImage(purpleImg, dx, dy, size, size);
+
+    // Pulsing violet glow directly along every rune, ring, spoke, hexagon & central spiral
+    ctx.globalCompositeOperation = 'screen';
+    ctx.shadowColor = `rgba(196, 120, 255, ${(0.72 + purplePulse * 0.28) * eased})`;
+    ctx.shadowBlur = (9 + purplePulse * 11) * eased;
+    ctx.globalAlpha = (0.24 + purplePulse * 0.34) * eased;
+    ctx.drawImage(purpleImg, dx, dy, size, size);
+
+    ctx.restore();
+  }
+
+  ctx.restore();
+  return eased;
+}
+
+/**
+ * Computes TV-scare-style erratic flashlight interference & abrupt power blackouts
+ * whenever the protagonist stands on the basement ritual circle while it glows purple.
+ */
+function computeRitualFlashlightFactor(
+  ritualPurpleIntensity: number,
+  dt: number,
+  isFlashlightOn: boolean
+): number {
+  if (ritualPurpleIntensity <= 0.16) {
+    ritualGlitchTimer = 0;
+    ritualGlitchPrevLow = false;
+    ritualGlitchSoundCooldown = 0;
+    return 1;
+  }
+
+  ritualGlitchTimer += dt;
+  ritualGlitchSoundCooldown = Math.max(0, ritualGlitchSoundCooldown - dt);
+
+  const t = ritualGlitchTimer;
+  const cycle = t % 5.4;
+  let rawFactor = 1;
+
+  if (cycle < 1.35) {
+    // Phase 1: Rapid chaotic TV-surge flicker wave
+    const flashWave =
+      Math.sin(t * 37.0 + 0.7) * 0.48 +
+      Math.cos(t * 64.0 + 2.3) * 0.32 +
+      Math.sin(t * 103.0) * 0.2;
+    rawFactor = flashWave > 0.18 ? 0.95 : flashWave > -0.2 ? 0.14 : 0.0;
+  } else if (cycle < 2.45) {
+    // Phase 2: Complete dead cutoff ("parar de pegar"), with one faint desperate spark
+    rawFactor = cycle > 1.92 && cycle < 2.02 ? 0.2 : 0.0;
+  } else if (cycle < 3.45) {
+    // Phase 3: Erratic sputtering comeback ("do nada começar a falhar")
+    const surgeWave =
+      Math.sin(t * 44.0) * 0.45 +
+      Math.sin(t * 73.5 + 1.1) * 0.35 +
+      Math.cos(t * 119.0) * 0.2;
+    rawFactor = surgeWave > 0.14 ? 0.94 : surgeWave > -0.24 ? 0.16 : 0.0;
+  } else if (cycle < 4.15) {
+    // Phase 4: Brief tense false stability with strained tremor
+    rawFactor = 0.84 + Math.sin(t * 29.0) * 0.08;
+  } else if (cycle < 4.75) {
+    // Phase 5: Sudden sharp stutter burst
+    const stutter = Math.sin(t * 58.0 + 0.4) * 0.55 + Math.cos(t * 97.0) * 0.45;
+    rawFactor = stutter > 0.12 ? 0.92 : stutter > -0.2 ? 0.1 : 0.0;
+  } else {
+    // Phase 6: Abrupt blackout drop before repeating
+    rawFactor = 0.0;
+  }
+
+  // Ramp interference smoothly from normal -> full malfunction as pentagram turns purple
+  const strength = Math.min(1, (ritualPurpleIntensity - 0.16) / 0.34);
+  const factor = 1 - strength + rawFactor * strength;
+
+  const isLowNow = factor <= 0.18;
+  if (isFlashlightOn && isLowNow !== ritualGlitchPrevLow && ritualGlitchSoundCooldown <= 0) {
+    soundEngine.playFlashlightGlitch(isLowNow);
+    ritualGlitchSoundCooldown = isLowNow ? 0.32 : 0.28;
+  }
+  ritualGlitchPrevLow = isLowNow;
+
+  return Math.max(0, Math.min(1, factor));
+}
+
+function drawHouseFlashlightBeam(
+  ctx: CanvasRenderingContext2D,
+  tipX: number,
+  tipY: number,
+  facingX: number,
+  facingY: number,
+  isDarkInterior: boolean,
+  intensityFactor = 1
+): void {
+  if (intensityFactor <= 0.015) return;
+
+  const dirLen = Math.hypot(facingX, facingY) || 1;
+  const fx = facingX / dirLen;
+  const fy = facingY / dirLen;
+  const angle = Math.atan2(fy, fx);
+  const beamLen = (isDarkInterior ? 250 : 165) * (0.72 + 0.28 * intensityFactor);
+  const spread = isDarkInterior ? 0.39 : 0.34;
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+
+  // Bright warm focal glow right at the handheld flashlight lens
+  const tipR = isDarkInterior ? 18 : 13;
+  const tipGlow = ctx.createRadialGradient(tipX, tipY, 0.5, tipX, tipY, tipR);
+  tipGlow.addColorStop(
+    0,
+    `rgba(255, 244, 208, ${(isDarkInterior ? 0.88 : 0.62) * intensityFactor})`
+  );
+  tipGlow.addColorStop(
+    0.48,
+    `rgba(242, 214, 152, ${(isDarkInterior ? 0.36 : 0.22) * intensityFactor})`
+  );
+  tipGlow.addColorStop(1, 'rgba(210, 180, 120, 0)');
+  ctx.fillStyle = tipGlow;
+  ctx.beginPath();
+  ctx.arc(tipX, tipY, tipR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Directional volumetric flashlight cone
+  const beamGrad = ctx.createRadialGradient(tipX, tipY, 3, tipX, tipY, beamLen);
+  beamGrad.addColorStop(
+    0,
+    `rgba(248, 226, 174, ${(isDarkInterior ? 0.44 : 0.24) * intensityFactor})`
+  );
+  beamGrad.addColorStop(
+    0.45,
+    `rgba(228, 202, 148, ${(isDarkInterior ? 0.2 : 0.1) * intensityFactor})`
+  );
+  beamGrad.addColorStop(1, 'rgba(200, 175, 130, 0)');
+  ctx.fillStyle = beamGrad;
+  ctx.beginPath();
+  ctx.moveTo(tipX, tipY);
+  ctx.arc(tipX, tipY, beamLen, angle - spread, angle + spread);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.restore();
+}
+
 export function preloadHouseInteriorAssets(): void {
   if (typeof Image === 'undefined') return;
   getChimneySmokeFrames();
+  getBasementRitualSigilRedImage();
+  getBasementRitualSigilPurpleImage();
+  preloadBasementRuneAssets();
   const ids: HouseInteriorId[] = [
     'house_west_1',
     'house_west_1_f2',
@@ -683,6 +1020,30 @@ export function renderHouseInteriorScene(
     ctx.fillRect(mapX + 88, mapY + 72, mapW - 176, mapH - 144);
   }
 
+  // 1b. Interactive Runic Ritual Circle, Decipherable Purple Floor Runes & Researcher's Cassette Prop
+  let ritualPurpleIntensity = 0;
+  let flashlightFlickerFactor = 1;
+  if (houseId === 'house_east_manor_basement') {
+    const prevRitualTime = ritualLastTime;
+    ritualPurpleIntensity = drawBasementRitualCircle(ctx, mapX, mapY, player, time);
+    const rawStep = prevRitualTime < 0 ? 0.016 : time - prevRitualTime;
+    const stepDt = rawStep > 0 && rawStep < 0.25 ? rawStep : 0.016;
+    flashlightFlickerFactor = computeRitualFlashlightFactor(
+      ritualPurpleIntensity,
+      stepDt,
+      progress.flashlightOn
+    );
+    drawBasementFloorRunes(ctx, mapX, mapY, time);
+  } else {
+    ritualActive = false;
+    ritualStandTimer = 0;
+    ritualPurpleBlend = 0;
+    ritualLastTime = -1;
+    ritualGlitchTimer = 0;
+    ritualGlitchPrevLow = false;
+    ritualGlitchSoundCooldown = 0;
+  }
+
   // 2. Subtle Pulsing Golden Exit Chevron near the South Exit Doorway (ground floors only)
   if (!houseTransition?.active && def.exitTriggerLocalY !== undefined) {
     const doorCenterX = mapX + (def.exitDoorLocalX ?? mapW / 2) * HOUSE_WORLD_SCALE;
@@ -751,9 +1112,13 @@ export function renderHouseInteriorScene(
     }
   }
 
-  // 3. Y-Sorted Live Protagonist & Tight Form-Fitting 2.5D Furniture/Doorway Silhouette Occluders
+  // 3. Y-Sorted Live Protagonist, Pixel-Exact Ruined Study Props & 2.5D Pillar/Wall Occluders
   type DrawItem = { sortY: number; draw: () => void };
   const items: DrawItem[] = [];
+
+  if (houseId === 'house_east_manor_basement') {
+    items.push(...getBasementStudyYSortedProps(ctx, mapX, mapY, time));
+  }
 
   if (houseImg) {
     for (const occ of def.occluders) {
@@ -867,8 +1232,27 @@ export function renderHouseInteriorScene(
   }
   drawInteriorLights(ctx, mapX, mapY, houseId, time);
 
-  // 4b. Atmospheric Drifting Dust Motes inside the Massive Abandoned Manor & Cellar
-  if (def.ambientMood === 'abandoned' || def.ambientMood === 'basement') {
+  // 4b. Functional Handheld Flashlight Beam (100% active in Haunted Manor & dark interiors, and visible whenever switched on)
+  const isDarkInterior = def.ambientMood === 'abandoned' || def.ambientMood === 'basement';
+  const heroFootY = player.y + 10 + stairStepOffsetY;
+  const flashPose = getFlashlightPose(player, time);
+  const flashTipX = player.x + (flashPose.tipX - player.x) * HERO_INTERIOR_SCALE;
+  const flashTipY = heroFootY + (flashPose.tipY - (player.y + 10)) * HERO_INTERIOR_SCALE;
+
+  if (progress.flashlightOn && flashlightFlickerFactor > 0.015) {
+    drawHouseFlashlightBeam(
+      ctx,
+      flashTipX,
+      flashTipY,
+      player.facingX,
+      player.facingY,
+      isDarkInterior,
+      flashlightFlickerFactor
+    );
+  }
+
+  // 4c. Atmospheric Drifting Dust Motes inside the Massive Abandoned Manor & Cellar
+  if (isDarkInterior) {
     ctx.save();
     const moteCount = mapW > 1200 ? 34 : 14;
     for (let i = 0; i < moteCount; i++) {
@@ -891,12 +1275,144 @@ export function renderHouseInteriorScene(
     ctx.restore();
   }
 
-  // 5. Native World-Space Interact Cue (keyboard key or controller button symbol)
-  if (nearestInteractable && !houseTransition?.active) {
+  // 5. Native World-Space Interact Cue (drawn before darkness in cozy rooms; after darkness in dark rooms)
+  if (!isDarkInterior && nearestInteractable && !houseTransition?.active) {
     deps.drawInteractCue(ctx, nearestInteractable, null, time, keyBindings);
   }
 
   ctx.restore();
+
+  // 5b. Atmospheric Dark-Room Shadow Overlay & Dynamic Flashlight Carve (Haunted Manor F1, F2, Basement & dark rooms)
+  if (isDarkInterior) {
+    const surface = getHouseLightSurface(width, height);
+    if (surface) {
+      const { canvas: lCanvas, ctx: lCtx } = surface;
+      lCtx.setTransform(1, 0, 0, 1, 0, 0);
+      lCtx.clearRect(0, 0, width, height);
+      lCtx.fillStyle =
+        def.ambientMood === 'basement' ? 'rgba(4, 5, 11, 0.68)' : 'rgba(5, 7, 13, 0.54)';
+      lCtx.fillRect(0, 0, width, height);
+
+      lCtx.save();
+      lCtx.translate(width / 2, height / 2);
+      lCtx.scale(zoom, zoom);
+      lCtx.translate(-cameraX, -cameraY);
+      lCtx.globalCompositeOperation = 'destination-out';
+
+      const effectiveFlash = progress.flashlightOn ? flashlightFlickerFactor : 0;
+
+      // Soft personal awareness aura around the protagonist (contracts when flashlight dies or flickers)
+      const sightR = 165 + 70 * effectiveFlash;
+      const sightGrad = lCtx.createRadialGradient(
+        player.x,
+        player.y - 6,
+        16,
+        player.x,
+        player.y - 6,
+        sightR
+      );
+      sightGrad.addColorStop(0, `rgba(0, 0, 0, ${0.78 + 0.16 * effectiveFlash})`);
+      sightGrad.addColorStop(0.5, `rgba(0, 0, 0, ${0.42 + 0.2 * effectiveFlash})`);
+      sightGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      lCtx.fillStyle = sightGrad;
+      lCtx.beginPath();
+      lCtx.arc(player.x, player.y - 6, sightR, 0, Math.PI * 2);
+      lCtx.fill();
+
+      // Directional flashlight cone carving straight through haunted-manor darkness
+      if (effectiveFlash > 0.015) {
+        const dirLen = Math.hypot(player.facingX, player.facingY) || 1;
+        const fx = player.facingX / dirLen;
+        const fy = player.facingY / dirLen;
+        const angle = Math.atan2(fy, fx);
+        const coneLen = 325 * (0.7 + 0.3 * effectiveFlash);
+        const spread = 0.43;
+
+        const coneCarve = lCtx.createRadialGradient(
+          flashTipX,
+          flashTipY,
+          4,
+          flashTipX,
+          flashTipY,
+          coneLen
+        );
+        coneCarve.addColorStop(0, `rgba(0, 0, 0, ${0.98 * effectiveFlash})`);
+        coneCarve.addColorStop(0.55, `rgba(0, 0, 0, ${0.78 * effectiveFlash})`);
+        coneCarve.addColorStop(0.85, `rgba(0, 0, 0, ${0.32 * effectiveFlash})`);
+        coneCarve.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        lCtx.fillStyle = coneCarve;
+        lCtx.beginPath();
+        lCtx.moveTo(flashTipX, flashTipY);
+        lCtx.arc(flashTipX, flashTipY, coneLen, angle - spread, angle + spread);
+        lCtx.closePath();
+        lCtx.fill();
+      }
+
+      // Interior torches & moonlight windows naturally illuminate surrounding stone/wood
+      for (const l of def.lights) {
+        const lx = mapX + l.localX * HOUSE_WORLD_SCALE;
+        const ly = mapY + l.localY * HOUSE_WORLD_SCALE;
+        const lr = l.radius * HOUSE_WORLD_SCALE * 1.18;
+        const lGrad = lCtx.createRadialGradient(lx, ly, 8, lx, ly, lr);
+        lGrad.addColorStop(0, 'rgba(0, 0, 0, 0.88)');
+        lGrad.addColorStop(0.55, 'rgba(0, 0, 0, 0.44)');
+        lGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        lCtx.fillStyle = lGrad;
+        lCtx.beginPath();
+        lCtx.arc(lx, ly, lr, 0, Math.PI * 2);
+        lCtx.fill();
+      }
+
+      // Basement ritual circle softly carves visibility around the 4 pillars (brighter when pulsing purple)
+      if (houseId === 'house_east_manor_basement') {
+        const scx = mapX + BASEMENT_SIGIL_CENTER_LOCAL_X * HOUSE_WORLD_SCALE;
+        const scy = mapY + BASEMENT_SIGIL_CENTER_LOCAL_Y * HOUSE_WORLD_SCALE;
+        const sigilCarveR =
+          (135 + ritualPurpleIntensity * (45 + 16 * Math.sin(time * 2.75))) * HOUSE_WORLD_SCALE;
+        const sGrad = lCtx.createRadialGradient(scx, scy, 12, scx, scy, sigilCarveR);
+        sGrad.addColorStop(0, `rgba(0, 0, 0, ${0.58 + ritualPurpleIntensity * 0.36})`);
+        sGrad.addColorStop(0.65, `rgba(0, 0, 0, ${0.26 + ritualPurpleIntensity * 0.24})`);
+        sGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        lCtx.fillStyle = sGrad;
+        lCtx.beginPath();
+        lCtx.arc(scx, scy, sigilCarveR, 0, Math.PI * 2);
+        lCtx.fill();
+
+        // Subtle ambient readability over the purple floor inscriptions in the ruined west study
+        const runePools: ReadonlyArray<readonly [number, number, number]> = [
+          [298, 382, 92],
+          [392, 617, 118],
+          [564, 740, 122],
+        ];
+        for (const [rx, ry, rr] of runePools) {
+          const rwx = mapX + rx * HOUSE_WORLD_SCALE;
+          const rwy = mapY + ry * HOUSE_WORLD_SCALE;
+          const rrad = rr * HOUSE_WORLD_SCALE;
+          const rGrad = lCtx.createRadialGradient(rwx, rwy, 6, rwx, rwy, rrad);
+          rGrad.addColorStop(0, 'rgba(0, 0, 0, 0.36)');
+          rGrad.addColorStop(0.65, 'rgba(0, 0, 0, 0.16)');
+          rGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          lCtx.fillStyle = rGrad;
+          lCtx.beginPath();
+          lCtx.arc(rwx, rwy, rrad, 0, Math.PI * 2);
+          lCtx.fill();
+        }
+      }
+
+      lCtx.restore();
+      ctx.drawImage(lCanvas, 0, 0);
+    }
+
+    // Draw crisp interact cue above dark-room shadow overlay so prompts always remain clear
+    if (nearestInteractable && !houseTransition?.active) {
+      ctx.save();
+      ctx.translate(width / 2, height / 2);
+      ctx.scale(zoom, zoom);
+      ctx.translate(-cameraX, -cameraY);
+      deps.drawInteractCue(ctx, nearestInteractable, null, time, keyBindings);
+      ctx.restore();
+    }
+  }
 
   // 6. Interior Vignette
   ctx.fillStyle = getHouseVignette(ctx, width, height);

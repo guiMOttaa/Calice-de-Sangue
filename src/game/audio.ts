@@ -31,6 +31,13 @@ const USER_VOICE_URL = '/assets/aistudio/Grava__o_97704bb7.m4a';
 const WAKE_AUDIO_URL = '/assets/aistudio/1127__1__45f89282.MP3';
 const TV_NEWS_AUDIO_URL = '/assets/aistudio/tv_fa2ac788.MP3';
 
+export const STUDY_LOCKED_DOOR_VOICE_CLIP = {
+  url: '/assets/aistudio/Porta_sema_chave_bdbc265a.m4a',
+  start: 1.62,
+  duration: 3.45,
+  text: 'Droga... tá trancada. Preciso encontrar a chave.',
+} as const;
+
 export interface MerchantVoiceClip {
   url: string;
   duration: number;
@@ -170,6 +177,16 @@ class SoundEngine {
   private merchantAnalyserData: Uint8Array<ArrayBuffer> | null = null;
   private merchantVoiceEndTimer: number | null = null;
 
+  private lockedDoorVoiceRawPromise: Promise<ArrayBuffer | null> | null = null;
+  private lockedDoorVoiceBuffer: AudioBuffer | null = null;
+  private lockedDoorVoiceLoadingPromise: Promise<AudioBuffer | null> | null = null;
+  private lockedDoorVoiceSource: AudioBufferSourceNode | null = null;
+  private lockedDoorVoiceGain: GainNode | null = null;
+  private lockedDoorAnalyser: AnalyserNode | null = null;
+  private lockedDoorAnalyserData: Uint8Array<ArrayBuffer> | null = null;
+  private lockedDoorVoiceToken = 0;
+  private lockedDoorVoiceEndTimer: number | null = null;
+
   private musicVolume = 0.75;
   private speechVolume = 0.9;
   private voiceEnabled = true;
@@ -257,12 +274,22 @@ class SoundEngine {
     if (!this.voiceEnabled || this.speechVolume <= 0.005) {
       this.stopActiveVoice();
       this.stopMerchantVoice();
-    } else if (this.merchantVoiceGain && this.ctx) {
-      this.merchantVoiceGain.gain.setTargetAtTime(
-        this.muted ? 0 : Math.min(1.25, 1.05 * this.speechVolume),
-        this.ctx.currentTime,
-        0.04
-      );
+      this.stopStudyLockedDoorVoice();
+    } else {
+      if (this.merchantVoiceGain && this.ctx) {
+        this.merchantVoiceGain.gain.setTargetAtTime(
+          this.muted ? 0 : Math.min(1.25, 1.05 * this.speechVolume),
+          this.ctx.currentTime,
+          0.04
+        );
+      }
+      if (this.lockedDoorVoiceGain && this.ctx) {
+        this.lockedDoorVoiceGain.gain.setTargetAtTime(
+          this.muted ? 0 : Math.min(1.3, 1.1 * this.speechVolume),
+          this.ctx.currentTime,
+          0.04
+        );
+      }
     }
     this.updateTvAudioLevels();
   }
@@ -317,6 +344,7 @@ class SoundEngine {
     if (mute) {
       this.stopActiveVoice();
       this.stopMerchantVoice();
+      this.stopStudyLockedDoorVoice();
       this.stopCutsceneEntityDrone();
     }
     this.updateTvAudioLevels();
@@ -354,8 +382,165 @@ class SoundEngine {
       .catch(() => null);
   }
 
+  public preloadStudyLockedDoorVoice(): void {
+    if (!this.lockedDoorVoiceRawPromise && typeof fetch !== 'undefined') {
+      this.lockedDoorVoiceRawPromise = fetch(STUDY_LOCKED_DOOR_VOICE_CLIP.url)
+        .then((res) => {
+          if (!res.ok) throw new Error('Failed to fetch locked door voice');
+          return res.arrayBuffer();
+        })
+        .catch(() => null);
+    }
+    const ctx = this.ensureContext();
+    if (
+      !ctx ||
+      this.lockedDoorVoiceBuffer ||
+      this.lockedDoorVoiceLoadingPromise ||
+      !this.lockedDoorVoiceRawPromise
+    ) {
+      return;
+    }
+    this.lockedDoorVoiceLoadingPromise = this.lockedDoorVoiceRawPromise
+      .then((bytes) => {
+        if (!bytes) return null;
+        return ctx.decodeAudioData(bytes.slice(0));
+      })
+      .then((decoded) => {
+        this.lockedDoorVoiceBuffer = decoded;
+        return decoded;
+      })
+      .catch(() => null);
+  }
+
+  public isStudyLockedDoorVoicePlaying(): boolean {
+    return this.lockedDoorVoiceSource !== null;
+  }
+
+  public stopStudyLockedDoorVoice(): void {
+    this.lockedDoorVoiceToken += 1;
+    if (this.lockedDoorVoiceEndTimer !== null) {
+      window.clearTimeout(this.lockedDoorVoiceEndTimer);
+      this.lockedDoorVoiceEndTimer = null;
+    }
+    if (this.lockedDoorVoiceSource) {
+      try {
+        this.lockedDoorVoiceSource.onended = null;
+        this.lockedDoorVoiceSource.stop();
+        this.lockedDoorVoiceSource.disconnect();
+      } catch {
+        // Ignore already stopped source
+      }
+      this.lockedDoorVoiceSource = null;
+    }
+    if (this.lockedDoorVoiceGain) {
+      try {
+        this.lockedDoorVoiceGain.disconnect();
+      } catch {
+        // Ignore cleanup
+      }
+      this.lockedDoorVoiceGain = null;
+    }
+    if (this.lockedDoorAnalyser) {
+      try {
+        this.lockedDoorAnalyser.disconnect();
+      } catch {
+        // Ignore cleanup
+      }
+      this.lockedDoorAnalyser = null;
+    }
+    this.lockedDoorAnalyserData = null;
+  }
+
+  public getStudyLockedDoorMouthLevel(): number {
+    if (!this.lockedDoorAnalyser || !this.lockedDoorAnalyserData || !this.lockedDoorVoiceSource) {
+      return -1;
+    }
+    this.lockedDoorAnalyser.getByteTimeDomainData(this.lockedDoorAnalyserData);
+    let sumSq = 0;
+    const len = this.lockedDoorAnalyserData.length;
+    for (let i = 0; i < len; i++) {
+      const v = (this.lockedDoorAnalyserData[i] - 128) / 128;
+      sumSq += v * v;
+    }
+    const rms = Math.sqrt(sumSq / Math.max(1, len));
+    return Math.min(1, rms * 5.4);
+  }
+
+  public async playStudyLockedDoorVoice(onEnded?: () => void): Promise<void> {
+    this.stopStudyLockedDoorVoice();
+    if (this.muted || !this.voiceEnabled || this.speechVolume <= 0.005) {
+      onEnded?.();
+      return;
+    }
+    const ctx = this.ensureContext();
+    if (!ctx) {
+      onEnded?.();
+      return;
+    }
+
+    const token = this.lockedDoorVoiceToken;
+    if (!this.lockedDoorVoiceBuffer) {
+      this.preloadStudyLockedDoorVoice();
+      if (this.lockedDoorVoiceLoadingPromise) {
+        await this.lockedDoorVoiceLoadingPromise;
+      }
+    }
+    if (
+      !this.lockedDoorVoiceBuffer ||
+      token !== this.lockedDoorVoiceToken ||
+      this.muted ||
+      !this.voiceEnabled ||
+      this.speechVolume <= 0.005
+    ) {
+      return;
+    }
+
+    const now = ctx.currentTime;
+    const offset = Math.min(
+      Math.max(0, STUDY_LOCKED_DOOR_VOICE_CLIP.start),
+      Math.max(0, this.lockedDoorVoiceBuffer.duration - 0.1)
+    );
+    const playDur = Math.min(
+      STUDY_LOCKED_DOOR_VOICE_CLIP.duration,
+      Math.max(0.1, this.lockedDoorVoiceBuffer.duration - offset)
+    );
+
+    const src = ctx.createBufferSource();
+    src.buffer = this.lockedDoorVoiceBuffer;
+
+    const gain = ctx.createGain();
+    const targetGain = Math.min(1.3, 1.1 * this.speechVolume);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(targetGain, now + 0.03);
+    gain.gain.setValueAtTime(targetGain, now + Math.max(0.05, playDur - 0.08));
+    gain.gain.linearRampToValueAtTime(0.001, now + playDur);
+
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 128;
+    analyser.smoothingTimeConstant = 0.42;
+
+    src.connect(gain);
+    gain.connect(analyser);
+    analyser.connect(this.getOutputDestination(ctx));
+
+    this.lockedDoorVoiceSource = src;
+    this.lockedDoorVoiceGain = gain;
+    this.lockedDoorAnalyser = analyser;
+    this.lockedDoorAnalyserData = new Uint8Array(new ArrayBuffer(analyser.fftSize));
+
+    const finish = () => {
+      if (token !== this.lockedDoorVoiceToken) return;
+      this.stopStudyLockedDoorVoice();
+      onEnded?.();
+    };
+    src.onended = finish;
+    src.start(now, offset, playDur + 0.02);
+    this.lockedDoorVoiceEndTimer = window.setTimeout(finish, (playDur + 0.25) * 1000);
+  }
+
   public preloadVoice(): void {
     this.preloadWakeAudio();
+    this.preloadStudyLockedDoorVoice();
     const ctx = this.ensureContext();
     if (!ctx || this.userVoiceBuffer || this.voiceLoadingPromise) return;
 
@@ -1355,6 +1540,56 @@ class SoundEngine {
     gain.connect(this.getOutputDestination(ctx));
     hum.start(now);
     hum.stop(now + 1.0);
+  }
+
+  /** Subtle electrical contact crackle/sputter when the flashlight glitches over the purple pentagram */
+  public playFlashlightGlitch(isCutoff: boolean): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const volScale = Math.max(0.25, this.musicVolume);
+
+    // Short filtered noise burst (loose battery / electrical interference static)
+    const sampleCount = Math.floor(ctx.sampleRate * (isCutoff ? 0.055 : 0.038));
+    const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+    const channel = buffer.getChannelData(0);
+    for (let i = 0; i < sampleCount; i++) {
+      const env = 1 - i / sampleCount;
+      channel[i] = (Math.random() * 2 - 1) * env * env;
+    }
+
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const bandpass = ctx.createBiquadFilter();
+    bandpass.type = 'bandpass';
+    bandpass.frequency.value = isCutoff ? 1450 : 2150;
+    bandpass.Q.value = 1.6;
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime((isCutoff ? 0.065 : 0.042) * volScale, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + (isCutoff ? 0.06 : 0.04));
+
+    noise.connect(bandpass);
+    bandpass.connect(gain);
+    gain.connect(this.getOutputDestination(ctx));
+    noise.start(now);
+    noise.stop(now + 0.065);
+
+    // Faint eerie low-mid hum dip when the beam cuts out
+    if (isCutoff) {
+      const osc = ctx.createOscillator();
+      const oscGain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(165, now);
+      osc.frequency.exponentialRampToValueAtTime(58, now + 0.08);
+      oscGain.gain.setValueAtTime(0.032 * volScale, now);
+      oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+      osc.connect(oscGain);
+      oscGain.connect(this.getOutputDestination(ctx));
+      osc.start(now);
+      osc.stop(now + 0.09);
+    }
   }
 
   public stopWakeVoice(): void {

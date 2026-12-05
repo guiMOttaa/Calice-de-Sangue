@@ -1921,7 +1921,7 @@ export const HOUSE_INTERIOR_DEFS: Record<HouseInteriorId, HouseInteriorDef> = {
   house_east_manor_basement: {
     id: 'house_east_manor_basement',
     title: 'Mansão Abandonada — Porão',
-    subtitle: 'Subsolo imenso de pedra com salão oeste livre, pilares e câmara de baús',
+    subtitle: 'Subsolo de pedra com escritório destruído de runas, pilares e câmara de baús',
     streetZone: 'east_street',
     imageUrl: houseEastManorBasementImgUrl,
     mapW: 1920,
@@ -1989,7 +1989,16 @@ export const HOUSE_INTERIOR_DEFS: Record<HouseInteriorId, HouseInteriorDef> = {
       { x: 1058, y: 392, w: 52, h: 58 },
       { x: 812, y: 678, w: 52, h: 58 },
       { x: 1058, y: 678, w: 52, h: 58 },
-      // Left Wing (Clean open stone chamber ready for future props/story elements)
+      // Left Wing — Hero-Proportional Ruined Study Furniture (tight base-hugging colliders)
+      { x: 206, y: 244, w: 132, h: 66 }, // North-west standing bookshelf
+      { x: 338, y: 244, w: 134, h: 98 }, // Tilted/collapsed middle bookcase & top spilled books
+      { x: 472, y: 244, w: 140, h: 66 }, // North-east standing bookshelf
+      { x: 168, y: 468, w: 102, h: 86 }, // West archive cabinet body
+      { x: 268, y: 486, w: 22, h: 68 }, // West archive cabinet open doors
+      { x: 474, y: 462, w: 178, h: 90 }, // Broken wooden research desk base
+      { x: 548, y: 552, w: 102, h: 68 }, // Overturned wooden chair beside desk
+      { x: 164, y: 718, w: 92, h: 84 }, // Smashed bottom-left wooden crate (main body)
+      { x: 248, y: 744, w: 46, h: 58 }, // Smashed bottom-left wooden crate (front corner & purple tome)
       // Single continuous stone staircase masonry support (leaves right foot steps x:1548..1604 & south hallway y:384..474 WIDE OPEN!)
       { x: 1234, y: 240, w: 314, h: 144 },
       // Lower-Right Vault antique iron-bound chests (rescaled proportional chests)
@@ -2071,6 +2080,17 @@ export const HOUSE_INTERIOR_DEFS: Record<HouseInteriorId, HouseInteriorDef> = {
         radius: 78,
         hitBox: { x: 1272, y: 170, w: 326, h: 214 },
         kind: 'house_stairs',
+      },
+      {
+        id: 'house_east_manor_basement_tape',
+        label: 'Examinar a Fita Cassete',
+        localX: 514,
+        localY: 488,
+        radius: 96,
+        hitBox: { x: 496, y: 472, w: 36, h: 32 },
+        kind: 'examine',
+        examineText:
+          'Uma fita cassete antiga deixada em cima da mesa quebrada, marcada com tinta roxa... Ainda não há áudio gravado para reproduzir no tocador portátil.',
       },
       {
         id: 'house_east_manor_basement_grate',

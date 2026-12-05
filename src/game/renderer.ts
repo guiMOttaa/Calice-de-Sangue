@@ -1710,7 +1710,7 @@ function resolvePlayerPoseFrame(player: PlayerState): ResolvedPlayerPose {
   return { category: 'walk', dir, frameIdx: 0, isCrouching: false };
 }
 
-function getFlashlightPose(
+export function getFlashlightPose(
   player: PlayerState,
   time: number,
   introCutscene?: IntroCutsceneState

@@ -36,7 +36,8 @@ export type ZoneId =
 export type KeySpotId =
   | 'desk_drawer'
   | 'examine_corner_books'
-  | 'examine_north_shelves'
+  | 'examine_north_shelf_left'
+  | 'examine_north_shelf_right'
   | 'examine_west_shelf'
   | 'examine_divider_shelf'
   | 'examine_tv';
@@ -447,7 +448,7 @@ export interface LevelProgress {
 
 export interface DialogueState {
   active: boolean;
-  speakerId: 'npc_watcher' | 'shop_books';
+  speakerId: 'npc_watcher' | 'shop_books' | 'protagonist';
   speakerName: string;
   clipIndex: number;
   totalClips: number;

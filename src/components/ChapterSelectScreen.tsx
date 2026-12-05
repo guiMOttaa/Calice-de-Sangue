@@ -568,7 +568,7 @@ export function ChapterSelectScreen({ onSelectChapter }: ChapterSelectScreenProp
             touch.isShortLandscape ? 'text-[10px]' : 'text-[11px]'
           }`}
         >
-          Versão {GAME_VERSION}
+          Versão Beta {GAME_VERSION}
         </span>
       </motion.div>
     </div>

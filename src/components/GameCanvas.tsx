@@ -120,7 +120,14 @@ export function GameCanvas({
     <div className="fixed inset-0 bg-[#050609]">
       <canvas
         ref={canvasRef}
-        onClick={(e) => engineRef.current?.handleCanvasClick(e.clientX, e.clientY)}
+        onClick={(e) => {
+          const pointerType = (e.nativeEvent as PointerEvent).pointerType;
+          engineRef.current?.handleCanvasClick(
+            e.clientX,
+            e.clientY,
+            pointerType !== 'touch'
+          );
+        }}
         onWheel={(e) => engineRef.current?.cycleHandSlot(e.deltaY)}
         className="block h-full w-full"
       />

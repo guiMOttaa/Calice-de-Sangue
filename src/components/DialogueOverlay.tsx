@@ -6,6 +6,7 @@ import {
   getMerchantPortraits,
   getNpcWatcherPortraits,
   getProtagonistPortraits,
+  getProtagonistSpeechPortraits,
   loadScribePortraitFrames,
 } from '../game/portraits';
 import { formatKeyCode, getDialogueTextClass } from '../game/settings';
@@ -70,13 +71,19 @@ export function DialogueOverlay({
     };
   }, []);
 
+  const isSoloProtagonist = dialogue.speakerId === 'protagonist';
+  const protagSpeechFrames = useMemo(() => getProtagonistSpeechPortraits(), []);
+
   const speakerPortrait = useMemo(() => {
+    if (dialogue.speakerId === 'protagonist') {
+      return { frames: protagSpeechFrames, isPixelArt: true };
+    }
     if (dialogue.speakerId === 'shop_books') {
       return getMerchantPortraits('shop_books');
     }
     return { frames: getNpcWatcherPortraits(), isPixelArt: true };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dialogue.speakerId, scribeArtReady]);
+  }, [dialogue.speakerId, scribeArtReady, protagSpeechFrames]);
 
   // Animate speaker mouth using live Web Audio RMS when available, with rhythmic fallback
   useEffect(() => {
@@ -91,7 +98,10 @@ export function DialogueOverlay({
     const cadence: MouthFrame[] = ['halfOpen', 'open', 'halfOpen', 'closed'];
 
     const tick = (now: number) => {
-      const level = soundEngine.getMerchantMouthLevel();
+      const level =
+        dialogue.speakerId === 'protagonist'
+          ? soundEngine.getStudyLockedDoorMouthLevel()
+          : soundEngine.getMerchantMouthLevel();
       if (level >= 0) {
         if (now - lastSampleTime >= 45) {
           lastSampleTime = now;
@@ -132,8 +142,10 @@ export function DialogueOverlay({
     const targetMs =
       dialogue.speakerId === 'shop_books'
         ? Math.max(2200, Math.min(9500, len * 48))
-        : Math.max(1200, Math.min(3000, len * 38));
-    const stepMs = Math.max(18, Math.min(48, Math.floor(targetMs / len)));
+        : dialogue.speakerId === 'protagonist'
+          ? Math.max(1500, Math.min(3000, len * 52))
+          : Math.max(1200, Math.min(3000, len * 38));
+    const stepMs = Math.max(18, Math.min(54, Math.floor(targetMs / len)));
     const id = window.setInterval(() => {
       setRevealedChars((prev) => {
         if (prev >= len) {
@@ -147,7 +159,9 @@ export function DialogueOverlay({
   }, [dialogue.clipIndex, dialogue.speakerId, dialogue.text]);
 
   const npcPortraitSrc = !dialogue.isSpeaking
-    ? speakerPortrait.frames.closed
+    ? isSoloProtagonist && blinking
+      ? protagSpeechFrames.blink
+      : speakerPortrait.frames.closed
     : speakerPortrait.frames[mouthFrame];
 
   const isLastLine = dialogue.clipIndex + 1 >= dialogue.totalClips;
@@ -289,23 +303,25 @@ export function DialogueOverlay({
           </div>
         </motion.div>
 
-        {/* RIGHT SIDE: Silent Protagonist Portrait */}
-        <motion.div
-          initial={{ x: 28, opacity: 0 }}
-          animate={{ x: 0, opacity: 1 }}
-          transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-          className="relative hidden shrink-0 select-none sm:block"
-        >
-          <img
-            src={blinking ? protagFrames.blink : protagFrames.idle}
-            alt="Investigador"
-            draggable={false}
-            style={{ imageRendering: 'pixelated' }}
-            className={`object-contain object-bottom brightness-90 drop-shadow-[0_12px_20px_rgba(0,0,0,0.85)] ${
-              compact ? 'h-32 w-28' : 'h-48 w-40 sm:h-58 sm:w-48'
-            }`}
-          />
-        </motion.div>
+        {/* RIGHT SIDE: Silent Protagonist Portrait (hidden when protagonist speaks solo) */}
+        {!isSoloProtagonist && (
+          <motion.div
+            initial={{ x: 28, opacity: 0 }}
+            animate={{ x: 0, opacity: 1 }}
+            transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+            className="relative hidden shrink-0 select-none sm:block"
+          >
+            <img
+              src={blinking ? protagFrames.blink : protagFrames.idle}
+              alt="Investigador"
+              draggable={false}
+              style={{ imageRendering: 'pixelated' }}
+              className={`object-contain object-bottom brightness-90 drop-shadow-[0_12px_20px_rgba(0,0,0,0.85)] ${
+                compact ? 'h-32 w-28' : 'h-48 w-40 sm:h-58 sm:w-48'
+              }`}
+            />
+          </motion.div>
+        )}
       </div>
     </div>
   );

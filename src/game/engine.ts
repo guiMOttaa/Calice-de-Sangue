@@ -8,6 +8,7 @@ import {
   SCRIBE_PURCHASE_CLIPS,
   SCRIBE_SECRET_REVEAL_CLIP,
   SCRIBE_SECRET_WHISPER_CLIP,
+  STUDY_LOCKED_DOOR_VOICE_CLIP,
   soundEngine,
 } from './audio';
 import { createTapePlayerItem, getTapeDefinition } from './tapeData';
@@ -292,6 +293,9 @@ export class GameEngine {
   private keyBindings: KeyBindings = { ...DEFAULT_KEY_BINDINGS };
   private dialogue: DialogueState | null = null;
   private dialogueVoiceTimer = 0;
+  private lockedDoorAttempts = 0;
+  private lockedDoorNextVoiceAt = 1;
+  private lockedDoorGapStep = 0;
   private tvPlaybackTimer = 0;
   private tvSubtitleIndex = -1;
   private plazaNpcs: PlazaNpc[] = createInitialPlazaNpcs();
@@ -624,8 +628,12 @@ export class GameEngine {
     this.lastScribePurchaseClip = -1;
     this.scribeTurnCount = 0;
     this.scribeSecretWindowTimer = 0;
+    this.lockedDoorAttempts = 0;
+    this.lockedDoorNextVoiceAt = 1;
+    this.lockedDoorGapStep = 0;
     soundEngine.stopTvAudio();
     soundEngine.stopMerchantVoice();
+    soundEngine.stopStudyLockedDoorVoice();
     soundEngine.stopPlazaAmbience();
     this.callbacks.onSubtitle(null);
     this.closeDialogue();
@@ -764,9 +772,21 @@ export class GameEngine {
                       ? 'corridor'
                       : 'study';
     this.castleHallState = createInitialCastleHallState();
+    this.lockedDoorAttempts = 0;
+    this.lockedDoorNextVoiceAt = 1;
+    this.lockedDoorGapStep = 0;
+    soundEngine.stopStudyLockedDoorVoice();
+
+    const rawSavedKeySpot = save.progress.keyLocationId as string;
+    const restoredKeyLocationId: KeySpotId =
+      rawSavedKeySpot === 'examine_north_shelves'
+        ? 'examine_north_shelf_left'
+        : KEY_HIDING_SPOTS.includes(rawSavedKeySpot as KeySpotId)
+          ? (rawSavedKeySpot as KeySpotId)
+          : 'desk_drawer';
 
     this.progress = {
-      keyLocationId: save.progress.keyLocationId,
+      keyLocationId: restoredKeyLocationId,
       flashlightLocationId: save.progress.flashlightLocationId,
       leftDrawerSearched: Boolean(save.progress.leftDrawerSearched),
       drawerSearched: Boolean(save.progress.drawerSearched),
@@ -1114,7 +1134,7 @@ export class GameEngine {
         return;
       }
       if (isInteractKey) {
-        this.tryInteractNearest();
+        this.tryInteractNearest(code === kb.interact);
         return;
       }
       if (isSecondaryKey) {
@@ -1156,7 +1176,11 @@ export class GameEngine {
     this.touchMoveY = 0;
   }
 
-  public handleCanvasClick(clientX: number, clientY: number): void {
+  public handleCanvasClick(
+    clientX: number,
+    clientY: number,
+    allowFlashlightToggle = true
+  ): void {
     if (
       this.phase !== 'PLAYING' ||
       this.introCutscene.active ||
@@ -1214,8 +1238,8 @@ export class GameEngine {
         const dist = Math.hypot(this.player.x - item.x, this.player.y - item.y);
         if (dist <= item.radius + 22) {
           this.interactWith(item);
+          return;
         }
-        return;
       }
     }
 
@@ -1226,7 +1250,15 @@ export class GameEngine {
       );
       if (distToNearest < 56) {
         this.interactWith(this.nearestInteractable);
+        return;
       }
+    }
+
+    if (
+      allowFlashlightToggle &&
+      this.hands[this.activeHandIndex]?.id === 'flashlight'
+    ) {
+      this.toggleFlashlight();
     }
   }
 
@@ -3400,7 +3432,7 @@ export class GameEngine {
   public advanceDialogue(): void {
     if (!this.dialogue?.active) return;
     soundEngine.playUiClick();
-    if (this.dialogue.speakerId === 'shop_books') {
+    if (this.dialogue.speakerId === 'shop_books' || this.dialogue.speakerId === 'protagonist') {
       this.closeDialogue();
       return;
     }
@@ -3418,6 +3450,7 @@ export class GameEngine {
     this.dialogueVoiceTimer = 0;
     soundEngine.stopActiveVoice();
     soundEngine.stopMerchantVoice();
+    soundEngine.stopStudyLockedDoorVoice();
     this.callbacks.onDialogueChange(null);
   }
 
@@ -3680,7 +3713,7 @@ export class GameEngine {
     this.tryInteractNearest();
   }
 
-  public tryInteractNearest(): void {
+  public tryInteractNearest(allowFlashlightToggle = false): void {
     if (
       this.phase !== 'PLAYING' ||
       this.introCutscene.active ||
@@ -3699,6 +3732,13 @@ export class GameEngine {
     }
     if (this.hands[this.activeHandIndex]?.id === 'tape_player') {
       this.openTapePlayer();
+      return;
+    }
+    if (
+      allowFlashlightToggle &&
+      this.hands[this.activeHandIndex]?.id === 'flashlight'
+    ) {
+      this.toggleFlashlight();
     }
   }
 
@@ -4231,7 +4271,8 @@ export class GameEngine {
       this.player.interactKind = 'floor_books';
       this.player.interactDuration = 0.7;
     } else if (
-      item.id === 'examine_north_shelves' ||
+      item.id === 'examine_north_shelf_left' ||
+      item.id === 'examine_north_shelf_right' ||
       item.id === 'examine_west_shelf' ||
       item.id === 'examine_divider_shelf'
     ) {
@@ -4320,11 +4361,55 @@ export class GameEngine {
           this.progress.hasKey = false;
           this.progress.doorUnlocked = true;
           this.progress.doorOpen = true;
+          soundEngine.stopStudyLockedDoorVoice();
           soundEngine.playDoorUnlock();
         } else {
           this.progress.doorShakeTimer = 0.24;
           this.triggerCameraShake(0.18, 2.5);
           soundEngine.playDoorLocked();
+
+          if (!soundEngine.isStudyLockedDoorVoicePlaying() && !this.dialogue?.active) {
+            this.lockedDoorAttempts += 1;
+            if (this.lockedDoorAttempts >= this.lockedDoorNextVoiceAt) {
+              const gap =
+                this.lockedDoorGapStep === 0
+                  ? 5
+                  : this.lockedDoorGapStep === 1
+                    ? 3
+                    : this.lockedDoorGapStep === 2
+                      ? 6
+                      : 6 + (this.lockedDoorGapStep - 2) * 3;
+              this.lockedDoorNextVoiceAt = this.lockedDoorAttempts + gap;
+              this.lockedDoorGapStep += 1;
+
+              this.dialogueVoiceTimer = STUDY_LOCKED_DOOR_VOICE_CLIP.duration;
+              this.dialogue = {
+                active: true,
+                speakerId: 'protagonist',
+                speakerName: 'Investigador',
+                clipIndex: 0,
+                totalClips: 1,
+                text: STUDY_LOCKED_DOOR_VOICE_CLIP.text,
+                isSpeaking: true,
+                protagonistReaction: '',
+              };
+              this.heldKeys.clear();
+              this.touchMoveX = 0;
+              this.touchMoveY = 0;
+              void soundEngine.playStudyLockedDoorVoice(() => {
+                if (
+                  this.dialogue?.active &&
+                  this.dialogue.speakerId === 'protagonist' &&
+                  this.dialogue.isSpeaking
+                ) {
+                  this.dialogueVoiceTimer = 0;
+                  this.dialogue = { ...this.dialogue, isSpeaking: false };
+                  this.callbacks.onDialogueChange(this.dialogue);
+                }
+              });
+              this.callbacks.onDialogueChange(this.dialogue);
+            }
+          }
         }
         break;
       }
@@ -4454,7 +4539,8 @@ export class GameEngine {
         if (item.id === 'examine_corner_books') {
           soundEngine.playBooksInspect();
         } else if (
-          item.id === 'examine_north_shelves' ||
+          item.id === 'examine_north_shelf_left' ||
+          item.id === 'examine_north_shelf_right' ||
           item.id === 'examine_west_shelf' ||
           item.id === 'examine_divider_shelf'
         ) {
