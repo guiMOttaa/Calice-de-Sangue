@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { soundEngine } from '../game/audio';
 import { GAMEPAD_PRIORITY, useGamepadLayer, useInputPromptContext } from '../game/gamepad';
 import {
   getMerchantPortraits,
   getNpcWatcherPortraits,
-  getProtagonistPortraits,
-  getProtagonistSpeechPortraits,
+  getProtagonistDialogueFrames,
   loadScribePortraitFrames,
+  preloadProtagonistEmotionPortraits,
 } from '../game/portraits';
 import { formatKeyCode, getDialogueTextClass } from '../game/settings';
 import { useTouchViewport } from '../game/touch';
@@ -25,6 +25,21 @@ interface DialogueOverlayProps {
 
 type MouthFrame = 'closed' | 'halfOpen' | 'open';
 
+function mouthFrameForChar(ch: string | undefined): MouthFrame {
+  if (!ch || /[\s.,;:!?…\-—()"]/.test(ch)) return 'closed';
+  if (/[aáàâãeéêoóôõ]/i.test(ch)) return 'open';
+  return 'halfOpen';
+}
+
+function stepMouthFrame(current: MouthFrame, target: MouthFrame): MouthFrame {
+  if (current === target) return target;
+  // Pass smoothly through halfOpen when jumping between closed and open so lips glide naturally
+  if ((current === 'closed' && target === 'open') || (current === 'open' && target === 'closed')) {
+    return 'halfOpen';
+  }
+  return target;
+}
+
 export function DialogueOverlay({
   dialogue,
   subtitleSize = 'medium',
@@ -33,7 +48,6 @@ export function DialogueOverlay({
   onAdvance,
   onClose,
 }: DialogueOverlayProps) {
-  const protagFrames = useMemo(() => getProtagonistPortraits(), []);
   const touch = useTouchViewport();
   const inputCtx = useInputPromptContext();
   const effectiveMode =
@@ -42,8 +56,13 @@ export function DialogueOverlay({
 
   const [scribeArtReady, setScribeArtReady] = useState(false);
   const [mouthFrame, setMouthFrame] = useState<MouthFrame>('closed');
-  const [blinking, setBlinking] = useState(false);
   const [revealedChars, setRevealedChars] = useState(0);
+  const revealedCharsRef = useRef(0);
+  revealedCharsRef.current = revealedChars;
+  const mouthFrameRef = useRef<MouthFrame>('closed');
+  mouthFrameRef.current = mouthFrame;
+
+  const protagFrames = useMemo(() => getProtagonistDialogueFrames(), []);
 
   useGamepadLayer(GAMEPAD_PRIORITY.DIALOGUE, true, (ev) => {
     if (ev.type === 'button') {
@@ -61,6 +80,7 @@ export function DialogueOverlay({
 
   useEffect(() => {
     let mounted = true;
+    preloadProtagonistEmotionPortraits();
     void loadScribePortraitFrames().then((frames) => {
       if (mounted && frames) {
         setScribeArtReady(true);
@@ -72,22 +92,21 @@ export function DialogueOverlay({
   }, []);
 
   const isSoloProtagonist = dialogue.speakerId === 'protagonist';
-  const protagSpeechFrames = useMemo(() => getProtagonistSpeechPortraits(), []);
 
   const speakerPortrait = useMemo(() => {
-    if (dialogue.speakerId === 'protagonist') {
-      return { frames: protagSpeechFrames, isPixelArt: true };
-    }
     if (dialogue.speakerId === 'shop_books') {
       return getMerchantPortraits('shop_books');
     }
     return { frames: getNpcWatcherPortraits(), isPixelArt: true };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dialogue.speakerId, scribeArtReady, protagSpeechFrames]);
+  }, [dialogue.speakerId, scribeArtReady]);
 
-  // Animate speaker mouth using live Web Audio RMS when available, with rhythmic fallback
+  const isProtagTyping = isSoloProtagonist && revealedChars < dialogue.text.length;
+  const isActivelySpeaking = dialogue.isSpeaking || isProtagTyping;
+
+  // Animate speaker mouth using live Web Audio RMS when available, with vowel/syllable fallback
   useEffect(() => {
-    if (!dialogue.isSpeaking) {
+    if (!isActivelySpeaking) {
       setMouthFrame('closed');
       return;
     }
@@ -103,36 +122,48 @@ export function DialogueOverlay({
           ? soundEngine.getStudyLockedDoorMouthLevel()
           : soundEngine.getMerchantMouthLevel();
       if (level >= 0) {
-        if (now - lastSampleTime >= 45) {
+        if (now - lastSampleTime >= 36) {
           lastSampleTime = now;
-          const next: MouthFrame =
-            level >= 0.27 ? 'open' : level >= 0.09 ? 'halfOpen' : 'closed';
-          setMouthFrame(next);
+          const target: MouthFrame =
+            dialogue.speakerId === 'protagonist'
+              ? level >= 0.21
+                ? 'open'
+                : level >= 0.06
+                  ? 'halfOpen'
+                  : 'closed'
+              : level >= 0.27
+                ? 'open'
+                : level >= 0.09
+                  ? 'halfOpen'
+                  : 'closed';
+          const next =
+            dialogue.speakerId === 'protagonist'
+              ? stepMouthFrame(mouthFrameRef.current, target)
+              : target;
+          if (next !== mouthFrameRef.current) {
+            setMouthFrame(next);
+          }
         }
-      } else if (now - lastSampleTime >= 135) {
+      } else if (now - lastSampleTime >= 95) {
         lastSampleTime = now;
-        fallbackIdx = (fallbackIdx + 1) % cadence.length;
-        setMouthFrame(cadence[fallbackIdx]);
+        const charIdx = revealedCharsRef.current;
+        if (dialogue.speakerId === 'protagonist' && charIdx > 0 && charIdx <= dialogue.text.length) {
+          const target = mouthFrameForChar(dialogue.text[charIdx - 1]);
+          const next = stepMouthFrame(mouthFrameRef.current, target);
+          if (next !== mouthFrameRef.current) {
+            setMouthFrame(next);
+          }
+        } else {
+          fallbackIdx = (fallbackIdx + 1) % cadence.length;
+          setMouthFrame(cadence[fallbackIdx]);
+        }
       }
       rafId = window.requestAnimationFrame(tick);
     };
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [dialogue.isSpeaking, dialogue.speakerId, dialogue.clipIndex]);
-
-  // Subtle idle eye blink on the silent protagonist portrait
-  useEffect(() => {
-    let blinkTimeout: number | null = null;
-    const interval = window.setInterval(() => {
-      setBlinking(true);
-      blinkTimeout = window.setTimeout(() => setBlinking(false), 140);
-    }, 3800);
-    return () => {
-      window.clearInterval(interval);
-      if (blinkTimeout !== null) window.clearTimeout(blinkTimeout);
-    };
-  }, []);
+  }, [isActivelySpeaking, dialogue.speakerId, dialogue.clipIndex, dialogue.text]);
 
   // Typewriter text reveal synced cleanly with each spoken line
   useEffect(() => {
@@ -159,13 +190,13 @@ export function DialogueOverlay({
   }, [dialogue.clipIndex, dialogue.speakerId, dialogue.text]);
 
   const npcPortraitSrc = !dialogue.isSpeaking
-    ? isSoloProtagonist && blinking
-      ? protagSpeechFrames.blink
-      : speakerPortrait.frames.closed
+    ? speakerPortrait.frames.closed
     : speakerPortrait.frames[mouthFrame];
+  const activeProtagMouth: MouthFrame = isActivelySpeaking ? mouthFrame : 'closed';
 
   const isLastLine = dialogue.clipIndex + 1 >= dialogue.totalClips;
   const visibleText = dialogue.text.slice(0, revealedChars);
+  const protagBustSizeClass = compact ? 'h-36 w-36' : 'h-48 w-48 sm:h-64 sm:w-64';
 
   return (
     <div className="fixed inset-0 z-30 flex flex-col justify-end pointer-events-auto">
@@ -181,32 +212,65 @@ export function DialogueOverlay({
           compact ? 'gap-2 px-2.5' : 'gap-2 px-3 sm:gap-4 sm:px-6'
         }`}
       >
-        {/* LEFT SIDE: Speaking NPC Bust Portrait */}
+        {/* LEFT SIDE: Active Speaker Bust Portrait (Protagonist with 3 hand-drawn lip frames OR Speaking NPC) */}
         <motion.div
           initial={{ x: -28, opacity: 0 }}
           animate={{
             x: 0,
             opacity: 1,
-            y: dialogue.isSpeaking && mouthFrame === 'open' ? -2 : 0,
+            y: !isSoloProtagonist && dialogue.isSpeaking && mouthFrame === 'open' ? -2 : 0,
           }}
-          transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
           className="relative shrink-0 select-none"
         >
-          <img
-            src={npcPortraitSrc}
-            alt={dialogue.speakerName}
-            draggable={false}
-            style={{ imageRendering: speakerPortrait.isPixelArt ? 'pixelated' : 'auto' }}
-            className={`object-contain object-bottom drop-shadow-[0_12px_20px_rgba(0,0,0,0.85)] ${
-              speakerPortrait.isPixelArt
-                ? compact
-                  ? 'h-32 w-28'
-                  : 'h-44 w-38 sm:h-60 sm:w-52'
-                : compact
-                  ? 'h-36 w-38'
-                  : 'h-48 w-52 sm:h-64 sm:w-[272px]'
-            }`}
-          />
+          {isSoloProtagonist ? (
+            <div className={`relative ${protagBustSizeClass}`}>
+              {/* Pre-stacked pixel-aligned neutral mouth frames for zero-flicker, silky lip transitions */}
+              <img
+                src={protagFrames.closed}
+                alt={dialogue.speakerName}
+                draggable={false}
+                style={{ imageRendering: 'auto' }}
+                className="absolute inset-0 h-full w-full object-contain object-bottom drop-shadow-[0_12px_20px_rgba(0,0,0,0.85)]"
+              />
+              <img
+                src={protagFrames.halfOpen}
+                alt=""
+                aria-hidden="true"
+                draggable={false}
+                style={{ imageRendering: 'auto' }}
+                className={`absolute inset-0 h-full w-full object-contain object-bottom transition-opacity duration-[45ms] ease-out ${
+                  activeProtagMouth === 'halfOpen' ? 'opacity-100' : 'opacity-0'
+                }`}
+              />
+              <img
+                src={protagFrames.open}
+                alt=""
+                aria-hidden="true"
+                draggable={false}
+                style={{ imageRendering: 'auto' }}
+                className={`absolute inset-0 h-full w-full object-contain object-bottom transition-opacity duration-[45ms] ease-out ${
+                  activeProtagMouth === 'open' ? 'opacity-100' : 'opacity-0'
+                }`}
+              />
+            </div>
+          ) : (
+            <img
+              src={npcPortraitSrc}
+              alt={dialogue.speakerName}
+              draggable={false}
+              style={{ imageRendering: speakerPortrait.isPixelArt ? 'pixelated' : 'auto' }}
+              className={`object-contain object-bottom drop-shadow-[0_12px_20px_rgba(0,0,0,0.85)] ${
+                speakerPortrait.isPixelArt
+                  ? compact
+                    ? 'h-32 w-28'
+                    : 'h-44 w-38 sm:h-60 sm:w-52'
+                  : compact
+                    ? 'h-36 w-38'
+                    : 'h-48 w-52 sm:h-64 sm:w-[272px]'
+              }`}
+            />
+          )}
         </motion.div>
 
         {/* CENTER: Vertical Accent Bar + Nameplate + Speech Box (CrossCode-inspired) */}
@@ -221,7 +285,7 @@ export function DialogueOverlay({
           {/* Left vertical speaker bar */}
           <div
             className={`w-1 shrink-0 rounded-xs transition-colors duration-200 ${
-              dialogue.isSpeaking
+              isActivelySpeaking
                 ? 'bg-[#d8a24a] shadow-[0_0_12px_rgba(216,162,74,0.45)]'
                 : 'bg-[#5c687c]'
             }`}
@@ -303,7 +367,7 @@ export function DialogueOverlay({
           </div>
         </motion.div>
 
-        {/* RIGHT SIDE: Silent Protagonist Portrait (hidden when protagonist speaks solo) */}
+        {/* RIGHT SIDE: Listening Neutral Protagonist Portrait */}
         {!isSoloProtagonist && (
           <motion.div
             initial={{ x: 28, opacity: 0 }}
@@ -311,15 +375,15 @@ export function DialogueOverlay({
             transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
             className="relative hidden shrink-0 select-none sm:block"
           >
-            <img
-              src={blinking ? protagFrames.blink : protagFrames.idle}
-              alt="Investigador"
-              draggable={false}
-              style={{ imageRendering: 'pixelated' }}
-              className={`object-contain object-bottom brightness-90 drop-shadow-[0_12px_20px_rgba(0,0,0,0.85)] ${
-                compact ? 'h-32 w-28' : 'h-48 w-40 sm:h-58 sm:w-48'
-              }`}
-            />
+            <div className={`relative -scale-x-100 ${protagBustSizeClass}`}>
+              <img
+                src={protagFrames.closed}
+                alt="Investigador"
+                draggable={false}
+                style={{ imageRendering: 'auto' }}
+                className="h-full w-full object-contain object-bottom brightness-90 drop-shadow-[0_12px_20px_rgba(0,0,0,0.85)]"
+              />
+            </div>
           </motion.div>
         )}
       </div>

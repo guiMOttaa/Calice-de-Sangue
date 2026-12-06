@@ -1,6 +1,8 @@
 import { LevelDefinition } from './levelData';
 import { CastleHallRuntimeState } from './castleHallData';
 import { renderCastleHallScene } from './castleHallRenderer';
+import { CastleMausoleumRuntimeState } from './castleMausoleumData';
+import { renderCastleMausoleumScene } from './castleMausoleumRenderer';
 import { renderCastleCourtyardScene } from './courtyardRenderer';
 import { isHouseInteriorZone } from './houseData';
 import { drawHouseDoorTransitionOverlay, renderHouseInteriorScene } from './houseRenderer';
@@ -74,6 +76,7 @@ export interface RenderContext {
   plazaExit?: PlazaExitTransitionState;
   houseTransition?: HouseDoorTransitionState;
   castleHallState?: CastleHallRuntimeState;
+  castleMausoleumState?: CastleMausoleumRuntimeState;
   keyBindings?: KeyBindings;
 }
 
@@ -119,6 +122,7 @@ export function renderScene(rc: RenderContext): void {
     progress.currentZone === 'castle_bridge' ||
     progress.currentZone === 'castle_courtyard' ||
     progress.currentZone === 'castle_hall' ||
+    progress.currentZone === 'castle_mausoleum' ||
     isHouseInteriorZone(progress.currentZone)
   ) {
     const plazaOrStreetParams = {
@@ -167,6 +171,8 @@ export function renderScene(rc: RenderContext): void {
       renderCastleCourtyardScene(plazaOrStreetParams);
     } else if (progress.currentZone === 'castle_hall') {
       renderCastleHallScene(plazaOrStreetParams, rc.castleHallState);
+    } else if (progress.currentZone === 'castle_mausoleum') {
+      renderCastleMausoleumScene(plazaOrStreetParams, rc.castleMausoleumState);
     } else {
       renderPlazaScene(plazaOrStreetParams);
       drawGateFlashOverlay(ctx, width, height, progress);

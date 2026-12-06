@@ -5,9 +5,10 @@ import { soundEngine } from '../game/audio';
 import { GAMEPAD_PRIORITY, useGamepadLayer, useInputPromptContext } from '../game/gamepad';
 import {
   getMerchantPortraits,
-  getProtagonistPortraits,
+  getProtagonistDialogueFrames,
   loadBlacksmithPortraitFrames,
   loadScribePortraitFrames,
+  preloadProtagonistEmotionPortraits,
 } from '../game/portraits';
 import { getDialogueTextClass } from '../game/settings';
 import { useTouchViewport } from '../game/touch';
@@ -43,7 +44,6 @@ export function ShopModal({
   const [blacksmithArtReady, setBlacksmithArtReady] = useState(false);
   const [scribeArtReady, setScribeArtReady] = useState(false);
   const [mouthFrame, setMouthFrame] = useState<MouthFrame>('closed');
-  const [blinking, setBlinking] = useState(false);
   const [revealedChars, setRevealedChars] = useState(0);
   const [focusedIndex, setFocusedIndex] = useState(0);
   const [gamepadFocused, setGamepadFocused] = useState(() => inputCtx.mode === 'gamepad');
@@ -85,10 +85,9 @@ export function ShopModal({
     return true;
   });
 
-  const protagFrames = useMemo(() => getProtagonistPortraits(), []);
-
   useEffect(() => {
     let mounted = true;
+    preloadProtagonistEmotionPortraits();
     void loadBlacksmithPortraitFrames().then((frames) => {
       if (mounted && frames) {
         setBlacksmithArtReady(true);
@@ -143,20 +142,8 @@ export function ShopModal({
     return () => window.cancelAnimationFrame(rafId);
   }, [isSpeaking, speechToken]);
 
-  // Subtle idle eye blink on the silent protagonist portrait
-  useEffect(() => {
-    let blinkTimeout: number | null = null;
-    const interval = window.setInterval(() => {
-      setBlinking(true);
-      blinkTimeout = window.setTimeout(() => setBlinking(false), 140);
-    }, 3800);
-    return () => {
-      window.clearInterval(interval);
-      if (blinkTimeout !== null) window.clearTimeout(blinkTimeout);
-    };
-  }, []);
-
   const activeText = merchantNote ?? shop.greeting;
+  const protagonistPortraitSrc = useMemo(() => getProtagonistDialogueFrames().closed, []);
 
   // Typewriter reveal synchronized with the spoken line duration
   useEffect(() => {
@@ -464,22 +451,22 @@ export function ShopModal({
           </div>
         </motion.div>
 
-        {/* RIGHT SIDE: Silent Protagonist Portrait placed cleanly beside the box */}
+        {/* RIGHT SIDE: Listening Neutral Protagonist Portrait placed cleanly beside the box */}
         <motion.div
           initial={{ x: 28, opacity: 0 }}
           animate={{ x: 0, opacity: 1 }}
           transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
           className="relative hidden shrink-0 select-none sm:block"
         >
-          <img
-            src={blinking ? protagFrames.blink : protagFrames.idle}
-            alt="Investigador"
-            draggable={false}
-            style={{ imageRendering: 'pixelated' }}
-            className={`object-contain object-bottom brightness-90 drop-shadow-[0_12px_20px_rgba(0,0,0,0.85)] ${
-              compact ? 'h-32 w-28' : 'h-48 w-40 sm:h-58 sm:w-48'
-            }`}
-          />
+          <div className={`relative -scale-x-100 ${compact ? 'h-36 w-36' : 'h-48 w-48 sm:h-64 sm:w-64'}`}>
+            <img
+              src={protagonistPortraitSrc}
+              alt="Investigador"
+              draggable={false}
+              style={{ imageRendering: 'auto' }}
+              className="h-full w-full object-contain object-bottom brightness-90 drop-shadow-[0_12px_20px_rgba(0,0,0,0.85)]"
+            />
+          </div>
         </motion.div>
       </div>
     </div>

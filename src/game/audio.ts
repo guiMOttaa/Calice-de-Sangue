@@ -30,6 +30,7 @@ export const NPC_VOICE_CLIPS: VoiceClipSpec[] = [
 const USER_VOICE_URL = '/assets/aistudio/Grava__o_97704bb7.m4a';
 const WAKE_AUDIO_URL = '/assets/aistudio/1127__1__45f89282.MP3';
 const TV_NEWS_AUDIO_URL = '/assets/aistudio/tv_fa2ac788.MP3';
+const ABANDONED_MANOR_MUSIC_URL = '/assets/aistudio/som_da_casa_abandonada_d6dcabf8.mpeg';
 
 export const STUDY_LOCKED_DOOR_VOICE_CLIP = {
   url: '/assets/aistudio/Porta_sema_chave_bdbc265a.m4a',
@@ -146,6 +147,9 @@ class SoundEngine {
   private plazaAmbienceNodes: AudioNode[] = [];
   private plazaAmbienceTimers: number[] = [];
   private plazaAmbienceRunning = false;
+  private abandonedManorAudioEl: HTMLAudioElement | null = null;
+  private abandonedManorFadeTimer: number | null = null;
+  private abandonedManorRunning = false;
   private stepToggle = false;
 
   private brownNoiseBuffer: AudioBuffer | null = null;
@@ -292,6 +296,7 @@ class SoundEngine {
       }
     }
     this.updateTvAudioLevels();
+    this.updateAbandonedManorAudioLevel();
   }
 
   public syncMediaElement(audio: HTMLAudioElement | null, forceMono = this.monoAudio): void {
@@ -348,6 +353,7 @@ class SoundEngine {
       this.stopCutsceneEntityDrone();
     }
     this.updateTvAudioLevels();
+    this.updateAbandonedManorAudioLevel();
   }
 
   public toggleMute(): boolean {
@@ -706,6 +712,11 @@ class SoundEngine {
     this.stopCutsceneEntityDrone();
     this.stopTvAudio();
     this.stopPlazaAmbience();
+    this.stopAbandonedManorMusic();
+    this.stopStudyAmbienceOnly();
+  }
+
+  private stopStudyAmbienceOnly(): void {
     if (!this.ambienceRunning) return;
     this.ambienceTimers.forEach((id) => window.clearInterval(id));
     this.ambienceTimers = [];
@@ -724,7 +735,98 @@ class SoundEngine {
     this.ambienceRunning = false;
   }
 
+  private getAbandonedManorTargetVolume(): number {
+    return this.muted ? 0 : Math.min(1, 0.18 * this.musicVolume);
+  }
+
+  private updateAbandonedManorAudioLevel(): void {
+    if (!this.abandonedManorAudioEl) return;
+    if (this.abandonedManorRunning) {
+      this.syncMediaElement(this.abandonedManorAudioEl);
+      if (this.abandonedManorFadeTimer === null) {
+        this.abandonedManorAudioEl.volume = this.getAbandonedManorTargetVolume();
+      }
+    }
+  }
+
+  public startAbandonedManorMusic(): void {
+    if (typeof window === 'undefined' || typeof Audio === 'undefined') return;
+    this.stopPlazaAmbience();
+    this.stopStudyAmbienceOnly();
+
+    if (this.abandonedManorRunning && this.abandonedManorAudioEl) {
+      this.syncMediaElement(this.abandonedManorAudioEl);
+      if (this.abandonedManorFadeTimer === null) {
+        this.abandonedManorAudioEl.volume = this.getAbandonedManorTargetVolume();
+      }
+      if (this.abandonedManorAudioEl.paused) {
+        void this.abandonedManorAudioEl.play().catch(() => {});
+      }
+      return;
+    }
+
+    if (this.abandonedManorFadeTimer !== null) {
+      window.clearInterval(this.abandonedManorFadeTimer);
+      this.abandonedManorFadeTimer = null;
+    }
+
+    let audio = this.abandonedManorAudioEl;
+    if (!audio) {
+      audio = new Audio(ABANDONED_MANOR_MUSIC_URL);
+      audio.loop = true;
+      audio.preload = 'auto';
+      this.abandonedManorAudioEl = audio;
+    }
+
+    audio.loop = true;
+    audio.currentTime = 0;
+    audio.volume = 0;
+    this.abandonedManorRunning = true;
+    this.syncMediaElement(audio);
+
+    void audio.play().catch(() => {});
+
+    const fadeStart = performance.now();
+    const fadeDurationMs = 650;
+    this.abandonedManorFadeTimer = window.setInterval(() => {
+      if (!this.abandonedManorRunning || !this.abandonedManorAudioEl) {
+        if (this.abandonedManorFadeTimer !== null) {
+          window.clearInterval(this.abandonedManorFadeTimer);
+          this.abandonedManorFadeTimer = null;
+        }
+        return;
+      }
+      const p = Math.min(1, (performance.now() - fadeStart) / fadeDurationMs);
+      this.abandonedManorAudioEl.volume = this.getAbandonedManorTargetVolume() * p;
+      if (p >= 1) {
+        if (this.abandonedManorFadeTimer !== null) {
+          window.clearInterval(this.abandonedManorFadeTimer);
+          this.abandonedManorFadeTimer = null;
+        }
+      }
+    }, 30);
+  }
+
+  public stopAbandonedManorMusic(): void {
+    this.abandonedManorRunning = false;
+    if (this.abandonedManorFadeTimer !== null) {
+      window.clearInterval(this.abandonedManorFadeTimer);
+      this.abandonedManorFadeTimer = null;
+    }
+    const audio = this.abandonedManorAudioEl;
+    if (audio) {
+      try {
+        audio.pause();
+        audio.currentTime = 0;
+        audio.volume = 0;
+      } catch {
+        // Ignore cleanup errors
+      }
+    }
+  }
+
   public startPlazaAmbience(): void {
+    this.stopAbandonedManorMusic();
     const ctx = this.ensureContext();
     if (!ctx) return;
     if (this.plazaAmbienceRunning) return;

@@ -94,16 +94,15 @@ export const CASTLE_HALL_WING_EXITS: CastleHallWingExitDef[] = [
   {
     id: 'castle_hall_exit_east',
     dir: 'east',
-    label: 'Ala Leste do Castelo',
+    label: 'Mausoléu do Castelo',
     chevronLx: 940,
     chevronLy: 298,
     triggerMinLx: 930,
     triggerMaxLx: 960,
     triggerMinLy: 220,
     triggerMaxLy: 376,
-    targetZone: null,
-    lockedNotice:
-      'Corredor da Ala Leste do Castelo — esta passagem levará às salas da ala leste em breve.',
+    targetZone: 'castle_mausoleum',
+    lockedNotice: 'Passagem da Ala Leste — escadaria para o Mausoléu do Castelo.',
   },
 ];
 

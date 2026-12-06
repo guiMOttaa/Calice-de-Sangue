@@ -1,6 +1,6 @@
 import houseEastManorBasementImgUrl from '../assets/images/abandoned_manor_basement_v6_empty_left.jpg';
-import houseEastManorF1ImgUrl from '../assets/images/abandoned_manor_f1_v7_scaled.jpg';
-import houseEastManorF2ImgUrl from '../assets/images/abandoned_manor_f2_v2_scaled.jpg';
+import houseEastManorF1ImgUrl from '../assets/images/abandoned_manor_f1_v8_scaled.jpg';
+import houseEastManorF2ImgUrl from '../assets/images/abandoned_manor_f2_v3_scaled.jpg';
 import houseEastSimpleImgUrl from '../assets/images/east_simple_house_1796307418715.jpg';
 import houseCottageImgUrl from '../assets/images/house_west_1_open_door_1796308576426.jpg';
 import houseCottageUpstairsImgUrl from '../assets/images/medieval_cottage_upstairs_1796274473539.jpg';
@@ -79,6 +79,14 @@ export function isHouseInteriorZone(zone: ZoneId): zone is HouseInteriorId {
     zone === 'house_west_3_f2' ||
     zone === 'house_west_4' ||
     zone === 'house_east_1' ||
+    zone === 'house_east_manor_f1' ||
+    zone === 'house_east_manor_f2' ||
+    zone === 'house_east_manor_basement'
+  );
+}
+
+export function isAbandonedManorZone(zone: ZoneId): boolean {
+  return (
     zone === 'house_east_manor_f1' ||
     zone === 'house_east_manor_f2' ||
     zone === 'house_east_manor_basement'
@@ -1589,34 +1597,89 @@ export const HOUSE_INTERIOR_DEFS: Record<HouseInteriorId, HouseInteriorDef> = {
       // Interior vertical partition walls (wide open doorways at south end of both walls!)
       { x: 688, y: 120, w: 60, h: 604 },
       { x: 1174, y: 120, w: 56, h: 604 },
-      // Left Wing (Abandoned Banquet Dining Hall — rescaled proportional furniture)
+      // Left Wing (Abandoned Banquet Dining Hall — balanced 0.80x hero-proportional furniture)
       { x: 336, y: 340, w: 192, h: 64 }, // Cold unlit stone fireplace hearth
-      { x: 158, y: 452, w: 40, h: 108 }, // Far-left sideboard table
-      { x: 386, y: 530, w: 98, h: 136 }, // Dusty oak banquet table & dining chairs
+      { x: 160, y: 444, w: 42, h: 123 }, // Far-left sideboard table
+      { x: 383, y: 498, w: 96, h: 181 }, // Dusty oak banquet table
+      { x: 332, y: 525, w: 45, h: 42 }, // Upper-left dining chair
+      { x: 327, y: 613, w: 44, h: 40 }, // Lower-left dining chair
+      { x: 492, y: 521, w: 47, h: 40 }, // Upper-right dining chair
+      { x: 486, y: 621, w: 48, h: 39 }, // Lower-right broken dining chair
       // Center Grand Foyer (Grand Central Staircase railings + dark back arch)
       { x: 836, y: 236, w: 64, h: 266 },
       { x: 1020, y: 236, w: 64, h: 266 },
       { x: 890, y: 120, w: 140, h: 226 },
       // Right Wing (Neglected Library & Corner Sunken Basement Descent)
-      { x: 1296, y: 314, w: 104, h: 60 }, // North-left bookshelf
-      { x: 1450, y: 342, w: 64, h: 42 }, // Center iron chest under window
-      { x: 1582, y: 314, w: 102, h: 60 }, // North-right bookshelf
-      { x: 1312, y: 486, w: 94, h: 74 }, // Sheet-draped armchair
-      { x: 1536, y: 454, w: 126, h: 84 }, // Sheet-draped sofa
+      { x: 1290, y: 323, w: 117, h: 63 }, // North-left bookshelf
+      { x: 1447, y: 344, w: 70, h: 41 }, // Center iron chest under window
+      { x: 1573, y: 323, w: 117, h: 63 }, // North-right bookshelf
+      { x: 1303, y: 492, w: 113, h: 77 }, // Sheet-draped armchair
+      { x: 1523, y: 458, w: 154, h: 84 }, // Sheet-draped sofa
       // Recessed corner stone basement stairwell north wooden railing & deep shadow drop (leaves left entry steps WIDE OPEN!)
       { x: 1436, y: 656, w: 324, h: 68 },
       { x: 1556, y: 724, w: 204, h: 142 },
     ],
     occluders: [
-      // Dusty oak banquet table silhouette
+      // Far-left sideboard table
+      {
+        id: 'manor_f1_sideboard',
+        sortLocalY: 572,
+        localPoly: [
+          [158, 421],
+          [205, 421],
+          [205, 572],
+          [158, 572],
+        ],
+      },
+      // Dusty oak banquet table & dining chairs silhouettes
       {
         id: 'manor_f1_banquet_table',
-        sortLocalY: 668,
+        sortLocalY: 684,
         localPoly: [
-          [386, 512],
-          [484, 512],
-          [484, 672],
-          [386, 672],
+          [380, 468],
+          [483, 468],
+          [483, 687],
+          [380, 687],
+        ],
+      },
+      {
+        id: 'manor_f1_chair_ul',
+        sortLocalY: 568,
+        localPoly: [
+          [329, 485],
+          [380, 485],
+          [380, 570],
+          [329, 570],
+        ],
+      },
+      {
+        id: 'manor_f1_chair_ll',
+        sortLocalY: 655,
+        localPoly: [
+          [324, 577],
+          [374, 577],
+          [374, 657],
+          [324, 657],
+        ],
+      },
+      {
+        id: 'manor_f1_chair_ur',
+        sortLocalY: 562,
+        localPoly: [
+          [491, 479],
+          [542, 479],
+          [542, 564],
+          [491, 564],
+        ],
+      },
+      {
+        id: 'manor_f1_chair_lr',
+        sortLocalY: 661,
+        localPoly: [
+          [484, 599],
+          [537, 599],
+          [537, 663],
+          [484, 663],
         ],
       },
       // Grand staircase front wooden banister posts
@@ -1643,26 +1706,35 @@ export const HOUSE_INTERIOR_DEFS: Record<HouseInteriorId, HouseInteriorDef> = {
       // Sheet-draped armchair & sofa silhouettes
       {
         id: 'manor_f1_draped_chair',
-        sortLocalY: 562,
+        sortLocalY: 572,
         localPoly: [
-          [1316, 448],
-          [1398, 448],
-          [1412, 502],
-          [1410, 564],
-          [1306, 564],
-          [1308, 502],
+          [1351, 438],
+          [1381, 441],
+          [1396, 481],
+          [1423, 497],
+          [1427, 544],
+          [1396, 561],
+          [1362, 576],
+          [1326, 570],
+          [1295, 555],
+          [1296, 480],
+          [1326, 458],
         ],
       },
       {
         id: 'manor_f1_draped_sofa',
-        sortLocalY: 538,
+        sortLocalY: 548,
         localPoly: [
-          [1540, 420],
-          [1648, 430],
-          [1666, 496],
-          [1658, 542],
-          [1532, 534],
-          [1532, 478],
+          [1559, 402],
+          [1585, 405],
+          [1637, 432],
+          [1682, 447],
+          [1685, 528],
+          [1642, 553],
+          [1588, 536],
+          [1545, 517],
+          [1517, 503],
+          [1521, 450],
         ],
       },
       // Recessed corner basement stairwell front wooden banister
@@ -1789,10 +1861,10 @@ export const HOUSE_INTERIOR_DEFS: Record<HouseInteriorId, HouseInteriorDef> = {
       { localX: 1104, localY: 166, radius: 130, alpha: 0.24, kind: 'moonlight' },
       { localX: 506, localY: 244, radius: 120, alpha: 0.22, kind: 'moonlight' },
       { localX: 1492, localY: 244, radius: 120, alpha: 0.22, kind: 'moonlight' },
-      // Subtle dim candle flickers aligned to rescaled bedroom furniture
-      { localX: 190, localY: 415, radius: 52, alpha: 0.22, kind: 'candle' },
-      { localX: 215, localY: 748, radius: 48, alpha: 0.2, kind: 'candle' },
-      { localX: 667, localY: 472, radius: 48, alpha: 0.2, kind: 'candle' },
+      // Subtle dim candle flickers aligned to balanced 0.80x bedroom furniture
+      { localX: 192, localY: 425, radius: 52, alpha: 0.24, kind: 'candle' },
+      { localX: 208, localY: 734, radius: 52, alpha: 0.22, kind: 'candle' },
+      { localX: 673, localY: 448, radius: 48, alpha: 0.22, kind: 'candle' },
     ],
     localColliders: [
       // Exterior cutaway walls defining the massive 3-wing 2nd floor
@@ -1803,37 +1875,90 @@ export const HOUSE_INTERIOR_DEFS: Record<HouseInteriorId, HouseInteriorDef> = {
       // Interior partition walls (wide open doorways at south end of both walls!)
       { x: 688, y: 120, w: 60, h: 604 },
       { x: 1174, y: 120, w: 56, h: 604 },
-      // Left Wing (Abandoned Master Bedroom — rescaled proportional furniture)
-      { x: 164, y: 274, w: 204, h: 204 }, // Four-poster canopy bed, bench & nightstand
-      { x: 562, y: 312, w: 84, h: 66 }, // Dusty oak wardrobe
-      { x: 652, y: 476, w: 38, h: 90 }, // Candle console table
-      { x: 164, y: 742, w: 98, h: 62 }, // Lower-left candle bench
+      // Left Wing (Abandoned Master Bedroom — balanced 0.78x hero-proportional furniture)
+      { x: 163, y: 292, w: 224, h: 200 }, // Four-poster canopy bed body
+      { x: 163, y: 447, w: 57, h: 57 }, // Bedside nightstand
+      { x: 350, y: 423, w: 59, h: 61 }, // Bed footstool bench
+      { x: 560, y: 324, w: 89, h: 64 }, // Dusty oak wardrobe
+      { x: 650, y: 483, w: 41, h: 87 }, // East candle console table
+      { x: 163, y: 747, w: 107, h: 59 }, // Lower-left candle bench
       // Center Gallery (Grand Staircase railings & upper alcove wall)
       { x: 836, y: 236, w: 64, h: 266 },
       { x: 1020, y: 236, w: 64, h: 266 },
       { x: 890, y: 120, w: 140, h: 224 },
-      // Right Wing (Abandoned Archive & Study — rescaled proportional furniture)
-      { x: 1296, y: 314, w: 104, h: 60 }, // North-left bookcase
-      { x: 1450, y: 342, w: 64, h: 42 }, // Center iron chest
-      { x: 1582, y: 314, w: 102, h: 60 }, // North-right bookcase
-      { x: 1312, y: 480, w: 94, h: 74 }, // Sheet-draped armchair
-      { x: 1536, y: 448, w: 126, h: 84 }, // Sheet-draped sofa
-      { x: 1666, y: 622, w: 92, h: 114 }, // Writing desk & wooden chair
-      { x: 1256, y: 814, w: 66, h: 52 }, // South chest 1
-      { x: 1378, y: 816, w: 66, h: 50 }, // South chest 2
-      { x: 1548, y: 820, w: 66, h: 46 }, // South chest 3
-      { x: 1672, y: 804, w: 72, h: 62 }, // South chest 4
+      // Right Wing (Abandoned Archive & Study — balanced 0.80x hero-proportional furniture)
+      { x: 1290, y: 323, w: 117, h: 63 }, // North-left bookcase
+      { x: 1447, y: 344, w: 70, h: 41 }, // Center iron chest
+      { x: 1573, y: 323, w: 117, h: 63 }, // North-right bookcase
+      { x: 1303, y: 489, w: 113, h: 77 }, // Sheet-draped armchair
+      { x: 1523, y: 455, w: 154, h: 84 }, // Sheet-draped sofa
+      { x: 1625, y: 647, w: 53, h: 56 }, // Archive wooden chair
+      { x: 1684, y: 628, w: 72, h: 107 }, // Archive writing desk
+      { x: 1252, y: 806, w: 80, h: 62 }, // South chest 1
+      { x: 1375, y: 812, w: 76, h: 56 }, // South chest 2
+      { x: 1540, y: 816, w: 78, h: 52 }, // South chest 3
+      { x: 1660, y: 798, w: 84, h: 70 }, // South chest 4
     ],
     occluders: [
-      // Canopy bed draped front canopy & wooden posts
+      // Canopy bed draped front canopy, wooden posts, nightstand & footstool
       {
         id: 'manor_f2_canopy_bed',
-        sortLocalY: 478,
+        sortLocalY: 494,
         localPoly: [
-          [164, 244],
-          [372, 244],
-          [372, 482],
-          [164, 482],
+          [169, 217],
+          [393, 217],
+          [393, 496],
+          [169, 496],
+        ],
+      },
+      {
+        id: 'manor_f2_nightstand',
+        sortLocalY: 505,
+        localPoly: [
+          [161, 417],
+          [222, 417],
+          [222, 507],
+          [161, 507],
+        ],
+      },
+      {
+        id: 'manor_f2_bed_bench',
+        sortLocalY: 485,
+        localPoly: [
+          [347, 404],
+          [412, 404],
+          [412, 487],
+          [347, 487],
+        ],
+      },
+      {
+        id: 'manor_f2_wardrobe',
+        sortLocalY: 388,
+        localPoly: [
+          [557, 245],
+          [653, 245],
+          [653, 390],
+          [557, 390],
+        ],
+      },
+      {
+        id: 'manor_f2_east_console',
+        sortLocalY: 571,
+        localPoly: [
+          [649, 445],
+          [693, 445],
+          [693, 573],
+          [649, 573],
+        ],
+      },
+      {
+        id: 'manor_f2_lower_table',
+        sortLocalY: 804,
+        localPoly: [
+          [163, 723],
+          [274, 723],
+          [274, 806],
+          [163, 806],
         ],
       },
       // Grand staircase front banister railings
@@ -1860,26 +1985,56 @@ export const HOUSE_INTERIOR_DEFS: Record<HouseInteriorId, HouseInteriorDef> = {
       // Sheet-draped armchair & sofa
       {
         id: 'manor_f2_draped_chair',
-        sortLocalY: 556,
+        sortLocalY: 569,
         localPoly: [
-          [1316, 442],
-          [1398, 442],
-          [1412, 496],
-          [1410, 558],
-          [1306, 558],
-          [1308, 496],
+          [1351, 435],
+          [1381, 438],
+          [1396, 478],
+          [1423, 494],
+          [1427, 541],
+          [1396, 558],
+          [1362, 573],
+          [1326, 567],
+          [1295, 552],
+          [1296, 477],
+          [1326, 455],
         ],
       },
       {
         id: 'manor_f2_draped_sofa',
-        sortLocalY: 534,
+        sortLocalY: 545,
         localPoly: [
-          [1540, 414],
-          [1648, 424],
-          [1666, 490],
-          [1658, 536],
-          [1532, 528],
-          [1532, 472],
+          [1559, 399],
+          [1585, 402],
+          [1637, 429],
+          [1682, 444],
+          [1685, 525],
+          [1642, 550],
+          [1588, 533],
+          [1545, 514],
+          [1517, 500],
+          [1521, 447],
+        ],
+      },
+      // Archive wooden chair & writing desk
+      {
+        id: 'manor_f2_archive_chair',
+        sortLocalY: 704,
+        localPoly: [
+          [1622, 614],
+          [1679, 614],
+          [1679, 706],
+          [1622, 706],
+        ],
+      },
+      {
+        id: 'manor_f2_archive_desk',
+        sortLocalY: 736,
+        localPoly: [
+          [1683, 607],
+          [1758, 607],
+          [1758, 738],
+          [1683, 738],
         ],
       },
     ],
@@ -1896,10 +2051,10 @@ export const HOUSE_INTERIOR_DEFS: Record<HouseInteriorId, HouseInteriorDef> = {
       {
         id: 'house_east_manor_f2_bed',
         label: 'Examinar o Quarto Principal',
-        localX: 296,
-        localY: 500,
-        radius: 84,
-        hitBox: { x: 164, y: 244, w: 208, h: 238 },
+        localX: 304,
+        localY: 512,
+        radius: 90,
+        hitBox: { x: 162, y: 217, w: 250, h: 290 },
         kind: 'examine',
         examineText:
           'Cortinas azuis rasgadas pendem do dossel empoeirado. Os antigos senhores desta mansão partiram às pressas.',
@@ -1907,10 +2062,10 @@ export const HOUSE_INTERIOR_DEFS: Record<HouseInteriorId, HouseInteriorDef> = {
       {
         id: 'house_east_manor_f2_archive_desk',
         label: 'Examinar os Papéis do Arquivo',
-        localX: 1644,
-        localY: 678,
-        radius: 76,
-        hitBox: { x: 1628, y: 616, w: 130, h: 124 },
+        localX: 1648,
+        localY: 672,
+        radius: 82,
+        hitBox: { x: 1622, y: 607, w: 136, h: 131 },
         kind: 'examine',
         examineText:
           'Cartas antigas, baús trancados e móveis cobertos por lençóis aguardam no silêncio deste segundo andar.',

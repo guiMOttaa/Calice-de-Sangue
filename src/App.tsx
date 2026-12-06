@@ -20,7 +20,7 @@ import { soundEngine } from './game/audio';
 import { initRusticCursors } from './game/cursor';
 import { GameEngine, HAND_SLOT_COUNT, HudSnapshot, MAX_BAG_SLOTS } from './game/engine';
 import { gamepadManager, useInputPromptContext } from './game/gamepad';
-import { isHouseInteriorZone } from './game/houseData';
+import { isAbandonedManorZone, isHouseInteriorZone } from './game/houseData';
 import { preloadPlazaAssets } from './game/plazaRenderer';
 import { loadSavedGame, writeSavedGame } from './game/save';
 import {
@@ -252,7 +252,9 @@ export default function App() {
     soundEngine.playUiClick();
     soundEngine.applySettings(settings);
     soundEngine.stopAmbience();
-    if (
+    if (isAbandonedManorZone(save.progress.currentZone)) {
+      soundEngine.startAbandonedManorMusic();
+    } else if (
       save.progress.currentZone === 'plaza' ||
       save.progress.currentZone === 'west_street' ||
       save.progress.currentZone === 'west_street_2' ||
@@ -260,6 +262,7 @@ export default function App() {
       save.progress.currentZone === 'castle_bridge' ||
       save.progress.currentZone === 'castle_courtyard' ||
       save.progress.currentZone === 'castle_hall' ||
+      save.progress.currentZone === 'castle_mausoleum' ||
       isHouseInteriorZone(save.progress.currentZone)
     ) {
       soundEngine.startPlazaAmbience();

@@ -31,6 +31,7 @@ export type ZoneId =
   | 'castle_bridge'
   | 'castle_courtyard'
   | 'castle_hall'
+  | 'castle_mausoleum'
   | HouseInteriorId;
 
 export type KeySpotId =
@@ -170,6 +171,8 @@ export interface Interactable {
     | 'house_stairs'
     | 'castle_guard'
     | 'castle_hall_exit'
+    | 'mausoleum_prisoner'
+    | 'mausoleum_exit'
     | 'tape_player_pickup';
   /** Optional world coordinates for the floating interaction button so it never obstructs NPC faces */
   cueX?: number;
@@ -279,6 +282,7 @@ export type PlazaExitDestination =
   | 'castle_bridge'
   | 'castle_courtyard'
   | 'castle_hall'
+  | 'castle_mausoleum'
   | 'plaza'
   | 'preview_east';
 
@@ -446,6 +450,8 @@ export interface LevelProgress {
   scribeSecretCompleted: boolean;
 }
 
+export type ProtagonistEmotion = 'neutral' | 'annoyed' | 'worried' | 'angry';
+
 export interface DialogueState {
   active: boolean;
   speakerId: 'npc_watcher' | 'shop_books' | 'protagonist';
@@ -455,6 +461,7 @@ export interface DialogueState {
   text: string;
   isSpeaking: boolean;
   protagonistReaction: string;
+  protagonistEmotion?: ProtagonistEmotion;
 }
 
 export type TvLightSurgePhase = 'none' | 'flickering' | 'blackout' | 'recovering';

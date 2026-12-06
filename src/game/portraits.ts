@@ -1,4 +1,68 @@
-import { PlazaShopId } from './types';
+import { PlazaShopId, ProtagonistEmotion } from './types';
+
+export const PROTAGONIST_DIALOGUE_FRAMES: NpcPortraitFrames = {
+  closed: '/assets/aistudio/image_055c54f6.png',
+  halfOpen: '/assets/aistudio/image_01227af5.png',
+  open: '/assets/aistudio/image_853e0d01.png',
+};
+
+export const PROTAGONIST_EMOTION_PORTRAITS: Record<ProtagonistEmotion, string> = {
+  neutral: PROTAGONIST_DIALOGUE_FRAMES.closed,
+  annoyed: PROTAGONIST_DIALOGUE_FRAMES.closed,
+  worried: PROTAGONIST_DIALOGUE_FRAMES.closed,
+  angry: PROTAGONIST_DIALOGUE_FRAMES.closed,
+};
+
+let protagonistPortraitPreloaded = false;
+
+export function preloadProtagonistEmotionPortraits(): void {
+  if (protagonistPortraitPreloaded || typeof Image === 'undefined') return;
+  protagonistPortraitPreloaded = true;
+  for (const url of Object.values(PROTAGONIST_DIALOGUE_FRAMES)) {
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = url;
+    if (typeof img.decode === 'function') {
+      void img.decode().catch(() => {});
+    }
+  }
+}
+
+export function loadProtagonistEmotionFrames(): Promise<Record<
+  ProtagonistEmotion,
+  NpcPortraitFrames
+> | null> {
+  preloadProtagonistEmotionPortraits();
+  return Promise.resolve({
+    neutral: PROTAGONIST_DIALOGUE_FRAMES,
+    annoyed: PROTAGONIST_DIALOGUE_FRAMES,
+    worried: PROTAGONIST_DIALOGUE_FRAMES,
+    angry: PROTAGONIST_DIALOGUE_FRAMES,
+  });
+}
+
+export function getProtagonistDialogueFrames(): NpcPortraitFrames {
+  return PROTAGONIST_DIALOGUE_FRAMES;
+}
+
+export function getProtagonistEmotionFrames(
+  _emotion: ProtagonistEmotion = 'neutral'
+): NpcPortraitFrames {
+  return PROTAGONIST_DIALOGUE_FRAMES;
+}
+
+export function getProtagonistEmotionPortrait(
+  _emotion: ProtagonistEmotion = 'neutral'
+): string {
+  return PROTAGONIST_DIALOGUE_FRAMES.closed;
+}
+
+export function inferProtagonistEmotion(
+  _text: string,
+  _reaction?: string
+): ProtagonistEmotion {
+  return 'neutral';
+}
 
 export interface NpcPortraitFrames {
   closed: string;
