@@ -1261,6 +1261,51 @@ class SoundEngine {
     });
   }
 
+  /** Heavy wood shudder + metallic brass ring/deadbolt clank for locked castle doors (no voice) */
+  public playCastleDoorLockedRattle(isHeavy = false): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const out = this.getOutputDestination(ctx);
+
+    const offsets = [0, 0.13];
+    offsets.forEach((offset, idx) => {
+      // Dull heavy wood thud against the frame
+      const thud = ctx.createOscillator();
+      const thudGain = ctx.createGain();
+      thud.type = 'sine';
+      const startFreq = isHeavy ? (idx === 0 ? 96 : 86) : idx === 0 ? 124 : 112;
+      const endFreq = isHeavy ? 36 : 46;
+      thud.frequency.setValueAtTime(startFreq, now + offset);
+      thud.frequency.exponentialRampToValueAtTime(endFreq, now + offset + 0.085);
+      thudGain.gain.setValueAtTime(isHeavy ? 0.17 : 0.14, now + offset);
+      thudGain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.095);
+      thud.connect(thudGain);
+      thudGain.connect(out);
+      thud.start(now + offset);
+      thud.stop(now + offset + 0.1);
+
+      // Metallic brass ring / bolt clank
+      const clank = ctx.createOscillator();
+      const clankFilter = ctx.createBiquadFilter();
+      const clankGain = ctx.createGain();
+      clank.type = 'triangle';
+      const baseMetal = isHeavy ? 640 : 760;
+      clank.frequency.setValueAtTime(baseMetal + idx * 70, now + offset + 0.014);
+      clank.frequency.exponentialRampToValueAtTime(baseMetal * 0.45, now + offset + 0.075);
+      clankFilter.type = 'bandpass';
+      clankFilter.frequency.value = isHeavy ? 980 : 1220;
+      clankFilter.Q.value = 4.2;
+      clankGain.gain.setValueAtTime(0.065, now + offset + 0.014);
+      clankGain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.085);
+      clank.connect(clankFilter);
+      clankFilter.connect(clankGain);
+      clankGain.connect(out);
+      clank.start(now + offset + 0.014);
+      clank.stop(now + offset + 0.09);
+    });
+  }
+
   public playDoorUnlock(): void {
     const ctx = this.ensureContext();
     if (!ctx) return;

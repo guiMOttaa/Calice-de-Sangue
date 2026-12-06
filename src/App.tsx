@@ -263,6 +263,7 @@ export default function App() {
       save.progress.currentZone === 'castle_courtyard' ||
       save.progress.currentZone === 'castle_hall' ||
       save.progress.currentZone === 'castle_mausoleum' ||
+      save.progress.currentZone === 'castle_west_corridor' ||
       isHouseInteriorZone(save.progress.currentZone)
     ) {
       soundEngine.startPlazaAmbience();

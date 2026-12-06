@@ -32,6 +32,7 @@ export type ZoneId =
   | 'castle_courtyard'
   | 'castle_hall'
   | 'castle_mausoleum'
+  | 'castle_west_corridor'
   | HouseInteriorId;
 
 export type KeySpotId =
@@ -173,6 +174,8 @@ export interface Interactable {
     | 'castle_hall_exit'
     | 'mausoleum_prisoner'
     | 'mausoleum_exit'
+    | 'west_corridor_door'
+    | 'west_corridor_exit'
     | 'tape_player_pickup';
   /** Optional world coordinates for the floating interaction button so it never obstructs NPC faces */
   cueX?: number;
@@ -283,6 +286,7 @@ export type PlazaExitDestination =
   | 'castle_courtyard'
   | 'castle_hall'
   | 'castle_mausoleum'
+  | 'castle_west_corridor'
   | 'plaza'
   | 'preview_east';
 

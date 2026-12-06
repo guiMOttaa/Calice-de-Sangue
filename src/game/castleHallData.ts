@@ -80,16 +80,15 @@ export const CASTLE_HALL_WING_EXITS: CastleHallWingExitDef[] = [
   {
     id: 'castle_hall_exit_west',
     dir: 'west',
-    label: 'Ala Oeste do Castelo',
+    label: 'Corredor Oeste do Castelo',
     chevronLx: 20,
     chevronLy: 298,
     triggerMinLx: 0,
     triggerMaxLx: 30,
     triggerMinLy: 220,
     triggerMaxLy: 376,
-    targetZone: null,
-    lockedNotice:
-      'Corredor da Ala Oeste do Castelo — esta passagem levará às salas da ala oeste em breve.',
+    targetZone: 'castle_west_corridor',
+    lockedNotice: 'Passagem da Ala Oeste — Corredor Oeste do Castelo.',
   },
   {
     id: 'castle_hall_exit_east',
