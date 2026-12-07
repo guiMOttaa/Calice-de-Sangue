@@ -5,6 +5,8 @@ import { CastleMausoleumRuntimeState } from './castleMausoleumData';
 import { renderCastleMausoleumScene } from './castleMausoleumRenderer';
 import { CastleWestCorridorRuntimeState } from './castleWestCorridorData';
 import { renderCastleWestCorridorScene } from './castleWestCorridorRenderer';
+import { CastleThroneRoomRuntimeState } from './castleThroneRoomData';
+import { renderCastleThroneRoomScene } from './castleThroneRoomRenderer';
 import { renderCastleCourtyardScene } from './courtyardRenderer';
 import { isHouseInteriorZone } from './houseData';
 import { drawHouseDoorTransitionOverlay, renderHouseInteriorScene } from './houseRenderer';
@@ -17,6 +19,7 @@ import {
   renderWestStreet2Scene,
   renderWestStreetScene,
 } from './plazaRenderer';
+import { drawWestStreetCaptureFadeOverlay } from './westStreetCaptureRenderer';
 import { gamepadManager } from './gamepad';
 import { DEFAULT_KEY_BINDINGS, formatKeyCode } from './settings';
 import {
@@ -30,6 +33,7 @@ import {
 } from './sprites';
 import { getEnvironmentPatterns } from './textures';
 import {
+  DungeonCaptainCutsceneState,
   DustMote,
   FloorRegion,
   HouseDoorTransitionState,
@@ -49,6 +53,7 @@ import {
   SecondaryInteractTarget,
   Vec2,
   WallBlock,
+  WestStreetCaptureCutsceneState,
 } from './types';
 
 export interface RenderContext {
@@ -80,7 +85,69 @@ export interface RenderContext {
   castleHallState?: CastleHallRuntimeState;
   castleMausoleumState?: CastleMausoleumRuntimeState;
   castleWestCorridorState?: CastleWestCorridorRuntimeState;
+  castleThroneRoomState?: CastleThroneRoomRuntimeState;
+  westStreetCapture?: WestStreetCaptureCutsceneState;
+  dungeonCaptain?: DungeonCaptainCutsceneState;
   keyBindings?: KeyBindings;
+}
+
+function drawDungeonCaptainOverlay(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  dungeonCaptain?: DungeonCaptainCutsceneState
+): void {
+  if (!dungeonCaptain?.active) return;
+
+  // 1. Cinematic timelapse title card (upper-center so the player can clearly watch Lucas sitting in the cell)
+  if (dungeonCaptain.timelapseText && dungeonCaptain.timelapseAlpha > 0.01) {
+    const a = Math.max(0, Math.min(1, dungeonCaptain.timelapseAlpha));
+    ctx.save();
+
+    // Subtle atmospheric dusk veil without obscuring the dungeon scene
+    ctx.fillStyle = `rgba(5, 6, 12, ${0.32 * a})`;
+    ctx.fillRect(0, 0, width, height);
+
+    const cx = width * 0.5;
+    const cy = Math.max(76, Math.min(height * 0.21, 150));
+    const fontSize = Math.max(22, Math.min(38, Math.round(width * 0.032)));
+
+    // Soft dark radial halo behind text for crisp readability
+    const halo = ctx.createRadialGradient(cx, cy, 12, cx, cy, Math.max(180, width * 0.24));
+    halo.addColorStop(0, `rgba(4, 5, 10, ${0.72 * a})`);
+    halo.addColorStop(1, 'rgba(4, 5, 10, 0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(cx - 280, cy - 64, 560, 128);
+
+    // Ornamental golden hairline dividers
+    const ruleHalfW = Math.min(150, width * 0.16);
+    const ruleGrad = ctx.createLinearGradient(cx - ruleHalfW, cy, cx + ruleHalfW, cy);
+    ruleGrad.addColorStop(0, 'rgba(226, 180, 84, 0)');
+    ruleGrad.addColorStop(0.5, `rgba(226, 180, 84, ${0.75 * a})`);
+    ruleGrad.addColorStop(1, 'rgba(226, 180, 84, 0)');
+    ctx.fillStyle = ruleGrad;
+    ctx.fillRect(cx - ruleHalfW, cy - fontSize * 0.72, ruleHalfW * 2, 1.2);
+    ctx.fillRect(cx - ruleHalfW, cy + fontSize * 0.68, ruleHalfW * 2, 1.2);
+
+    // Primary timelapse label ("1 hora depois...", "2 horas depois...", "3 horas depois...")
+    ctx.font = `italic 600 ${fontSize}px Georgia, "Times New Roman", serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = `rgba(4, 4, 8, ${0.85 * a})`;
+    ctx.fillText(dungeonCaptain.timelapseText, cx + 1.5, cy + 2);
+    ctx.fillStyle = `rgba(246, 232, 200, ${0.96 * a})`;
+    ctx.fillText(dungeonCaptain.timelapseText, cx, cy);
+
+    ctx.restore();
+  }
+
+  // 2. Smooth pitch-black room-to-room transition fade during escort
+  if (dungeonCaptain.fadeAlpha > 0.01) {
+    ctx.save();
+    ctx.fillStyle = `rgba(4, 5, 9, ${Math.max(0, Math.min(1, dungeonCaptain.fadeAlpha))})`;
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+  }
 }
 
 function tracePolygon(ctx: CanvasRenderingContext2D, poly: Vec2[]): void {
@@ -127,6 +194,7 @@ export function renderScene(rc: RenderContext): void {
     progress.currentZone === 'castle_hall' ||
     progress.currentZone === 'castle_mausoleum' ||
     progress.currentZone === 'castle_west_corridor' ||
+    progress.currentZone === 'castle_throne_room' ||
     isHouseInteriorZone(progress.currentZone)
   ) {
     const plazaOrStreetParams = {
@@ -146,6 +214,8 @@ export function renderScene(rc: RenderContext): void {
       plazaArrival: rc.plazaArrival,
       plazaExit: rc.plazaExit,
       houseTransition: rc.houseTransition,
+      westStreetCapture: rc.westStreetCapture,
+      dungeonCaptain: rc.dungeonCaptain,
       keyBindings: rc.keyBindings ?? DEFAULT_KEY_BINDINGS,
       deps: {
         drawPixelPlayer,
@@ -179,12 +249,16 @@ export function renderScene(rc: RenderContext): void {
       renderCastleMausoleumScene(plazaOrStreetParams, rc.castleMausoleumState);
     } else if (progress.currentZone === 'castle_west_corridor') {
       renderCastleWestCorridorScene(plazaOrStreetParams, rc.castleWestCorridorState);
+    } else if (progress.currentZone === 'castle_throne_room') {
+      renderCastleThroneRoomScene(plazaOrStreetParams, rc.castleThroneRoomState);
     } else {
       renderPlazaScene(plazaOrStreetParams);
       drawGateFlashOverlay(ctx, width, height, progress);
     }
     drawPlazaExitOverlay(ctx, width, height, rc.plazaExit);
     drawHouseDoorTransitionOverlay(ctx, width, height, rc.houseTransition);
+    drawWestStreetCaptureFadeOverlay(ctx, width, height, rc.westStreetCapture);
+    drawDungeonCaptainOverlay(ctx, width, height, rc.dungeonCaptain);
     return;
   }
 

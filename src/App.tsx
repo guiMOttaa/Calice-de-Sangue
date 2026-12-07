@@ -264,6 +264,7 @@ export default function App() {
       save.progress.currentZone === 'castle_hall' ||
       save.progress.currentZone === 'castle_mausoleum' ||
       save.progress.currentZone === 'castle_west_corridor' ||
+      save.progress.currentZone === 'castle_throne_room' ||
       isHouseInteriorZone(save.progress.currentZone)
     ) {
       soundEngine.startPlazaAmbience();
@@ -328,6 +329,10 @@ export default function App() {
 
   const handleCloseDialogue = useCallback(() => {
     engineRef.current?.closeDialogue();
+  }, []);
+
+  const handleSelectDialogueChoice = useCallback((choiceId: string) => {
+    engineRef.current?.selectDialogueChoice(choiceId);
   }, []);
 
   const handleToggleInventory = useCallback(() => {
@@ -602,6 +607,7 @@ export default function App() {
               interactKey={settings.controls.interact}
               onAdvance={handleAdvanceDialogue}
               onClose={handleCloseDialogue}
+              onSelectChoice={handleSelectDialogueChoice}
             />
           )}
           {activeShop && !dialogue?.active && (

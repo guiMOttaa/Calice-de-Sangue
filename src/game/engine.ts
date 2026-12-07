@@ -2,6 +2,9 @@ import {
   BLACKSMITH_GREETING_CLIP,
   BLACKSMITH_IDLE_CLIPS,
   BLACKSMITH_PURCHASE_CLIPS,
+  DUNGEON_CAPTAIN_CLIPS,
+  DungeonDialogueClipKey,
+  KNIGHT_CAPTURE_CLIPS,
   NPC_VOICE_CLIPS,
   SCRIBE_GREETING_CLIP,
   SCRIBE_IDLE_CLIPS,
@@ -71,6 +74,10 @@ import {
   createInitialCastleMausoleumState,
   getCastleMausoleumColliders,
   getMausoleumStairCenterY,
+  getMausoleumStairFootY,
+  MAUSOLEUM_PLAYER_CELL,
+  setMausoleumPlayerCellDoor,
+  setMausoleumPlayerImprisoned,
   stepPlayerOnMausoleumStairs,
   updateCastleMausoleumState,
 } from './castleMausoleumData';
@@ -85,6 +92,10 @@ import {
   CASTLE_WEST_CORRIDOR_MAP_W,
   CASTLE_WEST_CORRIDOR_MAP_X,
   CASTLE_WEST_CORRIDOR_MAP_Y,
+  CASTLE_WEST_CORRIDOR_ROYAL_GATE_ENTRY_X,
+  CASTLE_WEST_CORRIDOR_ROYAL_GATE_ENTRY_Y,
+  CASTLE_WEST_CORRIDOR_ROYAL_GATE_SPAWN_X,
+  CASTLE_WEST_CORRIDOR_ROYAL_GATE_SPAWN_Y,
   CASTLE_WEST_CORRIDOR_SPAWN_X,
   CASTLE_WEST_CORRIDOR_SPAWN_Y,
   CastleWestCorridorRuntimeState,
@@ -92,11 +103,40 @@ import {
   createInitialCastleWestCorridorState,
   getCastleWestCorridorColliders,
   isWestCorridorDoorId,
+  setWestCorridorRoyalGateOpen,
   triggerWestCorridorDoorRattle,
   updateCastleWestCorridorState,
   WEST_CORRIDOR_DOORS,
+  WEST_CORRIDOR_MIN_LY,
+  WEST_CORRIDOR_ROYAL_DOOR,
 } from './castleWestCorridorData';
 import { preloadCastleWestCorridorAssets } from './castleWestCorridorRenderer';
+import {
+  buildCastleThroneRoomInteractables,
+  CASTLE_THRONE_ROOM_CENTER_X,
+  CASTLE_THRONE_ROOM_CENTER_Y,
+  CASTLE_THRONE_ROOM_ENTRY_X,
+  CASTLE_THRONE_ROOM_ENTRY_Y,
+  CASTLE_THRONE_ROOM_MAP_H,
+  CASTLE_THRONE_ROOM_MAP_W,
+  CASTLE_THRONE_ROOM_MAP_X,
+  CASTLE_THRONE_ROOM_MAP_Y,
+  CASTLE_THRONE_ROOM_SPAWN_X,
+  CASTLE_THRONE_ROOM_SPAWN_Y,
+  CastleThroneRoomRuntimeState,
+  clampCastleThroneRoomPlayerPosition,
+  createInitialCastleThroneRoomState,
+  getCastleThroneRoomColliders,
+  THRONE_CHAMPION_LINES,
+  THRONE_CHAMPION_LOCAL_X,
+  THRONE_CHAMPION_LOCAL_Y,
+  THRONE_CHAMPION_NAME,
+  THRONE_GUARD_LINES,
+  THRONE_KING_LINES,
+  THRONE_ROOM_GUARDS,
+  updateCastleThroneRoomState,
+} from './castleThroneRoomData';
+import { preloadCastleThroneRoomAssets } from './castleThroneRoomRenderer';
 import {
   CASTLE_BRIDGE_CENTER_X,
   CASTLE_BRIDGE_CENTER_Y,
@@ -168,13 +208,17 @@ import { preloadPlazaAssets } from './plazaRenderer';
 import {
   loadBlacksmithPortraitFrames,
   loadScribePortraitFrames,
+  preloadKnightPortraits,
   preloadProtagonistEmotionPortraits,
 } from './portraits';
 import { renderScene } from './renderer';
 import { DEFAULT_KEY_BINDINGS } from './settings';
 import {
   ActiveShopState,
+  CaptureKnightActor,
+  DialogueChoiceOption,
   DialogueState,
+  DungeonCaptainCutsceneState,
   DustMote,
   GamePhase,
   GameSaveData,
@@ -207,6 +251,7 @@ import {
   Segment,
   SubtitleCue,
   Vec2,
+  WestStreetCaptureCutsceneState,
   ZoneId,
 } from './types';
 import { computeVisibilityPolygon } from './visibility';
@@ -398,12 +443,17 @@ export class GameEngine {
     startY: 0,
     swapped: false,
   };
+  private westStreetCapture: WestStreetCaptureCutsceneState =
+    this.createEmptyWestStreetCapture();
+  private dungeonCaptain: DungeonCaptainCutsceneState = this.createEmptyDungeonCaptain();
   private zoneTransitionCooldown = 0;
   private castleHallState: CastleHallRuntimeState = createInitialCastleHallState();
   private castleMausoleumState: CastleMausoleumRuntimeState =
     createInitialCastleMausoleumState();
   private castleWestCorridorState: CastleWestCorridorRuntimeState =
     createInitialCastleWestCorridorState();
+  private castleThroneRoomState: CastleThroneRoomRuntimeState =
+    createInitialCastleThroneRoomState();
 
   constructor(canvas: HTMLCanvasElement, callbacks: EngineCallbacks) {
     this.canvas = canvas;
@@ -438,9 +488,13 @@ export class GameEngine {
     preloadPlazaAssets();
     preloadCastleMausoleumAssets();
     preloadCastleWestCorridorAssets();
+    preloadCastleThroneRoomAssets();
     void loadBlacksmithPortraitFrames();
     void loadScribePortraitFrames();
     preloadProtagonistEmotionPortraits();
+    soundEngine.prefetchKnightCaptureVoices();
+    soundEngine.prefetchDungeonCaptainVoices();
+    preloadKnightPortraits();
     this.unsubscribeGamepad = gamepadManager.subscribe(GAMEPAD_PRIORITY.GAMEPLAY, (ev) =>
       this.handleGamepadEvent(ev)
     );
@@ -529,6 +583,9 @@ export class GameEngine {
       npcSpeechBubble: null,
       npcSpeechTimer: 0,
       npcSpeechAnchor: null,
+      westStreetCaptureCompleted: false,
+      dungeonCaptainCutsceneCompleted: false,
+      interrogationBranch: null,
     };
   }
 
@@ -660,6 +717,8 @@ export class GameEngine {
       startY: 0,
       swapped: false,
     };
+    this.westStreetCapture = this.createEmptyWestStreetCapture();
+    this.dungeonCaptain = this.createEmptyDungeonCaptain();
     this.cameraX = 136;
     this.cameraY = 128;
     this.shakeTimer = 0;
@@ -668,6 +727,7 @@ export class GameEngine {
     this.castleHallState = createInitialCastleHallState();
     this.castleMausoleumState = createInitialCastleMausoleumState();
     this.castleWestCorridorState = createInitialCastleWestCorridorState();
+    this.castleThroneRoomState = createInitialCastleThroneRoomState();
     this.nearestInteractable = null;
     this.nearestSecondaryTarget = null;
     this.lastHudSignature = '';
@@ -704,14 +764,30 @@ export class GameEngine {
   public exportSaveData(): GameSaveData {
     const safeX = this.introCutscene.active
       ? DESK_STAND_X
-      : this.plazaArrival.active || this.plazaExit.active || this.isHouseTransitionBlockingInput()
-        ? PLAZA_SPAWN_X
-        : this.player.x;
+      : this.westStreetCapture.active
+        ? this.westStreetCapture.dungeonSwapped
+          ? CASTLE_MAUSOLEUM_MAP_X + MAUSOLEUM_PLAYER_CELL.centerX
+          : WEST_STREET_SPAWN_X
+        : this.dungeonCaptain.active
+          ? this.castleMausoleumState.playerImprisoned
+            ? CASTLE_MAUSOLEUM_MAP_X + MAUSOLEUM_PLAYER_CELL.centerX
+            : CASTLE_THRONE_ROOM_CENTER_X
+          : this.plazaArrival.active || this.plazaExit.active || this.isHouseTransitionBlockingInput()
+            ? PLAZA_SPAWN_X
+            : this.player.x;
     const safeY = this.introCutscene.active
       ? DESK_STAND_Y
-      : this.plazaArrival.active || this.plazaExit.active || this.isHouseTransitionBlockingInput()
-        ? PLAZA_SPAWN_Y
-        : this.player.y;
+      : this.westStreetCapture.active
+        ? this.westStreetCapture.dungeonSwapped
+          ? CASTLE_MAUSOLEUM_MAP_Y + 213
+          : WEST_STREET_SPAWN_Y
+        : this.dungeonCaptain.active
+          ? this.castleMausoleumState.playerImprisoned
+            ? CASTLE_MAUSOLEUM_MAP_Y + 213
+            : CASTLE_THRONE_ROOM_MAP_Y + 236
+          : this.plazaArrival.active || this.plazaExit.active || this.isHouseTransitionBlockingInput()
+            ? PLAZA_SPAWN_Y
+            : this.player.y;
     const zoneName =
       this.progress.currentZone === 'study'
         ? 'Estudo Fechado'
@@ -733,9 +809,11 @@ export class GameEngine {
                       ? 'Mausoléu do Castelo'
                       : this.progress.currentZone === 'castle_west_corridor'
                         ? 'Corredor Oeste do Castelo'
-                        : isHouseInteriorZone(this.progress.currentZone)
-                          ? HOUSE_INTERIOR_DEFS[this.progress.currentZone].title
-                          : 'Praça do Mercado';
+                        : this.progress.currentZone === 'castle_throne_room'
+                          ? 'Sala do Rei'
+                          : isHouseInteriorZone(this.progress.currentZone)
+                            ? HOUSE_INTERIOR_DEFS[this.progress.currentZone].title
+                            : 'Praça do Mercado';
 
     return {
       version: 1,
@@ -789,6 +867,10 @@ export class GameEngine {
         visitedShops: Array.from(this.progress.visitedShops),
         secretRoomCode: this.progress.secretRoomCode,
         scribeSecretCompleted: this.progress.scribeSecretCompleted,
+        westStreetCaptureCompleted: this.progress.westStreetCaptureCompleted,
+        mausoleumPlayerImprisoned: this.castleMausoleumState.playerImprisoned,
+        dungeonCaptainCutsceneCompleted: this.progress.dungeonCaptainCutsceneCompleted,
+        interrogationBranch: this.progress.interrogationBranch,
       },
       hands: this.hands.map((item) => (item ? { ...item } : null)),
       bag: this.bag.map((item) => (item ? { ...item } : null)),
@@ -834,14 +916,21 @@ export class GameEngine {
                     ? 'castle_mausoleum'
                     : save.progress.currentZone === 'castle_west_corridor'
                       ? 'castle_west_corridor'
-                      : isHouseInteriorZone(save.progress.currentZone)
-                        ? save.progress.currentZone
-                        : save.progress.currentZone === 'corridor'
-                          ? 'corridor'
-                          : 'study';
+                      : save.progress.currentZone === 'castle_throne_room'
+                        ? 'castle_throne_room'
+                        : isHouseInteriorZone(save.progress.currentZone)
+                          ? save.progress.currentZone
+                          : save.progress.currentZone === 'corridor'
+                            ? 'corridor'
+                            : 'study';
     this.castleHallState = createInitialCastleHallState();
     this.castleMausoleumState = createInitialCastleMausoleumState();
+    if (save.progress.mausoleumPlayerImprisoned) {
+      setMausoleumPlayerCellDoor(this.castleMausoleumState, false, true);
+      setMausoleumPlayerImprisoned(this.castleMausoleumState, true);
+    }
     this.castleWestCorridorState = createInitialCastleWestCorridorState();
+    this.castleThroneRoomState = createInitialCastleThroneRoomState();
     this.lockedDoorAttempts = 0;
     this.lockedDoorNextVoiceAt = 1;
     this.lockedDoorGapStep = 0;
@@ -914,6 +1003,9 @@ export class GameEngine {
       npcSpeechBubble: null,
       npcSpeechTimer: 0,
       npcSpeechAnchor: null,
+      westStreetCaptureCompleted: Boolean(save.progress.westStreetCaptureCompleted),
+      dungeonCaptainCutsceneCompleted: Boolean(save.progress.dungeonCaptainCutsceneCompleted),
+      interrogationBranch: save.progress.interrogationBranch ?? null,
     };
 
     this.introCutscene = {
@@ -953,6 +1045,15 @@ export class GameEngine {
       startY: 0,
       swapped: false,
     };
+    this.westStreetCapture = this.createEmptyWestStreetCapture();
+    this.dungeonCaptain = this.createEmptyDungeonCaptain();
+    if (
+      restoredZone === 'castle_mausoleum' &&
+      this.castleMausoleumState.playerImprisoned &&
+      !this.progress.dungeonCaptainCutsceneCompleted
+    ) {
+      this.startDungeonCaptainCutscene();
+    }
 
     this.plazaNpcs = createInitialPlazaNpcs();
     this.flashlightManualOff = false;
@@ -1033,6 +1134,8 @@ export class GameEngine {
       this.introCutscene.active ||
       this.plazaArrival.active ||
       this.plazaExit.active ||
+      this.westStreetCapture.active ||
+      this.dungeonCaptain.active ||
       this.isHouseTransitionBlockingInput() ||
       this.progress.gateFlashPhase === 'flash_in' ||
       this.progress.gateTriggered
@@ -1121,6 +1224,16 @@ export class GameEngine {
         e.preventDefault();
       }
       if (!e.repeat) {
+        if (
+          this.dialogue.autoControlled ||
+          this.westStreetCapture.active ||
+          this.dungeonCaptain.active
+        ) {
+          if (isMuteKey) {
+            this.callbacks.onToggleMute();
+          }
+          return;
+        }
         if (isInteractKey || code === 'Enter' || code === 'Space') {
           this.advanceDialogue();
         } else if (code === 'Escape') {
@@ -1173,6 +1286,8 @@ export class GameEngine {
         this.introCutscene.active ||
         this.plazaArrival.active ||
         this.plazaExit.active ||
+        this.westStreetCapture.active ||
+        this.dungeonCaptain.active ||
         this.isHouseTransitionBlockingInput() ||
         this.progress.gateFlashPhase === 'flash_in'
       ) {
@@ -1217,6 +1332,8 @@ export class GameEngine {
       this.introCutscene.active ||
       this.plazaArrival.active ||
       this.plazaExit.active ||
+      this.westStreetCapture.active ||
+      this.dungeonCaptain.active ||
       this.isHouseTransitionBlockingInput()
     ) {
       return;
@@ -1256,6 +1373,8 @@ export class GameEngine {
       this.introCutscene.active ||
       this.plazaArrival.active ||
       this.plazaExit.active ||
+      this.westStreetCapture.active ||
+      this.dungeonCaptain.active ||
       this.isHouseTransitionBlockingInput() ||
       this.progress.gateTriggered ||
       this.progress.gateFlashPhase === 'flash_in' ||
@@ -1287,6 +1406,7 @@ export class GameEngine {
         this.progress.currentZone !== 'castle_hall' &&
         this.progress.currentZone !== 'castle_mausoleum' &&
         this.progress.currentZone !== 'castle_west_corridor' &&
+        this.progress.currentZone !== 'castle_throne_room' &&
         !isHouseInteriorZone(this.progress.currentZone) &&
         (item.id === 'large_gate' || item.id === 'npc_watcher') &&
         !this.progress.doorUnlocked
@@ -1454,6 +1574,7 @@ export class GameEngine {
       this.progress.currentZone === 'castle_hall' ||
       this.progress.currentZone === 'castle_mausoleum' ||
       this.progress.currentZone === 'castle_west_corridor' ||
+      this.progress.currentZone === 'castle_throne_room' ||
       isHouseInteriorZone(this.progress.currentZone)
     ) {
       if (this.progress.currentZone === 'castle_hall') {
@@ -1462,6 +1583,16 @@ export class GameEngine {
         updateCastleMausoleumState(this.castleMausoleumState, dt, this.player.x, this.player.y);
       } else if (this.progress.currentZone === 'castle_west_corridor') {
         updateCastleWestCorridorState(this.castleWestCorridorState, dt);
+      } else if (this.progress.currentZone === 'castle_throne_room') {
+        updateCastleThroneRoomState(this.castleThroneRoomState, dt);
+      }
+      if (this.westStreetCapture.active) {
+        this.updateWestStreetCapture(dt);
+        return;
+      }
+      if (this.dungeonCaptain.active) {
+        this.updateDungeonCaptain(dt);
+        return;
       }
       if (this.plazaExit.active) {
         this.updatePlazaExit(dt);
@@ -1473,6 +1604,16 @@ export class GameEngine {
           return;
         }
       }
+    }
+
+    if (this.westStreetCapture.active) {
+      this.updateWestStreetCapture(dt);
+      return;
+    }
+
+    if (this.dungeonCaptain.active) {
+      this.updateDungeonCaptain(dt);
+      return;
     }
 
     if (this.introCutscene.active) {
@@ -1653,6 +1794,15 @@ export class GameEngine {
         }
       } else if (this.progress.currentZone === 'west_street') {
         if (
+          !this.progress.westStreetCaptureCompleted &&
+          !this.westStreetCapture.active &&
+          !this.houseTransition.active &&
+          this.player.x <= WEST_STREET_MAP_X + 660
+        ) {
+          this.startWestStreetCapture();
+          return;
+        }
+        if (
           this.player.x >= WEST_STREET_MAP_X + WEST_STREET_MAP_W - 26 &&
           (moveDirX > 0.1 || this.player.x >= WEST_STREET_MAP_X + WEST_STREET_MAP_W - 16)
         ) {
@@ -1780,13 +1930,38 @@ export class GameEngine {
           return;
         }
       } else if (this.progress.currentZone === 'castle_west_corridor') {
-        // Walking right along the east corridor edge returns smoothly to Castle Hall West Wing
         const westLx = this.player.x - CASTLE_WEST_CORRIDOR_MAP_X;
+        const westLy = this.player.y - CASTLE_WEST_CORRIDOR_MAP_Y;
+        // Walking north through the open Royal Blue Double Gate enters the King's Throne Room
+        if (
+          this.castleWestCorridorState.royalGateOpenAmount > 0.65 &&
+          westLx >= 71 &&
+          westLx <= 119 &&
+          westLy <= 176 &&
+          (moveDirY < -0.15 || westLy <= 172)
+        ) {
+          this.startPlazaExitTransition('north', 'castle_throne_room');
+          return;
+        }
+        // Walking right along the east corridor edge returns smoothly to Castle Hall West Wing
         if (
           westLx >= CASTLE_WEST_CORRIDOR_MAP_W - 18 &&
           (moveDirX > 0.15 || westLx >= CASTLE_WEST_CORRIDOR_MAP_W - 12)
         ) {
           this.startPlazaExitTransition('east', 'castle_hall');
+          return;
+        }
+      } else if (this.progress.currentZone === 'castle_throne_room') {
+        // Walking south down the royal blue carpet returns cleanly to the West Corridor
+        const throneLx = this.player.x - CASTLE_THRONE_ROOM_MAP_X;
+        const throneLy = this.player.y - CASTLE_THRONE_ROOM_MAP_Y;
+        if (
+          throneLy >= CASTLE_THRONE_ROOM_MAP_H - 16 &&
+          throneLx >= 272 &&
+          throneLx <= 342 &&
+          (moveDirY > 0.15 || throneLy >= CASTLE_THRONE_ROOM_MAP_H - 10)
+        ) {
+          this.startPlazaExitTransition('south', 'castle_west_corridor');
           return;
         }
       } else if (isHouseInteriorZone(this.progress.currentZone) && !this.houseTransition.active) {
@@ -1830,6 +2005,7 @@ export class GameEngine {
       this.progress.currentZone !== 'castle_hall' &&
       this.progress.currentZone !== 'castle_mausoleum' &&
       this.progress.currentZone !== 'castle_west_corridor' &&
+      this.progress.currentZone !== 'castle_throne_room' &&
       !isHouseInteriorZone(this.progress.currentZone)
     ) {
       const nextZone = this.player.x > 690 ? 'corridor' : 'study';
@@ -1877,11 +2053,13 @@ export class GameEngine {
                       : this.progress.currentZone === 'castle_west_corridor'
                         ? CASTLE_WEST_CORRIDOR_CENTER_X +
                           (this.player.x - CASTLE_WEST_CORRIDOR_CENTER_X) * 0.45
-                        : houseCenter
-                          ? isLargeHouse
-                            ? this.player.x
-                            : houseCenter.x + (this.player.x - houseCenter.x) * 0.42
-                          : this.player.x + this.player.facingX * 26;
+                        : this.progress.currentZone === 'castle_throne_room'
+                          ? CASTLE_THRONE_ROOM_CENTER_X
+                          : houseCenter
+                            ? isLargeHouse
+                              ? this.player.x
+                              : houseCenter.x + (this.player.x - houseCenter.x) * 0.42
+                            : this.player.x + this.player.facingX * 26;
     const targetCamY =
       this.progress.currentZone === 'plaza'
         ? PLAZA_CENTER_Y + (this.player.y - PLAZA_CENTER_Y) * 0.45
@@ -1903,11 +2081,13 @@ export class GameEngine {
                       : this.progress.currentZone === 'castle_west_corridor'
                         ? CASTLE_WEST_CORRIDOR_CENTER_Y +
                           (this.player.y - CASTLE_WEST_CORRIDOR_CENTER_Y) * 0.45
-                        : houseCenter
-                          ? isLargeHouse
-                            ? this.player.y
-                            : houseCenter.y + (this.player.y - houseCenter.y) * 0.42
-                          : this.player.y + this.player.facingY * 20;
+                        : this.progress.currentZone === 'castle_throne_room'
+                          ? this.player.y
+                          : houseCenter
+                            ? isLargeHouse
+                              ? this.player.y
+                              : houseCenter.y + (this.player.y - houseCenter.y) * 0.42
+                            : this.player.y + this.player.facingY * 20;
     const lerpFactor = 1 - Math.exp(-6.5 * dt);
     this.cameraX =
       Math.abs(targetCamX - this.cameraX) < 0.05
@@ -1936,6 +2116,8 @@ export class GameEngine {
       this.clampCastleMausoleumCamera();
     } else if (this.progress.currentZone === 'castle_west_corridor') {
       this.clampCastleWestCorridorCamera();
+    } else if (this.progress.currentZone === 'castle_throne_room') {
+      this.clampCastleThroneRoomCamera();
     } else if (isHouseInteriorZone(this.progress.currentZone)) {
       this.clampHouseInteriorCamera(this.progress.currentZone);
     }
@@ -2138,6 +2320,28 @@ export class GameEngine {
       this.cameraY = Math.max(
         CASTLE_WEST_CORRIDOR_MAP_Y + halfViewH,
         Math.min(CASTLE_WEST_CORRIDOR_MAP_Y + CASTLE_WEST_CORRIDOR_MAP_H - halfViewH, this.cameraY)
+      );
+    }
+  }
+
+  private clampCastleThroneRoomCamera(): void {
+    const rect = this.canvas.getBoundingClientRect();
+    const halfViewW = rect.width / (2 * Math.max(0.5, this.zoom));
+    const halfViewH = rect.height / (2 * Math.max(0.5, this.zoom));
+    if (halfViewW * 2 >= CASTLE_THRONE_ROOM_MAP_W) {
+      this.cameraX = CASTLE_THRONE_ROOM_CENTER_X;
+    } else {
+      this.cameraX = Math.max(
+        CASTLE_THRONE_ROOM_MAP_X + halfViewW,
+        Math.min(CASTLE_THRONE_ROOM_MAP_X + CASTLE_THRONE_ROOM_MAP_W - halfViewW, this.cameraX)
+      );
+    }
+    if (halfViewH * 2 >= CASTLE_THRONE_ROOM_MAP_H) {
+      this.cameraY = CASTLE_THRONE_ROOM_CENTER_Y;
+    } else {
+      this.cameraY = Math.max(
+        CASTLE_THRONE_ROOM_MAP_Y + halfViewH,
+        Math.min(CASTLE_THRONE_ROOM_MAP_Y + CASTLE_THRONE_ROOM_MAP_H - halfViewH, this.cameraY)
       );
     }
   }
@@ -2799,6 +3003,30 @@ export class GameEngine {
       this.clampPlazaCamera();
       this.updateNearestInteractable();
       this.emitHudSnapshot();
+      return;
+    }
+
+    if (this.westStreetCapture.active) {
+      soundEngine.stopMerchantVoice();
+      soundEngine.stopActiveVoice();
+      this.closeDialogue();
+      this.completeWestStreetCaptureToDungeon();
+      this.westStreetCapture = this.createEmptyWestStreetCapture();
+      if (!this.progress.dungeonCaptainCutsceneCompleted) {
+        this.startDungeonCaptainCutscene();
+      } else {
+        this.updateNearestInteractable();
+        this.emitHudSnapshot();
+      }
+      return;
+    }
+
+    if (this.dungeonCaptain.active) {
+      soundEngine.stopMerchantVoice();
+      soundEngine.stopActiveVoice();
+      this.closeDialogue();
+      this.callbacks.onSubtitle(null);
+      this.finishDungeonCaptainAtThroneRoom();
     }
   }
 
@@ -2871,9 +3099,11 @@ export class GameEngine {
     soundEngine.stopAmbience();
     soundEngine.startPlazaAmbience();
     soundEngine.prefetchPlazaMerchantVoices();
+    soundEngine.prefetchKnightCaptureVoices();
     preloadPlazaAssets();
     void loadBlacksmithPortraitFrames();
     void loadScribePortraitFrames();
+    preloadKnightPortraits();
     this.callbacks.onSubtitle(null);
     this.updateNearestInteractable();
     this.emitHudSnapshot();
@@ -2962,6 +3192,1554 @@ export class GameEngine {
     this.emitHudSnapshot();
   }
 
+  private createEmptyWestStreetCapture(): WestStreetCaptureCutsceneState {
+    return {
+      active: false,
+      phase: 'none',
+      phaseTimer: 0,
+      totalTimer: 0,
+      fadeAlpha: 0,
+      interceptX: WEST_STREET_CENTER_X,
+      interceptY: WEST_STREET_SPAWN_Y,
+      knights: [],
+      shockTimer: 0,
+      playerSeized: false,
+      playerDragged: false,
+      strugglePhase: 0,
+      stepAccum: 0,
+      dustTimer: 0,
+      dustPuffs: [],
+      lineAudioDone: false,
+      linePostDelay: 0,
+      dungeonSwapped: false,
+      cellSlamPlayed: false,
+    };
+  }
+
+  private startWestStreetCapture(): void {
+    if (this.westStreetCapture.active || this.progress.westStreetCaptureCompleted) return;
+
+    this.heldKeys.clear();
+    this.touchMoveX = 0;
+    this.touchMoveY = 0;
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this.player.isMoving = false;
+    this.player.facingX = -1;
+    this.player.facingY = 0;
+    this.nearestInteractable = null;
+    this.nearestSecondaryTarget = null;
+    this.closeDialogue();
+    this.closeShop(true);
+    this.setInventoryOpen(false);
+    this.setTapePlayerOpen(false);
+    soundEngine.stopMerchantVoice();
+    soundEngine.prefetchKnightCaptureVoices();
+    preloadKnightPortraits();
+
+    const interceptX = Math.max(
+      WEST_STREET_MAP_X + 460,
+      Math.min(WEST_STREET_MAP_X + 680, this.player.x)
+    );
+    const interceptY = Math.max(246, Math.min(312, this.player.y));
+    this.player.x = interceptX;
+    this.player.y = interceptY;
+
+    const knights: CaptureKnightActor[] = [
+      {
+        id: 'knight_captain',
+        role: 'captain',
+        x: interceptX - 245,
+        y: interceptY - 10,
+        startX: interceptX - 245,
+        startY: interceptY - 10,
+        targetX: interceptX - 64,
+        targetY: interceptY - 8,
+        facing: 'right',
+        walkCycle: 0,
+        isMoving: true,
+        pose: 'march',
+      },
+      {
+        id: 'knight_young',
+        role: 'young',
+        x: interceptX - 285,
+        y: interceptY + 28,
+        startX: interceptX - 285,
+        startY: interceptY + 28,
+        targetX: interceptX - 96,
+        targetY: interceptY + 24,
+        facing: 'right',
+        walkCycle: 0.35,
+        isMoving: true,
+        pose: 'march',
+      },
+      {
+        id: 'knight_soldier_west',
+        role: 'soldier',
+        x: interceptX - 220,
+        y: interceptY - 38,
+        startX: interceptX - 220,
+        startY: interceptY - 38,
+        targetX: interceptX - 38,
+        targetY: interceptY - 35,
+        facing: 'right',
+        walkCycle: 0.7,
+        isMoving: true,
+        pose: 'march',
+      },
+      {
+        id: 'knight_soldier_east_south',
+        role: 'soldier',
+        x: interceptX + 195,
+        y: interceptY + 34,
+        startX: interceptX + 195,
+        startY: interceptY + 34,
+        targetX: interceptX + 44,
+        targetY: interceptY + 30,
+        facing: 'left',
+        walkCycle: 0.2,
+        isMoving: true,
+        pose: 'march',
+      },
+      {
+        id: 'knight_soldier_east_rear',
+        role: 'soldier',
+        x: interceptX + 225,
+        y: interceptY - 20,
+        startX: interceptX + 225,
+        startY: interceptY - 20,
+        targetX: interceptX + 64,
+        targetY: interceptY - 15,
+        facing: 'left',
+        walkCycle: 0.55,
+        isMoving: true,
+        pose: 'march',
+      },
+    ];
+
+    this.westStreetCapture = {
+      active: true,
+      phase: 'ambush_enter',
+      phaseTimer: 0,
+      totalTimer: 0,
+      fadeAlpha: 0,
+      interceptX,
+      interceptY,
+      knights,
+      shockTimer: 0.001,
+      playerSeized: false,
+      playerDragged: false,
+      strugglePhase: 0,
+      stepAccum: 0,
+      dustTimer: 0,
+      dustPuffs: [],
+      lineAudioDone: false,
+      linePostDelay: 0,
+      dungeonSwapped: false,
+      cellSlamPlayed: false,
+    };
+
+    soundEngine.playArmorMarchStep(true);
+    this.emitHudSnapshot();
+  }
+
+  private startWestStreetCaptureLine(clipIndex: 0 | 1 | 2): void {
+    const ws = this.westStreetCapture;
+    const clip = KNIGHT_CAPTURE_CLIPS[clipIndex];
+    ws.phase = clipIndex === 0 ? 'line_1' : clipIndex === 1 ? 'line_2' : 'line_3';
+    ws.phaseTimer = 0;
+    ws.lineAudioDone = false;
+    ws.linePostDelay = 0;
+
+    // Update knight stances: speaking knight steps slightly forward, captain points on command line
+    const [captain, young, s1, s2, s3] = ws.knights;
+    if (captain && young && s1 && s2 && s3) {
+      captain.isMoving = false;
+      young.isMoving = false;
+      s1.isMoving = false;
+      s2.isMoving = false;
+      s3.isMoving = false;
+      s1.pose = 'stand';
+      s2.pose = 'stand';
+      s3.pose = 'stand';
+
+      if (clipIndex === 0) {
+        captain.pose = 'speak';
+        captain.x = captain.targetX + 8;
+        young.pose = 'stand';
+        young.x = young.targetX;
+        this.player.facingX = -1;
+        this.player.facingY = 0;
+      } else if (clipIndex === 1) {
+        captain.pose = 'stand';
+        captain.x = captain.targetX + 2;
+        young.pose = 'speak';
+        young.x = young.targetX + 12;
+        this.player.facingX = -1;
+        this.player.facingY = 0.25;
+      } else {
+        captain.pose = 'command';
+        captain.x = captain.targetX + 11;
+        young.pose = 'stand';
+        young.x = young.targetX + 4;
+        this.player.facingX = -1;
+        this.player.facingY = 0;
+      }
+    }
+
+    this.dialogueVoiceTimer = clip.duration + 0.25;
+    this.dialogue = {
+      active: true,
+      speakerId: clip.speakerId,
+      speakerName: clip.speakerName,
+      clipIndex,
+      totalClips: KNIGHT_CAPTURE_CLIPS.length,
+      text: clip.text,
+      isSpeaking: true,
+      protagonistReaction: '',
+      hideProtagonist: true,
+      autoControlled: true,
+      durationSec: clip.duration,
+    };
+    this.callbacks.onDialogueChange(this.dialogue);
+
+    soundEngine.playMerchantVoice(clip.url, clip.duration, () => {
+      if (this.westStreetCapture.active && this.westStreetCapture.phase === ws.phase) {
+        this.westStreetCapture.lineAudioDone = true;
+      }
+    });
+  }
+
+  private completeWestStreetCaptureToDungeon(): void {
+    const ws = this.westStreetCapture;
+    ws.dungeonSwapped = true;
+    this.progress.westStreetCaptureCompleted = true;
+    this.progress.currentZone = 'castle_mausoleum';
+
+    setMausoleumPlayerCellDoor(this.castleMausoleumState, false, true);
+    setMausoleumPlayerImprisoned(this.castleMausoleumState, true);
+
+    this.player.x = CASTLE_MAUSOLEUM_MAP_X + MAUSOLEUM_PLAYER_CELL.centerX;
+    this.player.y = CASTLE_MAUSOLEUM_MAP_Y + 213;
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this.player.facingX = 0;
+    this.player.facingY = 1;
+    this.player.isMoving = false;
+    this.player.interactAnim = 0;
+    this.player.interactKind = 'none';
+
+    this.cameraX = CASTLE_MAUSOLEUM_CENTER_X;
+    this.cameraY = CASTLE_MAUSOLEUM_CENTER_Y;
+    this.clampCastleMausoleumCamera();
+
+    soundEngine.stopPlazaAmbience();
+    soundEngine.stopAbandonedManorMusic();
+    soundEngine.startAmbience();
+    this.callbacks.onSubtitle(null);
+    this.emitHudSnapshot();
+  }
+
+  private updateWestStreetCapture(dt: number): void {
+    const ws = this.westStreetCapture;
+    ws.phaseTimer += dt;
+    ws.totalTimer += dt;
+
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this.player.isMoving = false;
+    this.heldKeys.clear();
+    this.touchMoveX = 0;
+    this.touchMoveY = 0;
+
+    // Update ambient cobblestone dust puffs
+    for (let i = ws.dustPuffs.length - 1; i >= 0; i--) {
+      const p = ws.dustPuffs[i];
+      p.age += dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.94;
+      if (p.age >= p.maxAge) {
+        ws.dustPuffs.splice(i, 1);
+      }
+    }
+
+    const spawnDust = (x: number, y: number, vx = 0, size = 4): void => {
+      if (ws.dustPuffs.length > 36) return;
+      ws.dustPuffs.push({
+        x: x + (Math.random() - 0.5) * 8,
+        y: y + (Math.random() - 0.5) * 4,
+        vx: vx + (Math.random() - 0.5) * 14,
+        vy: -8 - Math.random() * 10,
+        age: 0,
+        maxAge: 0.45 + Math.random() * 0.28,
+        size: size + Math.random() * 2.5,
+      });
+    };
+
+    const [captain, young, s1, s2, s3] = ws.knights;
+
+    if (ws.phase === 'ambush_enter') {
+      const duration = 1.75;
+      const t = Math.min(1, ws.phaseTimer / duration);
+      // Crisp ease-out arrival so armored boots plant firmly into formation
+      const eased = 1 - Math.pow(1 - t, 2.35);
+
+      if (ws.shockTimer > 0) {
+        ws.shockTimer += dt;
+      }
+
+      // Protagonist glances right briefly when rear soldiers close in, then snaps back west to the Captain
+      if (ws.phaseTimer > 0.72 && ws.phaseTimer < 1.24) {
+        this.player.facingX = 1;
+        this.player.facingY = 0;
+      } else {
+        this.player.facingX = -1;
+        this.player.facingY = 0;
+      }
+
+      for (const k of ws.knights) {
+        k.x = k.startX + (k.targetX - k.startX) * eased;
+        k.y = k.startY + (k.targetY - k.startY) * eased;
+        k.isMoving = t < 0.96;
+        k.pose = t < 0.96 ? 'march' : 'stand';
+        if (k.isMoving) {
+          k.walkCycle += dt * 1.45;
+        }
+      }
+
+      ws.stepAccum += dt;
+      if (t < 0.92 && ws.stepAccum >= 0.28) {
+        ws.stepAccum = 0;
+        soundEngine.playArmorMarchStep(true);
+        if (captain) spawnDust(captain.x, captain.y + 12, -14, 3.8);
+        if (s2) spawnDust(s2.x, s2.y + 12, 12, 3.5);
+      }
+
+      // Frame camera cleanly centered between Captain & Protagonist
+      const targetCamX = WEST_STREET_CENTER_X + (ws.interceptX - 24 - WEST_STREET_CENTER_X) * 0.65;
+      const targetCamY = WEST_STREET_CENTER_Y + (ws.interceptY - WEST_STREET_CENTER_Y) * 0.45;
+      const lerp = 1 - Math.exp(-5.2 * dt);
+      this.cameraX += (targetCamX - this.cameraX) * lerp;
+      this.cameraY += (targetCamY - this.cameraY) * lerp;
+      this.clampWestStreetCamera();
+
+      if (ws.phaseTimer >= duration) {
+        ws.shockTimer = 0;
+        this.startWestStreetCaptureLine(0);
+      }
+      return;
+    }
+
+    if (ws.phase === 'line_1' || ws.phase === 'line_2' || ws.phase === 'line_3') {
+      const clipIdx = ws.phase === 'line_1' ? 0 : ws.phase === 'line_2' ? 1 : 2;
+      const clip = KNIGHT_CAPTURE_CLIPS[clipIdx];
+
+      // Subtle camera focus nudges toward whoever is speaking
+      const focusX =
+        clipIdx === 1
+          ? ws.interceptX - 48
+          : ws.interceptX - 34;
+      const targetCamX = WEST_STREET_CENTER_X + (focusX - WEST_STREET_CENTER_X) * 0.65;
+      const targetCamY = WEST_STREET_CENTER_Y + (ws.interceptY - WEST_STREET_CENTER_Y) * 0.45;
+      const lerp = 1 - Math.exp(-3.4 * dt);
+      this.cameraX += (targetCamX - this.cameraX) * lerp;
+      this.cameraY += (targetCamY - this.cameraY) * lerp;
+      this.clampWestStreetCamera();
+
+      // Guarantee progression both when MP3 finishes AND in muted/subtitled mode
+      if (!ws.lineAudioDone && ws.phaseTimer >= clip.duration + 0.15) {
+        ws.lineAudioDone = true;
+      }
+
+      if (ws.lineAudioDone) {
+        ws.linePostDelay += dt;
+        const beat = clipIdx === 2 ? 0.35 : 0.45;
+        if (ws.linePostDelay >= beat) {
+          if (clipIdx === 0) {
+            this.startWestStreetCaptureLine(1);
+          } else if (clipIdx === 1) {
+            this.startWestStreetCaptureLine(2);
+          } else {
+            // Command given: close dialogue and launch physical capture
+            this.closeDialogue();
+            ws.phase = 'seize';
+            ws.phaseTimer = 0;
+            ws.stepAccum = 0;
+            if (s1 && s2 && s3) {
+              s1.startX = s1.x;
+              s1.startY = s1.y;
+              s2.startX = s2.x;
+              s2.startY = s2.y;
+              s3.startX = s3.x;
+              s3.startY = s3.y;
+              s1.pose = 'lunge';
+              s2.pose = 'lunge';
+              s3.pose = 'lunge';
+              s1.isMoving = true;
+              s2.isMoving = true;
+              s3.isMoving = true;
+            }
+            if (captain) {
+              captain.pose = 'command';
+            }
+            soundEngine.playArmorMarchStep(true);
+          }
+        }
+      }
+      return;
+    }
+
+    if (ws.phase === 'seize') {
+      const seizeContactT = 0.42;
+      const seizeEndT = 0.88;
+      const grabNorthX = this.player.x - 12;
+      const grabNorthY = this.player.y - 11;
+      const grabSouthX = this.player.x - 12;
+      const grabSouthY = this.player.y + 11;
+      const escortRearX = this.player.x + 34;
+      const escortRearY = this.player.y + 2;
+
+      if (ws.phaseTimer < seizeContactT) {
+        const p = Math.min(1, ws.phaseTimer / seizeContactT);
+        const eased = p * p * (3 - 2 * p);
+        if (s1) {
+          s1.x = s1.startX + (grabNorthX - s1.startX) * eased;
+          s1.y = s1.startY + (grabNorthY - s1.startY) * eased;
+          s1.facing = 'right';
+          s1.walkCycle += dt * 1.45;
+        }
+        if (s2) {
+          s2.x = s2.startX + (grabSouthX - s2.startX) * eased;
+          s2.y = s2.startY + (grabSouthY - s2.startY) * eased;
+          s2.facing = 'left';
+          s2.walkCycle += dt * 1.45;
+        }
+        if (s3) {
+          s3.x = s3.startX + (escortRearX - s3.startX) * eased;
+          s3.y = s3.startY + (escortRearY - s3.startY) * eased;
+          s3.facing = 'left';
+          s3.walkCycle += dt * 1.45;
+        }
+      } else {
+        if (!ws.playerSeized) {
+          ws.playerSeized = true;
+          ws.strugglePhase = 0;
+          soundEngine.playGrabStruggle();
+          this.triggerCameraShake(0.24, 2.8);
+          spawnDust(this.player.x, this.player.y + 10, 18, 4.8);
+          spawnDust(this.player.x - 8, this.player.y + 12, -16, 4.2);
+          if (captain) {
+            captain.pose = 'march';
+            captain.facing = 'left';
+            captain.isMoving = true;
+          }
+          if (young) {
+            young.pose = 'march';
+            young.facing = 'left';
+            young.isMoving = true;
+          }
+        }
+        // Real-second struggle timing (smooth human cadence, zero frame-strobing)
+        ws.strugglePhase += dt;
+        const holdElapsed = ws.phaseTimer - seizeContactT;
+        // Brief gentle heave leftward as the guards secure their grip before marching
+        const heaveOffset = Math.min(1, holdElapsed / 0.45) * 4;
+
+        if (s1) {
+          s1.x = grabNorthX - heaveOffset * 0.25;
+          s1.y = grabNorthY;
+          s1.facing = 'left';
+          s1.pose = 'grab_north';
+          s1.isMoving = false;
+        }
+        if (s2) {
+          s2.x = grabSouthX - heaveOffset * 0.25;
+          s2.y = grabSouthY;
+          s2.facing = 'left';
+          s2.pose = 'grab_south';
+          s2.isMoving = false;
+        }
+        if (s3) {
+          s3.x = escortRearX;
+          s3.y = escortRearY;
+          s3.facing = 'left';
+          s3.pose = 'escort_rear';
+          s3.isMoving = false;
+        }
+        // Captain & young knight begin striding smoothly ahead to lead the escort
+        if (captain) {
+          captain.x -= 48 * dt;
+          captain.walkCycle += dt * 0.85;
+        }
+        if (young) {
+          young.x -= 48 * dt;
+          young.walkCycle += dt * 0.85;
+        }
+      }
+
+      if (ws.phaseTimer >= seizeEndT) {
+        ws.phase = 'drag';
+        ws.phaseTimer = 0;
+        ws.playerDragged = true;
+        ws.stepAccum = 0;
+        ws.dustTimer = 0;
+      }
+      return;
+    }
+
+    if (ws.phase === 'drag' || ws.phase === 'fade_black') {
+      const isFading = ws.phase === 'fade_black';
+      const stillDragging = !isFading || ws.phaseTimer < 0.82;
+
+      if (stillDragging && !ws.dungeonSwapped) {
+        // Smooth ease-in heave acceleration from 0 -> 92 px/s so the drag starts heavy & fluid
+        const accel = isFading ? 1 : Math.min(1, ws.phaseTimer / 0.28);
+        const dragSpeed = 92 * (0.35 + 0.65 * accel * accel * (3 - 2 * accel));
+        this.player.x = Math.max(WEST_STREET_MAP_X + 14, this.player.x - dragSpeed * dt);
+        this.player.facingX = -1;
+        this.player.facingY = 0;
+        ws.strugglePhase += dt;
+
+        const leadLerp = 1 - Math.exp(-4.2 * dt);
+        const marchRate = (dragSpeed / 92) * 0.96;
+
+        if (captain) {
+          captain.x += (this.player.x - 66 - captain.x) * leadLerp;
+          captain.y += (this.player.y - 10 - captain.y) * leadLerp;
+          captain.facing = 'left';
+          captain.pose = 'march';
+          captain.isMoving = true;
+          captain.walkCycle += dt * marchRate;
+        }
+        if (young) {
+          young.x += (this.player.x - 98 - young.x) * leadLerp;
+          young.y += (this.player.y + 22 - young.y) * leadLerp;
+          young.facing = 'left';
+          young.pose = 'march';
+          young.isMoving = true;
+          young.walkCycle += dt * marchRate;
+        }
+        if (s1) {
+          s1.x = this.player.x - 12;
+          s1.y = this.player.y - 11;
+          s1.facing = 'left';
+          s1.pose = 'grab_north';
+          s1.isMoving = true;
+          s1.walkCycle += dt * marchRate;
+        }
+        if (s2) {
+          s2.x = this.player.x - 12;
+          s2.y = this.player.y + 11;
+          s2.facing = 'left';
+          s2.pose = 'grab_south';
+          s2.isMoving = true;
+          // Half-stride phase match so the two flanking guards march in natural lockstep
+          s2.walkCycle = s1 ? s1.walkCycle : s2.walkCycle + dt * marchRate;
+        }
+        if (s3) {
+          s3.x = this.player.x + 34;
+          s3.y = this.player.y + 2;
+          s3.facing = 'left';
+          s3.pose = 'escort_rear';
+          s3.isMoving = true;
+          s3.walkCycle += dt * marchRate;
+        }
+
+        ws.stepAccum += dt;
+        if (ws.stepAccum >= 0.36) {
+          ws.stepAccum = 0;
+          soundEngine.playArmorMarchStep(false);
+        }
+
+        ws.dustTimer += dt;
+        if (ws.dustTimer >= 0.16) {
+          ws.dustTimer = 0;
+          spawnDust(this.player.x + 6, this.player.y + 11, 20, 3.8);
+          if (captain) spawnDust(captain.x + 6, captain.y + 12, 14, 3.0);
+        }
+
+        const targetCamX = WEST_STREET_CENTER_X + (this.player.x - 24 - WEST_STREET_CENTER_X) * 0.65;
+        const targetCamY = WEST_STREET_CENTER_Y + (this.player.y - WEST_STREET_CENTER_Y) * 0.45;
+        const lerp = 1 - Math.exp(-5.0 * dt);
+        this.cameraX += (targetCamX - this.cameraX) * lerp;
+        this.cameraY += (targetCamY - this.cameraY) * lerp;
+        this.clampWestStreetCamera();
+      }
+
+      if (!isFading) {
+        if (ws.phaseTimer >= 2.25 || this.player.x <= WEST_STREET_MAP_X + 115) {
+          ws.phase = 'fade_black';
+          ws.phaseTimer = 0;
+        }
+      } else {
+        const fadeOutDur = 0.78;
+        ws.fadeAlpha = Math.min(1, ws.phaseTimer / fadeOutDur);
+
+        if (ws.phaseTimer >= 0.92 && !ws.cellSlamPlayed) {
+          ws.cellSlamPlayed = true;
+          soundEngine.playIronCellGateSlam();
+          this.triggerCameraShake(0.24, 2.8);
+          if (!ws.dungeonSwapped) {
+            this.completeWestStreetCaptureToDungeon();
+          }
+        }
+
+        if (ws.phaseTimer >= 1.62) {
+          ws.phase = 'dungeon_fade_in';
+          ws.phaseTimer = 0;
+          ws.fadeAlpha = 1;
+        }
+      }
+      return;
+    }
+
+    if (ws.phase === 'dungeon_fade_in') {
+      const fadeInDur = 1.15;
+      const p = Math.min(1, ws.phaseTimer / fadeInDur);
+      ws.fadeAlpha = 1 - p * p * (3 - 2 * p);
+
+      if (ws.phaseTimer >= fadeInDur) {
+        this.westStreetCapture = this.createEmptyWestStreetCapture();
+        if (!this.progress.dungeonCaptainCutsceneCompleted) {
+          this.startDungeonCaptainCutscene();
+        } else {
+          this.updateNearestInteractable();
+          this.emitHudSnapshot();
+        }
+      }
+    }
+  }
+
+  private createEmptyDungeonCaptain(): DungeonCaptainCutsceneState {
+    return {
+      active: false,
+      phase: 'none',
+      phaseTimer: 0,
+      branch: null,
+      dialogueStep: 0,
+      lineAudioDone: false,
+      lineDuration: 0,
+      awaitingChoice: false,
+      captainVisible: false,
+      captainZone: 'castle_mausoleum',
+      captainX: 0,
+      captainY: 0,
+      captainFacing: 'right',
+      captainWalkCycle: 0,
+      captainIsMoving: false,
+      captainIsSpeaking: false,
+      captainHideSpear: true,
+      playerCellPose: 'standing',
+      playerPoseTimer: 0,
+      timelapseText: null,
+      timelapseAlpha: 0,
+      timelapseHourIndex: 0,
+      timelapseTotalHours: 1,
+      fadeAlpha: 0,
+      stepAccum: 0,
+      escortSubPhase: 0,
+    };
+  }
+
+  private startDungeonCaptainCutscene(): void {
+    if (this.dungeonCaptain.active || this.progress.dungeonCaptainCutsceneCompleted) return;
+    soundEngine.prefetchDungeonCaptainVoices();
+    preloadKnightPortraits();
+
+    const ox = CASTLE_MAUSOLEUM_MAP_X;
+    const oy = CASTLE_MAUSOLEUM_MAP_Y;
+    this.progress.currentZone = 'castle_mausoleum';
+    setMausoleumPlayerCellDoor(this.castleMausoleumState, false, true);
+    setMausoleumPlayerImprisoned(this.castleMausoleumState, true);
+
+    this.player.x = ox + MAUSOLEUM_PLAYER_CELL.centerX;
+    this.player.y = oy + 213;
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this.player.isMoving = false;
+    this.player.facingX = 0;
+    this.player.facingY = 1;
+    this.heldKeys.clear();
+    this.touchMoveX = 0;
+    this.touchMoveY = 0;
+    this.nearestInteractable = null;
+
+    this.cameraX = this.player.x;
+    this.cameraY = this.player.y;
+    this.clampCastleMausoleumCamera();
+
+    this.dungeonCaptain = {
+      active: true,
+      phase: 'captain_descend',
+      phaseTimer: 0,
+      branch: null,
+      dialogueStep: 0,
+      lineAudioDone: false,
+      lineDuration: 0,
+      awaitingChoice: false,
+      captainVisible: false,
+      captainZone: 'castle_mausoleum',
+      captainX: ox + 18,
+      captainY: oy + getMausoleumStairFootY(18),
+      captainFacing: 'right',
+      captainWalkCycle: 0,
+      captainIsMoving: false,
+      captainIsSpeaking: false,
+      captainHideSpear: true,
+      playerCellPose: 'standing',
+      playerPoseTimer: 0,
+      timelapseText: null,
+      timelapseAlpha: 0,
+      timelapseHourIndex: 0,
+      timelapseTotalHours: 1,
+      fadeAlpha: 0,
+      stepAccum: 0,
+      escortSubPhase: 0,
+    };
+    this.emitHudSnapshot();
+  }
+
+  private startDungeonCaptainLine(clipKey: DungeonDialogueClipKey): void {
+    const dc = this.dungeonCaptain;
+    const clip = DUNGEON_CAPTAIN_CLIPS[clipKey];
+    const stepAtLaunch = dc.dialogueStep;
+    dc.lineAudioDone = false;
+    dc.lineDuration = clip.duration;
+    dc.phaseTimer = 0;
+    dc.awaitingChoice = false;
+    dc.captainIsSpeaking = clip.speakerId === 'royal_commander';
+
+    this.dialogue = {
+      active: true,
+      speakerId: clip.speakerId,
+      partnerSpeakerId: clip.speakerId === 'protagonist' ? 'royal_commander' : undefined,
+      speakerName: clip.speakerName,
+      clipIndex: stepAtLaunch,
+      totalClips: 7,
+      text: clip.text,
+      isSpeaking: true,
+      protagonistReaction: '',
+      autoControlled: true,
+      hideProtagonist: false,
+      durationSec: clip.duration,
+      choices: undefined,
+    };
+    this.callbacks.onDialogueChange({ ...this.dialogue });
+
+    void soundEngine.playMerchantVoice(clip.url, clip.duration, () => {
+      if (
+        this.dungeonCaptain.active &&
+        this.dungeonCaptain.phase === 'interrogation' &&
+        this.dungeonCaptain.dialogueStep === stepAtLaunch
+      ) {
+        this.dungeonCaptain.lineAudioDone = true;
+      }
+    });
+  }
+
+  public selectDialogueChoice(choiceId: string): void {
+    const dc = this.dungeonCaptain;
+    if (!dc.active || dc.phase !== 'interrogation' || !dc.awaitingChoice) return;
+
+    const branch = choiceId === 'rude' ? 'rude' : 'cautious';
+    dc.branch = branch;
+    this.progress.interrogationBranch = branch;
+    dc.awaitingChoice = false;
+    dc.dialogueStep = 1;
+    this.startDungeonCaptainLine(branch === 'rude' ? 'lucas_rude' : 'lucas_cautious');
+  }
+
+  private triggerTimelapsePrisonerRattle(prisonerIndex: number): void {
+    const prisoner = this.castleMausoleumState.prisoners[prisonerIndex];
+    if (!prisoner) return;
+    prisoner.phase = 'at_bars';
+    prisoner.phaseTimer = 4.2;
+    prisoner.depth = 0;
+    prisoner.grippingBars = true;
+    prisoner.rattleTimer = 0.72;
+    const line = prisoner.ambientLines[prisoner.ambientLineIndex % prisoner.ambientLines.length];
+    prisoner.ambientLineIndex = (prisoner.ambientLineIndex + 1) % prisoner.ambientLines.length;
+    prisoner.speechText = line;
+    prisoner.speechTimer = 3.1;
+  }
+
+  private finishDungeonCaptainAtThroneRoom(): void {
+    this.progress.dungeonCaptainCutsceneCompleted = true;
+    this.progress.currentZone = 'castle_throne_room';
+    setMausoleumPlayerCellDoor(this.castleMausoleumState, true, true);
+    setMausoleumPlayerImprisoned(this.castleMausoleumState, false);
+    setWestCorridorRoyalGateOpen(this.castleWestCorridorState, true, true);
+
+    this.player.x = CASTLE_THRONE_ROOM_CENTER_X;
+    this.player.y = CASTLE_THRONE_ROOM_MAP_Y + 236;
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this.player.isMoving = false;
+    this.player.facingX = 0;
+    this.player.facingY = -1;
+
+    this.dungeonCaptain = this.createEmptyDungeonCaptain();
+    this.cameraX = this.player.x;
+    this.cameraY = this.player.y - 34;
+    this.clampCastleThroneRoomCamera();
+    this.updateNearestInteractable();
+    this.emitHudSnapshot();
+  }
+
+  private updateDungeonCaptain(dt: number): void {
+    const dc = this.dungeonCaptain;
+    if (!dc.active) return;
+
+    dc.phaseTimer += dt;
+    dc.playerPoseTimer += dt;
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this.heldKeys.clear();
+    this.touchMoveX = 0;
+    this.touchMoveY = 0;
+
+    const ox = CASTLE_MAUSOLEUM_MAP_X;
+    const oy = CASTLE_MAUSOLEUM_MAP_Y;
+    const cellStopLx = MAUSOLEUM_PLAYER_CELL.centerX - 18;
+    const corridorFootY = oy + 246;
+
+    // ------------------------------------------------------------------
+    // 1. Royal Commander descends the dungeon stone stairs to Cell #3
+    // ------------------------------------------------------------------
+    if (dc.phase === 'captain_descend') {
+      this.player.isMoving = false;
+      this.player.facingX = -0.35;
+      this.player.facingY = 0.94;
+
+      if (dc.phaseTimer < 0.55) {
+        const camLerp = 1 - Math.exp(-3.5 * dt);
+        this.cameraX += (ox + 260 - this.cameraX) * camLerp;
+        this.cameraY += (oy + 190 - this.cameraY) * camLerp;
+        this.clampCastleMausoleumCamera();
+        return;
+      }
+
+      if (!dc.captainVisible) {
+        dc.captainVisible = true;
+        dc.captainZone = 'castle_mausoleum';
+        dc.captainX = ox + 18;
+        dc.captainY = oy + getMausoleumStairFootY(18);
+        dc.captainFacing = 'right';
+        dc.captainHideSpear = true;
+      }
+
+      const lx = dc.captainX - ox;
+      const walkSpeed = lx < 134 ? 68 : 84;
+      const nextLx = Math.min(cellStopLx, lx + walkSpeed * dt);
+      dc.captainX = ox + nextLx;
+      if (nextLx < 136) {
+        dc.captainY = oy + getMausoleumStairFootY(nextLx);
+      } else {
+        const dy = corridorFootY - dc.captainY;
+        dc.captainY += Math.sign(dy) * Math.min(Math.abs(dy), 70 * dt);
+      }
+      dc.captainFacing = 'right';
+      dc.captainIsMoving = true;
+      dc.captainWalkCycle += dt * 7.8;
+
+      dc.stepAccum += dt;
+      if (dc.stepAccum >= 0.34) {
+        dc.stepAccum = 0;
+        soundEngine.playArmorMarchStep(true);
+      }
+
+      // Smoothly pan camera alongside the approaching Commander toward Cell #3
+      const camTargetX = (dc.captainX + this.player.x) * 0.5;
+      const camLerp = 1 - Math.exp(-4.2 * dt);
+      this.cameraX += (camTargetX - this.cameraX) * camLerp;
+      this.cameraY += (oy + 195 - this.cameraY) * camLerp;
+      this.clampCastleMausoleumCamera();
+
+      if (nextLx >= cellStopLx - 0.5 && Math.abs(dc.captainY - corridorFootY) < 1.2) {
+        dc.captainX = ox + cellStopLx;
+        dc.captainY = corridorFootY;
+        dc.captainIsMoving = false;
+        dc.phase = 'interrogation';
+        dc.phaseTimer = 0;
+        dc.dialogueStep = 0;
+        this.startDungeonCaptainLine('intro');
+      }
+      return;
+    }
+
+    // ------------------------------------------------------------------
+    // 2. Branching Voiced Interrogation outside locked Cell #3
+    // ------------------------------------------------------------------
+    if (dc.phase === 'interrogation') {
+      dc.captainIsMoving = false;
+      this.player.isMoving = false;
+
+      const camTargetX = (dc.captainX + this.player.x) * 0.5;
+      const camLerp = 1 - Math.exp(-4.5 * dt);
+      this.cameraX += (camTargetX - this.cameraX) * camLerp;
+      this.cameraY += (oy + 198 - this.cameraY) * camLerp;
+      this.clampCastleMausoleumCamera();
+
+      if (dc.awaitingChoice) {
+        return;
+      }
+
+      // Tight interruption on lucas_doubt so the Commander cuts Lucas off right on cue
+      const fallbackMargin = dc.dialogueStep === 5 ? 0.02 : 0.22;
+      const lineFinished = dc.lineAudioDone || dc.phaseTimer >= dc.lineDuration + fallbackMargin;
+      if (!lineFinished) return;
+
+      if (dc.dialogueStep === 0) {
+        // Intro question ended -> present the 2 player response choices at TOP of dialogue box
+        dc.awaitingChoice = true;
+        dc.captainIsSpeaking = false;
+        const choices: DialogueChoiceOption[] = [
+          { id: 'cautious', label: 'Responder com cautela', tone: 'cautious' },
+          { id: 'rude', label: 'Responder com grosseria', tone: 'rude' },
+        ];
+        if (this.dialogue) {
+          this.dialogue = {
+            ...this.dialogue,
+            isSpeaking: false,
+            choices,
+          };
+          this.callbacks.onDialogueChange({ ...this.dialogue });
+        }
+        return;
+      }
+
+      if (dc.dialogueStep === 1) {
+        dc.dialogueStep = 2;
+        this.startDungeonCaptainLine(dc.branch === 'rude' ? 'captain_rude' : 'captain_cautious');
+        return;
+      }
+
+      if (dc.dialogueStep === 2) {
+        dc.dialogueStep = 3;
+        this.startDungeonCaptainLine('captain_castle_name');
+        return;
+      }
+
+      if (dc.dialogueStep === 3) {
+        dc.dialogueStep = 4;
+        this.startDungeonCaptainLine('lucas_story');
+        return;
+      }
+
+      if (dc.dialogueStep === 4) {
+        dc.dialogueStep = 5;
+        this.startDungeonCaptainLine('lucas_doubt');
+        return;
+      }
+
+      if (dc.dialogueStep === 5) {
+        dc.dialogueStep = 6;
+        this.startDungeonCaptainLine('captain_interrupt');
+        return;
+      }
+
+      // Final interrogation clip finished -> close box & Commander departs up the stairs
+      this.closeDialogue();
+      dc.captainIsSpeaking = false;
+      dc.phase = 'captain_leave';
+      dc.phaseTimer = 0;
+      dc.stepAccum = 0;
+      return;
+    }
+
+    // ------------------------------------------------------------------
+    // 3. Commander leaves back up the dungeon stone staircase
+    // ------------------------------------------------------------------
+    if (dc.phase === 'captain_leave') {
+      this.player.isMoving = false;
+      this.player.facingX = -0.8;
+      this.player.facingY = 0.6;
+
+      if (dc.phaseTimer < 0.25) return;
+
+      const lx = dc.captainX - ox;
+      const walkSpeed = lx < 134 ? 72 : 88;
+      const nextLx = Math.max(16, lx - walkSpeed * dt);
+      dc.captainX = ox + nextLx;
+      if (nextLx < 136) {
+        dc.captainY = oy + getMausoleumStairFootY(nextLx);
+      } else {
+        const dy = corridorFootY - dc.captainY;
+        dc.captainY += Math.sign(dy) * Math.min(Math.abs(dy), 70 * dt);
+      }
+      dc.captainFacing = 'left';
+      dc.captainIsMoving = true;
+      dc.captainWalkCycle += dt * 7.8;
+
+      dc.stepAccum += dt;
+      if (dc.stepAccum >= 0.34) {
+        dc.stepAccum = 0;
+        soundEngine.playArmorMarchStep(true);
+      }
+
+      const camTargetX = ox + MAUSOLEUM_PLAYER_CELL.centerX - 64;
+      const camLerp = 1 - Math.exp(-3.0 * dt);
+      this.cameraX += (camTargetX - this.cameraX) * camLerp;
+      this.clampCastleMausoleumCamera();
+
+      if (nextLx <= 18) {
+        dc.captainVisible = false;
+        dc.captainIsMoving = false;
+        dc.phase = 'timelapse';
+        dc.phaseTimer = 0;
+        dc.timelapseHourIndex = 0;
+        dc.timelapseTotalHours = dc.branch === 'rude' ? 3 : 1;
+        dc.timelapseText = null;
+        dc.timelapseAlpha = 0;
+        dc.playerCellPose = dc.branch === 'rude' ? 'pacing' : 'slumping';
+        dc.playerPoseTimer = 0;
+      }
+      return;
+    }
+
+    // ------------------------------------------------------------------
+    // 4. Branch-Dependent Timelapse inside Cell #3 (3h rude vs 1h cautious)
+    // ------------------------------------------------------------------
+    if (dc.phase === 'timelapse') {
+      const camLerp = 1 - Math.exp(-3.2 * dt);
+      this.cameraX += (ox + MAUSOLEUM_PLAYER_CELL.centerX - 30 - this.cameraX) * camLerp;
+      this.cameraY += (oy + 194 - this.cameraY) * camLerp;
+      this.clampCastleMausoleumCamera();
+
+      const totalHours = dc.timelapseTotalHours;
+      const hourDur = totalHours === 3 ? 3.55 : 4.6;
+      const totalDur = totalHours * hourDur;
+
+      const curHour = Math.min(totalHours, Math.floor(dc.phaseTimer / hourDur) + 1);
+      const localT = dc.phaseTimer - (curHour - 1) * hourDur;
+
+      // Trigger bell chime & neighboring prisoner bar-rattle at the start of each hour
+      if (curHour > dc.timelapseHourIndex) {
+        dc.timelapseHourIndex = curHour;
+        dc.timelapseText = curHour === 1 ? '1 hora depois...' : `${curHour} horas depois...`;
+        soundEngine.playTimeChime();
+        const prisonerIdx = (curHour - 1) % Math.max(1, this.castleMausoleumState.prisoners.length);
+        this.triggerTimelapsePrisonerRattle(prisonerIdx);
+      }
+
+      // Smooth fade-in -> hold -> fade-out on each hour title card
+      const fadeIn = 0.55;
+      const fadeOut = 0.65;
+      if (localT < fadeIn) {
+        dc.timelapseAlpha = localT / fadeIn;
+      } else if (localT > hourDur - fadeOut) {
+        dc.timelapseAlpha = Math.max(0, (hourDur - localT) / fadeOut);
+      } else {
+        dc.timelapseAlpha = 1;
+      }
+
+      // Animate Lucas inside Cell #3: pacing nervously -> slumping -> sitting exhausted on stone floor
+      if (totalHours === 3) {
+        if (dc.phaseTimer < 2.2) {
+          dc.playerCellPose = 'pacing';
+          const paceCenter = ox + MAUSOLEUM_PLAYER_CELL.centerX;
+          const paceOffset = Math.sin(dc.phaseTimer * 2.4) * 11;
+          const nextX = paceCenter + paceOffset;
+          this.player.facingX = nextX >= this.player.x ? 1 : -1;
+          this.player.facingY = 0;
+          this.player.x = nextX;
+          this.player.y = oy + 213;
+          this.player.isMoving = true;
+          this.player.walkCycle += dt * 1.15;
+        } else if (dc.phaseTimer < 3.0) {
+          if (dc.playerCellPose !== 'slumping') {
+            dc.playerCellPose = 'slumping';
+            dc.playerPoseTimer = 0;
+          }
+          this.player.x = ox + MAUSOLEUM_PLAYER_CELL.centerX;
+          this.player.y = oy + 212;
+          this.player.isMoving = false;
+        } else {
+          dc.playerCellPose = 'sitting';
+          this.player.x = ox + MAUSOLEUM_PLAYER_CELL.centerX;
+          this.player.y = oy + 212;
+          this.player.isMoving = false;
+        }
+      } else {
+        // Gentle 1-hour wait: Lucas slumps down tiredly and sits inside the cell
+        if (dc.phaseTimer < 0.85) {
+          dc.playerCellPose = 'slumping';
+        } else {
+          dc.playerCellPose = 'sitting';
+        }
+        this.player.x = ox + MAUSOLEUM_PLAYER_CELL.centerX;
+        this.player.y = oy + 212;
+        this.player.isMoving = false;
+      }
+
+      if (dc.phaseTimer >= totalDur) {
+        dc.timelapseText = null;
+        dc.timelapseAlpha = 0;
+        dc.phase = 'captain_return';
+        dc.phaseTimer = 0;
+        dc.stepAccum = 0;
+        dc.captainVisible = true;
+        dc.captainZone = 'castle_mausoleum';
+        dc.captainX = ox + 18;
+        dc.captainY = oy + getMausoleumStairFootY(18);
+        dc.captainFacing = 'right';
+        dc.captainIsMoving = true;
+        dc.captainHideSpear = true;
+      }
+      return;
+    }
+
+    // ------------------------------------------------------------------
+    // 5. Commander returns down the dungeon stairs to fetch Lucas
+    // ------------------------------------------------------------------
+    if (dc.phase === 'captain_return') {
+      const lx = dc.captainX - ox;
+      const walkSpeed = lx < 134 ? 72 : 88;
+      const nextLx = Math.min(cellStopLx, lx + walkSpeed * dt);
+      dc.captainX = ox + nextLx;
+      if (nextLx < 136) {
+        dc.captainY = oy + getMausoleumStairFootY(nextLx);
+      } else {
+        const dy = corridorFootY - dc.captainY;
+        dc.captainY += Math.sign(dy) * Math.min(Math.abs(dy), 70 * dt);
+      }
+      dc.captainFacing = 'right';
+      dc.captainIsMoving = true;
+      dc.captainWalkCycle += dt * 7.8;
+
+      dc.stepAccum += dt;
+      if (dc.stepAccum >= 0.34) {
+        dc.stepAccum = 0;
+        soundEngine.playArmorMarchStep(true);
+      }
+
+      // Lucas hears the approaching armor footsteps and rises to his feet
+      if (nextLx >= cellStopLx - 125 && dc.playerCellPose !== 'standing') {
+        dc.playerCellPose = 'standing';
+        dc.playerPoseTimer = 0;
+        this.player.x = ox + MAUSOLEUM_PLAYER_CELL.centerX;
+        this.player.y = oy + 213;
+        this.player.facingX = -0.35;
+        this.player.facingY = 0.94;
+        this.player.isMoving = false;
+      }
+
+      const camTargetX = (dc.captainX + this.player.x) * 0.5;
+      const camLerp = 1 - Math.exp(-4.2 * dt);
+      this.cameraX += (camTargetX - this.cameraX) * camLerp;
+      this.clampCastleMausoleumCamera();
+
+      if (nextLx >= cellStopLx - 0.5 && Math.abs(dc.captainY - corridorFootY) < 1.2) {
+        dc.captainX = ox + cellStopLx;
+        dc.captainY = corridorFootY;
+        dc.captainIsMoving = false;
+        dc.playerCellPose = 'standing';
+        dc.phase = 'unlock_cell';
+        dc.phaseTimer = 0;
+        dc.escortSubPhase = 0;
+        this.pushSubtitle(
+          'O Rei quer falar com você agora. Levante-se e venha comigo.',
+          2.6,
+          'Comandante da Guarda Real'
+        );
+      }
+      return;
+    }
+
+    // ------------------------------------------------------------------
+    // 6. Unlock Cell #3, swing iron bars open, Lucas steps into corridor
+    // ------------------------------------------------------------------
+    if (dc.phase === 'unlock_cell') {
+      if (dc.escortSubPhase === 0 && dc.phaseTimer >= 0.55) {
+        dc.escortSubPhase = 1;
+        soundEngine.playIronCellGateUnlock();
+        setMausoleumPlayerCellDoor(this.castleMausoleumState, true, false);
+        setMausoleumPlayerImprisoned(this.castleMausoleumState, false);
+      }
+
+      // Commander steps back slightly to the left to clear the swinging iron cell gate
+      if (dc.escortSubPhase >= 1) {
+        const clearX = ox + MAUSOLEUM_PLAYER_CELL.centerX - 42;
+        if (dc.captainX > clearX + 0.5) {
+          dc.captainX = Math.max(clearX, dc.captainX - 58 * dt);
+          dc.captainFacing = 'left';
+          dc.captainIsMoving = true;
+          dc.captainWalkCycle += dt * 7.2;
+        } else {
+          dc.captainIsMoving = false;
+          dc.captainFacing = 'right';
+        }
+      }
+
+      // Once gate opens sufficiently, Lucas walks south out of Cell #3 into the dungeon corridor
+      if (dc.escortSubPhase === 1 && this.castleMausoleumState.playerCellDoorOpenAmount >= 0.72) {
+        dc.escortSubPhase = 2;
+      }
+
+      if (dc.escortSubPhase === 2) {
+        const targetY = oy + 236;
+        const dy = targetY - this.player.y;
+        if (dy > 0.6) {
+          const step = Math.min(dy, 62 * dt);
+          this.player.y += step;
+          this.player.facingX = 0;
+          this.player.facingY = 1;
+          this.player.isMoving = true;
+          this.player.walkCycle += dt * 1.15;
+        } else {
+          this.player.y = targetY;
+          this.player.isMoving = false;
+          this.player.facingX = -1;
+          this.player.facingY = 0;
+          dc.phase = 'escort_mausoleum';
+          dc.phaseTimer = 0;
+          dc.escortSubPhase = 0;
+          dc.stepAccum = 0;
+        }
+      }
+      return;
+    }
+
+    // ------------------------------------------------------------------
+    // 7. Escort Leg 1 — Mausoleum corridor & stone stairs up to Castle Hall
+    // ------------------------------------------------------------------
+    if (dc.phase === 'escort_mausoleum') {
+      const capLx = dc.captainX - ox;
+      const capSpeed = capLx < 134 ? 72 : 86;
+      const nextCapLx = Math.max(12, capLx - capSpeed * dt);
+      dc.captainX = ox + nextCapLx;
+      if (nextCapLx < 136) {
+        dc.captainY = oy + getMausoleumStairFootY(nextCapLx);
+      } else {
+        dc.captainY = corridorFootY;
+      }
+      dc.captainFacing = 'left';
+      dc.captainIsMoving = nextCapLx > 13;
+      if (dc.captainIsMoving) dc.captainWalkCycle += dt * 8.0;
+
+      // Lucas trails ~34px behind the Commander up the stairs
+      const playerTargetLx = Math.max(18, nextCapLx + 34);
+      const plLx = this.player.x - ox;
+      if (plLx > playerTargetLx + 0.5) {
+        const nextPlLx = Math.max(playerTargetLx, plLx - 86 * dt);
+        this.player.x = ox + nextPlLx;
+        if (nextPlLx < 136) {
+          this.player.y = oy + getMausoleumStairCenterY(nextPlLx);
+        } else {
+          this.player.y = oy + 236;
+        }
+        this.player.facingX = -1;
+        this.player.facingY = 0;
+        this.player.isMoving = true;
+        this.player.walkCycle += dt * 1.28;
+      } else {
+        this.player.isMoving = false;
+      }
+
+      dc.stepAccum += dt;
+      if (dc.stepAccum >= 0.34) {
+        dc.stepAccum = 0;
+        soundEngine.playArmorMarchStep(false);
+      }
+
+      const camTargetX = (dc.captainX + this.player.x) * 0.5;
+      const camLerp = 1 - Math.exp(-5.0 * dt);
+      this.cameraX += (camTargetX - this.cameraX) * camLerp;
+      this.cameraY += (this.player.y - 14 - this.cameraY) * camLerp;
+      this.clampCastleMausoleumCamera();
+
+      if (dc.escortSubPhase === 0 && (nextCapLx <= 24 || plLx <= 58)) {
+        dc.escortSubPhase = 1;
+        dc.phaseTimer = 0;
+      }
+      if (dc.escortSubPhase === 1) {
+        dc.fadeAlpha = Math.min(1, dc.phaseTimer / 0.55);
+        if (dc.fadeAlpha >= 1) {
+          // Transition seamlessly into Castle Hall East Wing
+          this.progress.currentZone = 'castle_hall';
+          dc.captainZone = 'castle_hall';
+          dc.captainX = CASTLE_HALL_MAP_X + CASTLE_HALL_MAP_W - 72;
+          dc.captainY = CASTLE_HALL_MAP_Y + 306;
+          dc.captainFacing = 'left';
+          dc.captainVisible = true;
+          this.player.x = CASTLE_HALL_MAP_X + CASTLE_HALL_MAP_W - 28;
+          this.player.y = CASTLE_HALL_MAP_Y + 298;
+          this.player.facingX = -1;
+          this.player.facingY = 0;
+          this.cameraX = this.player.x;
+          this.cameraY = CASTLE_HALL_CENTER_Y;
+          this.clampCastleHallCamera();
+          dc.phase = 'escort_hall';
+          dc.phaseTimer = 0;
+          dc.escortSubPhase = 0;
+          this.emitHudSnapshot();
+        }
+      }
+      return;
+    }
+
+    // ------------------------------------------------------------------
+    // 8. Escort Leg 2 — East-to-West march across the Castle Grand Hall
+    // ------------------------------------------------------------------
+    if (dc.phase === 'escort_hall') {
+      const marchSpeed = 108;
+      dc.captainX = Math.max(CASTLE_HALL_MAP_X + 10, dc.captainX - marchSpeed * dt);
+      dc.captainY = CASTLE_HALL_MAP_Y + 306;
+      dc.captainFacing = 'left';
+      dc.captainIsMoving = true;
+      dc.captainWalkCycle += dt * 8.2;
+
+      this.player.x = Math.max(dc.captainX + 42, this.player.x - marchSpeed * dt);
+      this.player.y = CASTLE_HALL_MAP_Y + 298;
+      this.player.facingX = -1;
+      this.player.facingY = 0;
+      this.player.isMoving = true;
+      this.player.walkCycle += dt * 1.35;
+
+      dc.stepAccum += dt;
+      if (dc.stepAccum >= 0.34) {
+        dc.stepAccum = 0;
+        soundEngine.playArmorMarchStep(false);
+      }
+
+      const camLerp = 1 - Math.exp(-5.0 * dt);
+      this.cameraX += ((dc.captainX + this.player.x) * 0.5 - this.cameraX) * camLerp;
+      this.cameraY += (CASTLE_HALL_CENTER_Y - this.cameraY) * camLerp;
+      this.clampCastleHallCamera();
+
+      if (dc.escortSubPhase === 0) {
+        dc.fadeAlpha = Math.max(0, 1 - dc.phaseTimer / 0.5);
+        if (dc.captainX <= CASTLE_HALL_MAP_X + 48) {
+          dc.escortSubPhase = 1;
+          dc.phaseTimer = 0;
+        }
+      } else {
+        dc.fadeAlpha = Math.min(1, dc.phaseTimer / 0.52);
+        if (dc.fadeAlpha >= 1) {
+          // Transition seamlessly into Castle West Corridor (Blue Royal Double Gate closed so Commander opens it!)
+          this.progress.currentZone = 'castle_west_corridor';
+          setWestCorridorRoyalGateOpen(this.castleWestCorridorState, false, true);
+          dc.captainZone = 'castle_west_corridor';
+          dc.captainX = CASTLE_WEST_CORRIDOR_ENTRY_X - 46;
+          dc.captainY = CASTLE_WEST_CORRIDOR_ENTRY_Y + 6;
+          dc.captainFacing = 'left';
+          dc.captainVisible = true;
+          this.player.x = CASTLE_WEST_CORRIDOR_ENTRY_X - 10;
+          this.player.y = CASTLE_WEST_CORRIDOR_ENTRY_Y;
+          this.player.facingX = -1;
+          this.player.facingY = 0;
+          this.cameraX = this.player.x;
+          this.cameraY = CASTLE_WEST_CORRIDOR_CENTER_Y;
+          this.clampCastleWestCorridorCamera();
+          dc.phase = 'escort_west_corridor';
+          dc.phaseTimer = 0;
+          dc.escortSubPhase = 0;
+          this.emitHudSnapshot();
+        }
+      }
+      return;
+    }
+
+    // ------------------------------------------------------------------
+    // 9. Escort Leg 3 — Castle West Corridor & opening the Blue Royal Gate
+    // ------------------------------------------------------------------
+    if (dc.phase === 'escort_west_corridor') {
+      const gateX = CASTLE_WEST_CORRIDOR_ROYAL_GATE_ENTRY_X;
+      const gateThresholdY = CASTLE_WEST_CORRIDOR_ROYAL_GATE_ENTRY_Y;
+
+      if (dc.escortSubPhase === 0) {
+        dc.fadeAlpha = Math.max(0, 1 - dc.phaseTimer / 0.5);
+        const speed = 94;
+        const nextCapX = Math.max(gateX, dc.captainX - speed * dt);
+        dc.captainX = nextCapX;
+        dc.captainFacing = 'left';
+        dc.captainIsMoving = nextCapX > gateX + 0.5;
+        if (dc.captainIsMoving) dc.captainWalkCycle += dt * 8.0;
+
+        const targetPlayerX = Math.max(gateX + 34, nextCapX + 36);
+        if (this.player.x > targetPlayerX + 0.5) {
+          this.player.x = Math.max(targetPlayerX, this.player.x - speed * dt);
+          this.player.facingX = -1;
+          this.player.facingY = 0;
+          this.player.isMoving = true;
+          this.player.walkCycle += dt * 1.3;
+        } else {
+          this.player.isMoving = false;
+        }
+
+        dc.stepAccum += dt;
+        if (dc.stepAccum >= 0.34) {
+          dc.stepAccum = 0;
+          soundEngine.playArmorMarchStep(false);
+        }
+
+        if (nextCapX <= gateX + 0.5) {
+          dc.escortSubPhase = 1;
+          dc.phaseTimer = 0;
+          dc.captainIsMoving = true;
+        }
+      } else if (dc.escortSubPhase === 1) {
+        // Commander steps up to the Royal Blue Double Gate and swings it open
+        const stopBeforeGateY = gateThresholdY + 20;
+        if (dc.captainY > stopBeforeGateY + 0.5) {
+          dc.captainY = Math.max(stopBeforeGateY, dc.captainY - 68 * dt);
+          dc.captainIsMoving = true;
+          dc.captainWalkCycle += dt * 7.6;
+        } else {
+          dc.captainIsMoving = false;
+          if (!this.castleWestCorridorState.royalGateOpen) {
+            soundEngine.playDoorUnlock();
+            soundEngine.playGateDoorOpen();
+            setWestCorridorRoyalGateOpen(this.castleWestCorridorState, true, false);
+          }
+        }
+        // Lucas walks up to center carpet directly behind the Commander
+        if (this.player.x > gateX + 0.8) {
+          this.player.x = Math.max(gateX, this.player.x - 76 * dt);
+          this.player.facingX = -1;
+          this.player.facingY = 0;
+          this.player.isMoving = true;
+          this.player.walkCycle += dt * 1.22;
+        } else {
+          this.player.x = gateX;
+          this.player.facingX = 0;
+          this.player.facingY = -1;
+          this.player.isMoving = false;
+        }
+
+        if (this.castleWestCorridorState.royalGateOpenAmount >= 0.72) {
+          dc.escortSubPhase = 2;
+          dc.phaseTimer = 0;
+        }
+      } else {
+        // Both march north through the open Royal Blue Double Gate into the Throne Room
+        dc.captainY = Math.max(gateThresholdY - 12, dc.captainY - 68 * dt);
+        dc.captainIsMoving = true;
+        dc.captainWalkCycle += dt * 7.8;
+
+        this.player.y = Math.max(gateThresholdY + 4, this.player.y - 68 * dt);
+        this.player.facingX = 0;
+        this.player.facingY = -1;
+        this.player.isMoving = true;
+        this.player.walkCycle += dt * 1.25;
+
+        if (dc.phaseTimer >= 0.45) {
+          dc.fadeAlpha = Math.min(1, (dc.phaseTimer - 0.45) / 0.55);
+        }
+
+        if (dc.fadeAlpha >= 1) {
+          // Transition seamlessly into the King's Throne Room ("Sala do Rei")!
+          this.progress.currentZone = 'castle_throne_room';
+          dc.captainZone = 'castle_throne_room';
+          dc.captainX = CASTLE_THRONE_ROOM_ENTRY_X;
+          dc.captainY = CASTLE_THRONE_ROOM_ENTRY_Y - 36;
+          dc.captainFacing = 'right';
+          dc.captainVisible = true;
+          dc.captainHideSpear = true;
+          this.player.x = CASTLE_THRONE_ROOM_ENTRY_X;
+          this.player.y = CASTLE_THRONE_ROOM_ENTRY_Y - 6;
+          this.player.facingX = 0;
+          this.player.facingY = -1;
+          this.cameraX = CASTLE_THRONE_ROOM_CENTER_X;
+          this.cameraY = this.player.y - 40;
+          this.clampCastleThroneRoomCamera();
+          dc.phase = 'escort_throne_room';
+          dc.phaseTimer = 0;
+          dc.escortSubPhase = 0;
+          this.emitHudSnapshot();
+        }
+      }
+
+      const camLerp = 1 - Math.exp(-5.0 * dt);
+      this.cameraX += ((dc.captainX + this.player.x) * 0.5 - this.cameraX) * camLerp;
+      this.cameraY += (CASTLE_WEST_CORRIDOR_CENTER_Y - this.cameraY) * camLerp;
+      this.clampCastleWestCorridorCamera();
+      return;
+    }
+
+    // ------------------------------------------------------------------
+    // 10. Escort Leg 4 — Grand march up the Throne Room carpet before the King
+    //     (Stops cleanly once Lucas stands before the King & Commander takes his post)
+    // ------------------------------------------------------------------
+    if (dc.phase === 'escort_throne_room') {
+      const throneOx = CASTLE_THRONE_ROOM_MAP_X;
+      const throneOy = CASTLE_THRONE_ROOM_MAP_Y;
+      const lucasStopY = throneOy + 236;
+      const champPostX = throneOx + THRONE_CHAMPION_LOCAL_X;
+      const champPostY = throneOy + THRONE_CHAMPION_LOCAL_Y;
+
+      if (dc.escortSubPhase === 0) {
+        dc.fadeAlpha = Math.max(0, 1 - dc.phaseTimer / 0.58);
+      }
+
+      // Move Lucas straight north up the central blue-gold carpet to halt respectfully before the King
+      const playerArrived = this.player.y <= lucasStopY + 0.6;
+      if (!playerArrived) {
+        this.player.x = CASTLE_THRONE_ROOM_CENTER_X;
+        this.player.y = Math.max(lucasStopY, this.player.y - 74 * dt);
+        this.player.facingX = 0;
+        this.player.facingY = -1;
+        this.player.isMoving = true;
+        this.player.walkCycle += dt * 1.24;
+      } else {
+        this.player.x = CASTLE_THRONE_ROOM_CENTER_X;
+        this.player.y = lucasStopY;
+        this.player.facingX = 0;
+        this.player.facingY = -1;
+        this.player.isMoving = false;
+      }
+
+      // Commander marches ahead along the carpet, then peels smoothly right onto his Throne Champion post
+      const captainNearDais = dc.captainY <= throneOy + 224;
+      const capTargetX = captainNearDais ? champPostX : CASTLE_THRONE_ROOM_CENTER_X + 6;
+      const capTargetY = captainNearDais ? champPostY : throneOy + 216;
+      const cdx = capTargetX - dc.captainX;
+      const cdy = capTargetY - dc.captainY;
+      const cdist = Math.hypot(cdx, cdy);
+      const captainArrived = captainNearDais && cdist <= 1.2;
+
+      if (!captainArrived) {
+        const capSpeed = 80;
+        const step = Math.min(cdist, capSpeed * dt);
+        dc.captainX += (cdx / Math.max(0.001, cdist)) * step;
+        dc.captainY += (cdy / Math.max(0.001, cdist)) * step;
+        dc.captainFacing = cdx >= -0.5 ? 'right' : 'left';
+        dc.captainIsMoving = true;
+        dc.captainWalkCycle += dt * 7.8;
+
+        dc.stepAccum += dt;
+        if (dc.stepAccum >= 0.36) {
+          dc.stepAccum = 0;
+          soundEngine.playArmorMarchStep(false);
+        }
+      } else {
+        dc.captainX = champPostX;
+        dc.captainY = champPostY;
+        dc.captainFacing = 'left';
+        dc.captainIsMoving = false;
+        dc.captainHideSpear = false;
+      }
+
+      const camLerp = 1 - Math.exp(-3.8 * dt);
+      const camTargetY = Math.min(this.player.y - 36, throneOy + 210);
+      this.cameraX += (CASTLE_THRONE_ROOM_CENTER_X - this.cameraX) * camLerp;
+      this.cameraY += (camTargetY - this.cameraY) * camLerp;
+      this.clampCastleThroneRoomCamera();
+
+      if (playerArrived && captainArrived) {
+        if (dc.escortSubPhase === 0) {
+          dc.escortSubPhase = 1;
+          dc.phaseTimer = 0;
+        } else if (dc.phaseTimer >= 0.65) {
+          // Cutscene ends cleanly with Lucas standing face-to-face before the enthroned King!
+          this.finishDungeonCaptainAtThroneRoom();
+        }
+      }
+    }
+  }
+
   private startPlazaExitTransition(
     side: PlazaExitSide,
     destination: PlazaExitDestination
@@ -3009,6 +4787,7 @@ export class GameEngine {
       pe.destination === 'castle_hall' ||
       pe.destination === 'castle_mausoleum' ||
       pe.destination === 'castle_west_corridor' ||
+      pe.destination === 'castle_throne_room' ||
       pe.destination === 'plaza'
     ) {
       const movingWest = pe.side === 'west';
@@ -3094,6 +4873,16 @@ export class GameEngine {
           };
         }
         if (pe.destination === 'castle_west_corridor') {
+          if (movingSouth) {
+            return {
+              entryX: CASTLE_WEST_CORRIDOR_ROYAL_GATE_ENTRY_X,
+              entryY: CASTLE_WEST_CORRIDOR_ROYAL_GATE_ENTRY_Y,
+              landX: CASTLE_WEST_CORRIDOR_ROYAL_GATE_SPAWN_X,
+              landY: CASTLE_WEST_CORRIDOR_ROYAL_GATE_SPAWN_Y,
+              faceX: 0,
+              faceY: 1,
+            };
+          }
           return {
             entryX: CASTLE_WEST_CORRIDOR_ENTRY_X,
             entryY: CASTLE_WEST_CORRIDOR_ENTRY_Y,
@@ -3101,6 +4890,16 @@ export class GameEngine {
             landY: CASTLE_WEST_CORRIDOR_SPAWN_Y,
             faceX: -1,
             faceY: 0,
+          };
+        }
+        if (pe.destination === 'castle_throne_room') {
+          return {
+            entryX: CASTLE_THRONE_ROOM_ENTRY_X,
+            entryY: CASTLE_THRONE_ROOM_ENTRY_Y,
+            landX: CASTLE_THRONE_ROOM_SPAWN_X,
+            landY: CASTLE_THRONE_ROOM_SPAWN_Y,
+            faceX: 0,
+            faceY: -1,
           };
         }
         if (pe.destination === 'castle_courtyard') {
@@ -3196,19 +4995,24 @@ export class GameEngine {
         if (movingNorth) {
           const isBridgeGate = this.progress.currentZone === 'castle_bridge';
           const isCourtyardArch = this.progress.currentZone === 'castle_courtyard';
+          const isWestRoyalGate = this.progress.currentZone === 'castle_west_corridor';
           const outY = isBridgeGate
             ? CASTLE_BRIDGE_MAP_Y + 132
             : isCourtyardArch
               ? CASTLE_COURTYARD_MAP_Y + 128
-              : WEST_STREET_2_MAP_Y - 10;
+              : isWestRoyalGate
+                ? CASTLE_WEST_CORRIDOR_ROYAL_GATE_ENTRY_Y - 12
+                : WEST_STREET_2_MAP_Y - 10;
           const laneX = isBridgeGate
             ? CASTLE_BRIDGE_CENTER_X
             : isCourtyardArch
               ? CASTLE_COURTYARD_CENTER_X
-              : Math.max(
-                  WEST_STREET_2_MAP_X + 86,
-                  Math.min(WEST_STREET_2_MAP_X + 178, pe.startX)
-                );
+              : isWestRoyalGate
+                ? CASTLE_WEST_CORRIDOR_ROYAL_GATE_ENTRY_X
+                : Math.max(
+                    WEST_STREET_2_MAP_X + 86,
+                    Math.min(WEST_STREET_2_MAP_X + 178, pe.startX)
+                  );
           this.player.x = pe.startX + (laneX - pe.startX) * p;
           this.player.y = pe.startY + (outY - pe.startY) * p;
           this.player.facingX = 0;
@@ -3216,11 +5020,14 @@ export class GameEngine {
         } else if (movingSouth) {
           const isCourtyard = this.progress.currentZone === 'castle_courtyard';
           const isCastleHall = this.progress.currentZone === 'castle_hall';
+          const isThroneRoom = this.progress.currentZone === 'castle_throne_room';
           const outY = isCourtyard
             ? CASTLE_COURTYARD_MAP_Y + CASTLE_COURTYARD_MAP_H + 12
             : isCastleHall
               ? CASTLE_HALL_MAP_Y + CASTLE_HALL_MAP_H + 14
-              : CASTLE_BRIDGE_MAP_Y + CASTLE_BRIDGE_MAP_H + 12;
+              : isThroneRoom
+                ? CASTLE_THRONE_ROOM_MAP_Y + CASTLE_THRONE_ROOM_MAP_H + 12
+                : CASTLE_BRIDGE_MAP_Y + CASTLE_BRIDGE_MAP_H + 12;
           const laneX = isCourtyard
             ? Math.max(
                 CASTLE_COURTYARD_MAP_X + 432,
@@ -3231,10 +5038,12 @@ export class GameEngine {
                   CASTLE_HALL_MAP_X + 444,
                   Math.min(CASTLE_HALL_MAP_X + 516, pe.startX)
                 )
-              : Math.max(
-                  CASTLE_BRIDGE_MAP_X + 372,
-                  Math.min(CASTLE_BRIDGE_MAP_X + 588, pe.startX)
-                );
+              : isThroneRoom
+                ? CASTLE_THRONE_ROOM_ENTRY_X
+                : Math.max(
+                    CASTLE_BRIDGE_MAP_X + 372,
+                    Math.min(CASTLE_BRIDGE_MAP_X + 588, pe.startX)
+                  );
           this.player.x = pe.startX + (laneX - pe.startX) * p;
           this.player.y = pe.startY + (outY - pe.startY) * p;
           this.player.facingX = 0;
@@ -3320,6 +5129,9 @@ export class GameEngine {
               CASTLE_MAUSOLEUM_CENTER_Y + (target.landY - CASTLE_MAUSOLEUM_CENTER_Y) * 0.45;
             this.clampCastleMausoleumCamera();
           } else if (pe.destination === 'castle_west_corridor') {
+            if (movingSouth) {
+              setWestCorridorRoyalGateOpen(this.castleWestCorridorState, true, true);
+            }
             this.cameraX =
               CASTLE_WEST_CORRIDOR_CENTER_X +
               (target.landX - CASTLE_WEST_CORRIDOR_CENTER_X) * 0.45;
@@ -3327,6 +5139,10 @@ export class GameEngine {
               CASTLE_WEST_CORRIDOR_CENTER_Y +
               (target.landY - CASTLE_WEST_CORRIDOR_CENTER_Y) * 0.45;
             this.clampCastleWestCorridorCamera();
+          } else if (pe.destination === 'castle_throne_room') {
+            this.cameraX = CASTLE_THRONE_ROOM_CENTER_X;
+            this.cameraY = target.landY;
+            this.clampCastleThroneRoomCamera();
           } else {
             this.cameraX = PLAZA_CENTER_X + (target.landX - PLAZA_CENTER_X) * 0.45;
             this.cameraY = PLAZA_CENTER_Y + (target.landY - PLAZA_CENTER_Y) * 0.45;
@@ -3423,6 +5239,12 @@ export class GameEngine {
         this.cameraX += (targetCamX - this.cameraX) * lerpFactor;
         this.cameraY += (targetCamY - this.cameraY) * lerpFactor;
         this.clampCastleWestCorridorCamera();
+      } else if (this.progress.currentZone === 'castle_throne_room') {
+        const targetCamX = CASTLE_THRONE_ROOM_CENTER_X;
+        const targetCamY = this.player.y;
+        this.cameraX += (targetCamX - this.cameraX) * lerpFactor;
+        this.cameraY += (targetCamY - this.cameraY) * lerpFactor;
+        this.clampCastleThroneRoomCamera();
       } else {
         const targetCamX = PLAZA_CENTER_X + (this.player.x - PLAZA_CENTER_X) * 0.45;
         const targetCamY = PLAZA_CENTER_Y + (this.player.y - PLAZA_CENTER_Y) * 0.45;
@@ -3730,7 +5552,7 @@ export class GameEngine {
   }
 
   public advanceDialogue(): void {
-    if (!this.dialogue?.active) return;
+    if (!this.dialogue?.active || this.dialogue.autoControlled) return;
     soundEngine.playUiClick();
     if (this.dialogue.speakerId === 'shop_books' || this.dialogue.speakerId === 'protagonist') {
       this.closeDialogue();
@@ -3781,6 +5603,9 @@ export class GameEngine {
     if (this.progress.currentZone === 'castle_west_corridor') {
       return getCastleWestCorridorColliders();
     }
+    if (this.progress.currentZone === 'castle_throne_room') {
+      return getCastleThroneRoomColliders();
+    }
     if (isHouseInteriorZone(this.progress.currentZone)) {
       return getHouseInteriorColliders(this.progress.currentZone);
     }
@@ -3819,9 +5644,10 @@ export class GameEngine {
     const isCastleHall = this.progress.currentZone === 'castle_hall';
     const isCastleMausoleum = this.progress.currentZone === 'castle_mausoleum';
     const isCastleWestCorridor = this.progress.currentZone === 'castle_west_corridor';
+    const isCastleThroneRoom = this.progress.currentZone === 'castle_throne_room';
     const isHouse = isHouseInteriorZone(this.progress.currentZone);
     const r =
-      isCastleMausoleum || isCastleWestCorridor
+      isCastleMausoleum || isCastleWestCorridor || isCastleThroneRoom
         ? 9
         : isPlaza ||
             isWestStreet ||
@@ -3913,7 +5739,20 @@ export class GameEngine {
         this.player.x = resolved.x;
         this.player.y = resolved.y;
       }
-      const clamped = clampCastleWestCorridorPlayerPosition(this.player.x, this.player.y);
+      const clamped = clampCastleWestCorridorPlayerPosition(
+        this.player.x,
+        this.player.y,
+        this.castleWestCorridorState
+      );
+      this.player.x = clamped.x;
+      this.player.y = clamped.y;
+    } else if (isCastleThroneRoom) {
+      for (const box of colliders) {
+        const resolved = resolveCircleRect(this.player.x, this.player.y, r, box);
+        this.player.x = resolved.x;
+        this.player.y = resolved.y;
+      }
+      const clamped = clampCastleThroneRoomPlayerPosition(this.player.x, this.player.y);
       this.player.x = clamped.x;
       this.player.y = clamped.y;
     } else if (isHouse && isHouseInteriorZone(this.progress.currentZone)) {
@@ -3957,6 +5796,9 @@ export class GameEngine {
     if (this.progress.currentZone === 'castle_west_corridor') {
       return buildCastleWestCorridorInteractables(this.castleWestCorridorState);
     }
+    if (this.progress.currentZone === 'castle_throne_room') {
+      return buildCastleThroneRoomInteractables();
+    }
     if (isHouseInteriorZone(this.progress.currentZone)) {
       return getHouseInteriorInteractables(this.progress.currentZone);
     }
@@ -3983,6 +5825,7 @@ export class GameEngine {
       this.progress.currentZone === 'castle_hall' ||
       this.progress.currentZone === 'castle_mausoleum' ||
       this.progress.currentZone === 'castle_west_corridor' ||
+      this.progress.currentZone === 'castle_throne_room' ||
       isHouseInteriorZone(this.progress.currentZone)
     ) {
       const list = this.getActiveZoneInteractables();
@@ -3994,7 +5837,21 @@ export class GameEngine {
         }
       }
       this.nearestInteractable = best;
-      this.nearestSecondaryTarget = null;
+      if (
+        this.progress.currentZone === 'castle_west_corridor' &&
+        best?.id === 'west_corridor_door_royal'
+      ) {
+        this.nearestSecondaryTarget = {
+          id: 'royal_gate_toggle',
+          triggerX: CASTLE_WEST_CORRIDOR_MAP_X + WEST_CORRIDOR_ROYAL_DOOR.centerX,
+          triggerY: CASTLE_WEST_CORRIDOR_MAP_Y + WEST_CORRIDOR_ROYAL_DOOR.bottomY + 8,
+          radius: 52,
+          cueX: CASTLE_WEST_CORRIDOR_MAP_X + WEST_CORRIDOR_ROYAL_DOOR.centerX,
+          cueY: CASTLE_WEST_CORRIDOR_MAP_Y + WEST_CORRIDOR_ROYAL_DOOR.topY + 20,
+        };
+      } else {
+        this.nearestSecondaryTarget = null;
+      }
       return;
     }
 
@@ -4235,6 +6092,27 @@ export class GameEngine {
       this.player.interactAnim = 1;
       this.progress.deskLampOn = !this.progress.deskLampOn;
       soundEngine.playSwitchClick();
+      this.emitHudSnapshot();
+      return;
+    }
+
+    if (target.id === 'royal_gate_toggle') {
+      const nextOpen = !this.castleWestCorridorState.royalGateOpen;
+      this.player.facingX = 0;
+      this.player.facingY = -1;
+      this.player.interactKind = 'drawer';
+      this.player.interactDuration = 0.36;
+      this.player.interactAnim = 1;
+      setWestCorridorRoyalGateOpen(this.castleWestCorridorState, nextOpen);
+      if (!nextOpen) {
+        const minSafeY = CASTLE_WEST_CORRIDOR_MAP_Y + WEST_CORRIDOR_MIN_LY + 2;
+        if (this.player.y < minSafeY) {
+          this.player.y = minSafeY;
+        }
+        soundEngine.playDoorClose();
+      } else {
+        soundEngine.playDoorUnlock();
+      }
       this.emitHudSnapshot();
     }
   }
@@ -4903,7 +6781,20 @@ export class GameEngine {
         if (isWestCorridorDoorId(item.id)) {
           const doorDef = WEST_CORRIDOR_DOORS.find((d) => d.id === item.id);
           const doorRuntime = this.castleWestCorridorState.doors[item.id];
-          if (doorRuntime && !doorRuntime.unlocked) {
+          if (item.id === 'west_corridor_door_royal') {
+            if (
+              this.castleWestCorridorState.royalGateOpen &&
+              this.castleWestCorridorState.royalGateOpenAmount > 0.55
+            ) {
+              this.startPlazaExitTransition('north', 'castle_throne_room');
+            } else {
+              this.player.interactAnim = 1;
+              this.player.interactDuration = 0.36;
+              this.player.interactKind = 'drawer';
+              setWestCorridorRoyalGateOpen(this.castleWestCorridorState, true);
+              soundEngine.playDoorUnlock();
+            }
+          } else if (doorRuntime && !doorRuntime.unlocked) {
             // Diegetic locked-door rattle animation + metallic latch sound only (NO dialogue box!)
             this.player.interactAnim = 1;
             this.player.interactDuration = 0.34;
@@ -4919,6 +6810,50 @@ export class GameEngine {
 
       case 'west_corridor_exit': {
         this.startPlazaExitTransition('east', 'castle_hall');
+        break;
+      }
+
+      case 'throne_king': {
+        this.player.facingX = 0;
+        this.player.facingY = -1;
+        const tr = this.castleThroneRoomState;
+        const line = THRONE_KING_LINES[tr.kingLineIndex % THRONE_KING_LINES.length];
+        tr.kingLineIndex = (tr.kingLineIndex + 1) % THRONE_KING_LINES.length;
+        tr.kingSpeechText = line;
+        tr.kingSpeechTimer = 4.6;
+        soundEngine.playUiClick();
+        this.pushSubtitle(line, 4.6, 'Rei');
+        break;
+      }
+
+      case 'throne_champion': {
+        this.orientToward(item.x, item.y, 'talk');
+        const tr = this.castleThroneRoomState;
+        const line = THRONE_CHAMPION_LINES[tr.championLineIndex % THRONE_CHAMPION_LINES.length];
+        tr.championLineIndex = (tr.championLineIndex + 1) % THRONE_CHAMPION_LINES.length;
+        tr.championSpeechText = line;
+        tr.championSpeechTimer = 4.2;
+        soundEngine.playUiClick();
+        this.pushSubtitle(line, 4.2, THRONE_CHAMPION_NAME);
+        break;
+      }
+
+      case 'throne_guard': {
+        const guard = THRONE_ROOM_GUARDS.find((g) => g.id === item.id);
+        this.orientToward(item.x, item.y, 'talk');
+        const tr = this.castleThroneRoomState;
+        const line = THRONE_GUARD_LINES[tr.guardLineIndex % THRONE_GUARD_LINES.length];
+        tr.guardLineIndex = (tr.guardLineIndex + 1) % THRONE_GUARD_LINES.length;
+        tr.activeGuardSpeakerId = item.id;
+        tr.guardSpeechText = line;
+        tr.guardSpeechTimer = 3.6;
+        soundEngine.playUiClick();
+        this.pushSubtitle(line, 3.6, guard?.name ?? 'Guarda Real');
+        break;
+      }
+
+      case 'throne_room_exit': {
+        this.startPlazaExitTransition('south', 'castle_west_corridor');
         break;
       }
 
@@ -5246,10 +7181,16 @@ export class GameEngine {
       return 'Explore o Salão Principal do castelo sob os olhos da Guarda Real';
     }
     if (this.progress.currentZone === 'castle_mausoleum') {
+      if (this.castleMausoleumState.playerImprisoned) {
+        return 'Você foi trancado em uma cela do calabouço do castelo';
+      }
       return 'Explore o Mausoléu do Castelo abaixo da Ala Leste';
     }
     if (this.progress.currentZone === 'castle_west_corridor') {
       return 'Explore o Corredor Oeste do Castelo';
+    }
+    if (this.progress.currentZone === 'castle_throne_room') {
+      return 'Apresente-se diante do Rei na Sala do Trono';
     }
     if (isHouseInteriorZone(this.progress.currentZone)) {
       return HOUSE_INTERIOR_DEFS[this.progress.currentZone].subtitle;
@@ -5284,9 +7225,11 @@ export class GameEngine {
                         ? 'Mausoléu do Castelo'
                         : this.progress.currentZone === 'castle_west_corridor'
                           ? 'Corredor Oeste do Castelo'
-                          : isHouseInteriorZone(this.progress.currentZone)
-                            ? HOUSE_INTERIOR_DEFS[this.progress.currentZone].title
-                            : 'Praça do Mercado';
+                          : this.progress.currentZone === 'castle_throne_room'
+                            ? 'Sala do Rei'
+                            : isHouseInteriorZone(this.progress.currentZone)
+                              ? HOUSE_INTERIOR_DEFS[this.progress.currentZone].title
+                              : 'Praça do Mercado';
     const objectiveText = this.getObjectiveText();
     const nearestId = this.nearestInteractable?.id ?? null;
 
@@ -5297,6 +7240,8 @@ export class GameEngine {
       this.introCutscene.active ||
       this.plazaArrival.active ||
       this.plazaExit.active ||
+      this.westStreetCapture.active ||
+      this.dungeonCaptain.active ||
       this.isHouseTransitionBlockingInput() ||
       this.progress.gateTriggered ||
       this.progress.gateFlashPhase === 'flash_in';
@@ -5366,6 +7311,7 @@ export class GameEngine {
       this.progress.currentZone === 'castle_hall' ||
       this.progress.currentZone === 'castle_mausoleum' ||
       this.progress.currentZone === 'castle_west_corridor' ||
+      this.progress.currentZone === 'castle_throne_room' ||
       isHouseInteriorZone(this.progress.currentZone);
     const minPlazaCoverZoom = Math.max(rect.width / PLAZA_MAP_W, rect.height / PLAZA_MAP_H);
     const isMausoleum = this.progress.currentZone === 'castle_mausoleum';
@@ -5378,14 +7324,21 @@ export class GameEngine {
       rect.width / CASTLE_WEST_CORRIDOR_MAP_W,
       rect.height / CASTLE_WEST_CORRIDOR_MAP_H
     );
-    // Keep locked 16:9 cover zoom across Plaza, Streets, Bridge, Courtyard, Hall, Mausoleum, West Corridor, and Houses
+    const isThroneRoom = this.progress.currentZone === 'castle_throne_room';
+    const minThroneRoomCoverZoom = Math.max(
+      rect.width / CASTLE_THRONE_ROOM_MAP_W,
+      rect.height / CASTLE_THRONE_ROOM_MAP_H
+    );
+    // Keep locked 16:9 cover zoom across Plaza, Streets, Bridge, Courtyard, Hall, Mausoleum, West Corridor, Throne Room, and Houses
     const baseZoom = isMausoleum
       ? minMausoleumCoverZoom
       : isWestCorridor
         ? minWestCorridorCoverZoom
-        : isPlaza
-          ? Math.max(minPlazaCoverZoom, Math.min(1.42, (minDim / 540) * 1.18))
-          : Math.max(1.05, Math.min(1.55, minDim / 520));
+        : isThroneRoom
+          ? minThroneRoomCoverZoom
+          : isPlaza
+            ? Math.max(minPlazaCoverZoom, Math.min(1.42, (minDim / 540) * 1.18))
+            : Math.max(1.05, Math.min(1.55, minDim / 520));
     let zoomBoost = 1;
     if (this.introCutscene.active && !isPlaza) {
       if (this.introCutscene.timer < INTRO_STARTLE_END) {
@@ -5446,6 +7399,8 @@ export class GameEngine {
         this.introCutscene.active ||
         this.plazaArrival.active ||
         this.plazaExit.active ||
+        this.westStreetCapture.active ||
+        this.dungeonCaptain.active ||
         this.isHouseTransitionBlockingInput() ||
         this.progress.gateFlashPhase === 'flash_in'
           ? null
@@ -5458,10 +7413,13 @@ export class GameEngine {
       introCutscene: this.introCutscene,
       plazaArrival: this.plazaArrival,
       plazaExit: this.plazaExit,
+      westStreetCapture: this.westStreetCapture,
+      dungeonCaptain: this.dungeonCaptain,
       houseTransition: this.houseTransition,
       castleHallState: this.castleHallState,
       castleMausoleumState: this.castleMausoleumState,
       castleWestCorridorState: this.castleWestCorridorState,
+      castleThroneRoomState: this.castleThroneRoomState,
       keyBindings: this.keyBindings,
     });
 

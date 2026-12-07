@@ -3,9 +3,15 @@ import { motion } from 'motion/react';
 import { soundEngine } from '../game/audio';
 import { GAMEPAD_PRIORITY, useGamepadLayer, useInputPromptContext } from '../game/gamepad';
 import {
+  getKnightCaptainPortraitFrames,
+  getKnightYoungPortraitFrames,
   getMerchantPortraits,
   getNpcWatcherPortraits,
   getProtagonistDialogueFrames,
+  getRoyalCommanderPortraitFrames,
+  loadKnightCaptainPortraitFrames,
+  loadKnightYoungPortraitFrames,
+  loadRoyalCommanderPortraitFrames,
   loadScribePortraitFrames,
   preloadProtagonistEmotionPortraits,
 } from '../game/portraits';
@@ -21,6 +27,7 @@ interface DialogueOverlayProps {
   interactKey?: string;
   onAdvance: () => void;
   onClose: () => void;
+  onSelectChoice?: (choiceId: string) => void;
 }
 
 type MouthFrame = 'closed' | 'halfOpen' | 'open';
@@ -47,6 +54,7 @@ export function DialogueOverlay({
   interactKey = 'KeyE',
   onAdvance,
   onClose,
+  onSelectChoice,
 }: DialogueOverlayProps) {
   const touch = useTouchViewport();
   const inputCtx = useInputPromptContext();
@@ -55,16 +63,102 @@ export function DialogueOverlay({
   const compact = touch.isShortLandscape;
 
   const [scribeArtReady, setScribeArtReady] = useState(false);
+  const [knightArtVersion, setKnightArtVersion] = useState(0);
   const [mouthFrame, setMouthFrame] = useState<MouthFrame>('closed');
   const [revealedChars, setRevealedChars] = useState(0);
+  const [selectedChoiceIdx, setSelectedChoiceIdx] = useState(0);
   const revealedCharsRef = useRef(0);
   revealedCharsRef.current = revealedChars;
   const mouthFrameRef = useRef<MouthFrame>('closed');
   mouthFrameRef.current = mouthFrame;
 
   const protagFrames = useMemo(() => getProtagonistDialogueFrames(), []);
+  const autoControlled = Boolean(dialogue.autoControlled);
+  const activeChoices = dialogue.choices && dialogue.choices.length > 0 ? dialogue.choices : null;
+  const choiceCount = activeChoices ? activeChoices.length : 0;
+
+  useEffect(() => {
+    setSelectedChoiceIdx(0);
+  }, [choiceCount, dialogue.clipIndex, dialogue.speakerId]);
+
+  const triggerChoice = (choiceId: string) => {
+    if (!onSelectChoice) return;
+    soundEngine.playUiClick();
+    onSelectChoice(choiceId);
+  };
+
+  // Keyboard selection when dialogue choices are presented
+  useEffect(() => {
+    if (!activeChoices || !onSelectChoice) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      if (e.code === 'Digit1' || e.code === 'Numpad1') {
+        if (activeChoices[0]) {
+          e.preventDefault();
+          e.stopPropagation();
+          triggerChoice(activeChoices[0].id);
+        }
+        return;
+      }
+      if (e.code === 'Digit2' || e.code === 'Numpad2') {
+        if (activeChoices[1]) {
+          e.preventDefault();
+          e.stopPropagation();
+          triggerChoice(activeChoices[1].id);
+        }
+        return;
+      }
+      if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+        e.preventDefault();
+        e.stopPropagation();
+        soundEngine.playUiClick();
+        setSelectedChoiceIdx((prev) => (prev - 1 + activeChoices.length) % activeChoices.length);
+        return;
+      }
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+        e.preventDefault();
+        e.stopPropagation();
+        soundEngine.playUiClick();
+        setSelectedChoiceIdx((prev) => (prev + 1) % activeChoices.length);
+        return;
+      }
+      if (e.code === 'Enter' || e.code === 'Space' || e.code === interactKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        const chosen = activeChoices[selectedChoiceIdx] ?? activeChoices[0];
+        if (chosen) {
+          triggerChoice(chosen.id);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [activeChoices, onSelectChoice, interactKey, selectedChoiceIdx]);
 
   useGamepadLayer(GAMEPAD_PRIORITY.DIALOGUE, true, (ev) => {
+    if (activeChoices && onSelectChoice) {
+      if (ev.type === 'nav') {
+        if (ev.direction === 'up') {
+          soundEngine.playUiClick();
+          setSelectedChoiceIdx((prev) => (prev - 1 + activeChoices.length) % activeChoices.length);
+          return true;
+        }
+        if (ev.direction === 'down') {
+          soundEngine.playUiClick();
+          setSelectedChoiceIdx((prev) => (prev + 1) % activeChoices.length);
+          return true;
+        }
+      }
+      if (ev.type === 'button' && ev.action === 'confirm') {
+        const chosen = activeChoices[selectedChoiceIdx] ?? activeChoices[0];
+        if (chosen) {
+          triggerChoice(chosen.id);
+        }
+        return true;
+      }
+      return true;
+    }
+    if (autoControlled) return true;
     if (ev.type === 'button') {
       if (ev.action === 'confirm') {
         onAdvance();
@@ -86,23 +180,61 @@ export function DialogueOverlay({
         setScribeArtReady(true);
       }
     });
+    void loadKnightCaptainPortraitFrames().then((frames) => {
+      if (mounted && frames) {
+        setKnightArtVersion((v) => v + 1);
+      }
+    });
+    void loadKnightYoungPortraitFrames().then((frames) => {
+      if (mounted && frames) {
+        setKnightArtVersion((v) => v + 1);
+      }
+    });
+    void loadRoyalCommanderPortraitFrames().then((frames) => {
+      if (mounted && frames) {
+        setKnightArtVersion((v) => v + 1);
+      }
+    });
     return () => {
       mounted = false;
     };
   }, []);
 
-  const isSoloProtagonist = dialogue.speakerId === 'protagonist';
+  const hasCommanderPartner =
+    dialogue.speakerId === 'protagonist' && dialogue.partnerSpeakerId === 'royal_commander';
+  const isSoloProtagonist = dialogue.speakerId === 'protagonist' && !hasCommanderPartner;
+  const isRightProtagonistSpeaking = hasCommanderPartner;
+  const isKnightSpeaker =
+    dialogue.speakerId === 'knight_captain' ||
+    dialogue.speakerId === 'knight_young' ||
+    dialogue.speakerId === 'royal_commander';
+  const leftIsRoyalCommander =
+    dialogue.speakerId === 'royal_commander' || hasCommanderPartner;
+  const leftIsKnight = isKnightSpeaker || hasCommanderPartner;
+  const hideRightProtagonist = isSoloProtagonist || Boolean(dialogue.hideProtagonist);
+  const useStackedSmoothLipSync = isSoloProtagonist || isKnightSpeaker || hasCommanderPartner;
 
   const speakerPortrait = useMemo(() => {
+    if (leftIsRoyalCommander) {
+      return { frames: getRoyalCommanderPortraitFrames(), isPixelArt: false };
+    }
     if (dialogue.speakerId === 'shop_books') {
       return getMerchantPortraits('shop_books');
     }
+    if (dialogue.speakerId === 'knight_captain') {
+      return { frames: getKnightCaptainPortraitFrames(), isPixelArt: false };
+    }
+    if (dialogue.speakerId === 'knight_young') {
+      return { frames: getKnightYoungPortraitFrames(), isPixelArt: false };
+    }
     return { frames: getNpcWatcherPortraits(), isPixelArt: true };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dialogue.speakerId, scribeArtReady]);
+  }, [dialogue.speakerId, leftIsRoyalCommander, scribeArtReady, knightArtVersion]);
 
-  const isProtagTyping = isSoloProtagonist && revealedChars < dialogue.text.length;
-  const isActivelySpeaking = dialogue.isSpeaking || isProtagTyping;
+  const isCharTyping =
+    (dialogue.speakerId === 'protagonist' || isKnightSpeaker) &&
+    revealedChars < dialogue.text.length;
+  const isActivelySpeaking = dialogue.isSpeaking || isCharTyping;
 
   // Animate speaker mouth using live Web Audio RMS when available, with vowel/syllable fallback
   useEffect(() => {
@@ -117,37 +249,38 @@ export function DialogueOverlay({
     const cadence: MouthFrame[] = ['halfOpen', 'open', 'halfOpen', 'closed'];
 
     const tick = (now: number) => {
+      const merchantLevel = soundEngine.getMerchantMouthLevel();
       const level =
         dialogue.speakerId === 'protagonist'
-          ? soundEngine.getStudyLockedDoorMouthLevel()
-          : soundEngine.getMerchantMouthLevel();
+          ? merchantLevel >= 0
+            ? merchantLevel
+            : soundEngine.getStudyLockedDoorMouthLevel()
+          : merchantLevel;
       if (level >= 0) {
         if (now - lastSampleTime >= 36) {
           lastSampleTime = now;
-          const target: MouthFrame =
-            dialogue.speakerId === 'protagonist'
-              ? level >= 0.21
-                ? 'open'
-                : level >= 0.06
-                  ? 'halfOpen'
-                  : 'closed'
-              : level >= 0.27
-                ? 'open'
-                : level >= 0.09
-                  ? 'halfOpen'
-                  : 'closed';
-          const next =
-            dialogue.speakerId === 'protagonist'
-              ? stepMouthFrame(mouthFrameRef.current, target)
-              : target;
+          const target: MouthFrame = useStackedSmoothLipSync
+            ? level >= 0.2
+              ? 'open'
+              : level >= 0.055
+                ? 'halfOpen'
+                : 'closed'
+            : level >= 0.27
+              ? 'open'
+              : level >= 0.09
+                ? 'halfOpen'
+                : 'closed';
+          const next = useStackedSmoothLipSync
+            ? stepMouthFrame(mouthFrameRef.current, target)
+            : target;
           if (next !== mouthFrameRef.current) {
             setMouthFrame(next);
           }
         }
-      } else if (now - lastSampleTime >= 95) {
+      } else if (now - lastSampleTime >= 92) {
         lastSampleTime = now;
         const charIdx = revealedCharsRef.current;
-        if (dialogue.speakerId === 'protagonist' && charIdx > 0 && charIdx <= dialogue.text.length) {
+        if (useStackedSmoothLipSync && charIdx > 0 && charIdx <= dialogue.text.length) {
           const target = mouthFrameForChar(dialogue.text[charIdx - 1]);
           const next = stepMouthFrame(mouthFrameRef.current, target);
           if (next !== mouthFrameRef.current) {
@@ -163,7 +296,7 @@ export function DialogueOverlay({
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [isActivelySpeaking, dialogue.speakerId, dialogue.clipIndex, dialogue.text]);
+  }, [isActivelySpeaking, dialogue.speakerId, dialogue.clipIndex, dialogue.text, useStackedSmoothLipSync]);
 
   // Typewriter text reveal synced cleanly with each spoken line
   useEffect(() => {
@@ -171,12 +304,14 @@ export function DialogueOverlay({
     const len = dialogue.text.length;
     if (len === 0) return;
     const targetMs =
-      dialogue.speakerId === 'shop_books'
-        ? Math.max(2200, Math.min(9500, len * 48))
-        : dialogue.speakerId === 'protagonist'
-          ? Math.max(1500, Math.min(3000, len * 52))
-          : Math.max(1200, Math.min(3000, len * 38));
-    const stepMs = Math.max(18, Math.min(54, Math.floor(targetMs / len)));
+      typeof dialogue.durationSec === 'number' && dialogue.durationSec > 0
+        ? Math.max(1800, Math.round((dialogue.durationSec - 0.5) * 1000))
+        : dialogue.speakerId === 'shop_books'
+          ? Math.max(2200, Math.min(9500, len * 48))
+          : dialogue.speakerId === 'protagonist'
+            ? Math.max(1500, Math.min(3000, len * 52))
+            : Math.max(1200, Math.min(3000, len * 38));
+    const stepMs = Math.max(18, Math.min(72, Math.floor(targetMs / len)));
     const id = window.setInterval(() => {
       setRevealedChars((prev) => {
         if (prev >= len) {
@@ -187,22 +322,26 @@ export function DialogueOverlay({
       });
     }, stepMs);
     return () => window.clearInterval(id);
-  }, [dialogue.clipIndex, dialogue.speakerId, dialogue.text]);
+  }, [dialogue.clipIndex, dialogue.speakerId, dialogue.text, dialogue.durationSec]);
 
   const npcPortraitSrc = !dialogue.isSpeaking
     ? speakerPortrait.frames.closed
     : speakerPortrait.frames[mouthFrame];
-  const activeProtagMouth: MouthFrame = isActivelySpeaking ? mouthFrame : 'closed';
+  const activeSmoothMouth: MouthFrame = isActivelySpeaking ? mouthFrame : 'closed';
+  const leftSmoothMouth: MouthFrame = isRightProtagonistSpeaking ? 'closed' : activeSmoothMouth;
+  const rightSmoothMouth: MouthFrame = isRightProtagonistSpeaking ? activeSmoothMouth : 'closed';
 
   const isLastLine = dialogue.clipIndex + 1 >= dialogue.totalClips;
   const visibleText = dialogue.text.slice(0, revealedChars);
   const protagBustSizeClass = compact ? 'h-36 w-36' : 'h-48 w-48 sm:h-64 sm:w-64';
+  const knightBustSizeClass = compact ? 'h-40 w-40' : 'h-52 w-52 sm:h-68 sm:w-68';
+  const stackedLeftFrames = isSoloProtagonist ? protagFrames : speakerPortrait.frames;
 
   return (
     <div className="fixed inset-0 z-30 flex flex-col justify-end pointer-events-auto">
-      {/* Clicking open backdrop advances or closes cleanly */}
+      {/* Clicking open backdrop advances only when dialogue is interactive and no choice is pending */}
       <div
-        onClick={onAdvance}
+        onClick={autoControlled || activeChoices ? undefined : onAdvance}
         aria-hidden="true"
         className="absolute inset-0 bg-gradient-to-t from-[#05070b]/92 via-[#05070b]/35 to-transparent"
       />
@@ -212,45 +351,58 @@ export function DialogueOverlay({
           compact ? 'gap-2 px-2.5' : 'gap-2 px-3 sm:gap-4 sm:px-6'
         }`}
       >
-        {/* LEFT SIDE: Active Speaker Bust Portrait (Protagonist with 3 hand-drawn lip frames OR Speaking NPC) */}
+        {/* LEFT SIDE: Speaker or Commander Bust Portrait (body completely still for protagonist & knights; only mouth moves) */}
         <motion.div
-          initial={{ x: -28, opacity: 0 }}
+          key={
+            leftIsRoyalCommander
+              ? 'royal_commander'
+              : isKnightSpeaker
+                ? dialogue.speakerId
+                : 'speaker'
+          }
+          initial={{ x: -24, opacity: 0 }}
           animate={{
             x: 0,
             opacity: 1,
-            y: !isSoloProtagonist && dialogue.isSpeaking && mouthFrame === 'open' ? -2 : 0,
+            y: !useStackedSmoothLipSync && dialogue.isSpeaking && mouthFrame === 'open' ? -2 : 0,
           }}
           transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-          className="relative shrink-0 select-none"
+          className={`relative shrink-0 select-none ${
+            isRightProtagonistSpeaking ? 'hidden sm:block' : 'block'
+          }`}
         >
-          {isSoloProtagonist ? (
-            <div className={`relative ${protagBustSizeClass}`}>
-              {/* Pre-stacked pixel-aligned neutral mouth frames for zero-flicker, silky lip transitions */}
+          {useStackedSmoothLipSync ? (
+            <div
+              className={`relative transition-[filter] duration-200 ${
+                leftIsKnight ? knightBustSizeClass : protagBustSizeClass
+              } ${isRightProtagonistSpeaking ? 'brightness-[0.82]' : 'brightness-100'}`}
+            >
+              {/* Pre-stacked pixel-aligned mouth frames for zero-flicker, silky lip transitions with stationary body */}
               <img
-                src={protagFrames.closed}
-                alt={dialogue.speakerName}
+                src={stackedLeftFrames.closed}
+                alt={leftIsRoyalCommander ? 'Comandante da Guarda Real' : dialogue.speakerName}
                 draggable={false}
                 style={{ imageRendering: 'auto' }}
-                className="absolute inset-0 h-full w-full object-contain object-bottom drop-shadow-[0_12px_20px_rgba(0,0,0,0.85)]"
+                className="absolute inset-0 h-full w-full object-contain object-bottom drop-shadow-[0_12px_20px_rgba(0,0,0,0.88)]"
               />
               <img
-                src={protagFrames.halfOpen}
+                src={stackedLeftFrames.halfOpen}
                 alt=""
                 aria-hidden="true"
                 draggable={false}
                 style={{ imageRendering: 'auto' }}
                 className={`absolute inset-0 h-full w-full object-contain object-bottom transition-opacity duration-[45ms] ease-out ${
-                  activeProtagMouth === 'halfOpen' ? 'opacity-100' : 'opacity-0'
+                  leftSmoothMouth === 'halfOpen' ? 'opacity-100' : 'opacity-0'
                 }`}
               />
               <img
-                src={protagFrames.open}
+                src={stackedLeftFrames.open}
                 alt=""
                 aria-hidden="true"
                 draggable={false}
                 style={{ imageRendering: 'auto' }}
                 className={`absolute inset-0 h-full w-full object-contain object-bottom transition-opacity duration-[45ms] ease-out ${
-                  activeProtagMouth === 'open' ? 'opacity-100' : 'opacity-0'
+                  leftSmoothMouth === 'open' ? 'opacity-100' : 'opacity-0'
                 }`}
               />
             </div>
@@ -273,116 +425,232 @@ export function DialogueOverlay({
           )}
         </motion.div>
 
-        {/* CENTER: Vertical Accent Bar + Nameplate + Speech Box (CrossCode-inspired) */}
+        {/* CENTER: Optional Top Choice Menu + Vertical Accent Bar + Nameplate + Speech Box */}
         <motion.div
           initial={{ y: 14, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-          className={`flex min-w-0 max-w-lg flex-1 items-stretch gap-2.5 ${
-            compact ? 'mb-2' : 'mb-3 sm:mb-4'
-          }`}
+          className={`flex min-w-0 flex-1 flex-col gap-2 ${
+            hideRightProtagonist ? 'max-w-xl' : 'max-w-lg'
+          } ${compact ? 'mb-2' : 'mb-3 sm:mb-4'}`}
         >
-          {/* Left vertical speaker bar */}
-          <div
-            className={`w-1 shrink-0 rounded-xs transition-colors duration-200 ${
-              isActivelySpeaking
-                ? 'bg-[#d8a24a] shadow-[0_0_12px_rgba(216,162,74,0.45)]'
-                : 'bg-[#5c687c]'
-            }`}
-          />
-
-          <div className="flex flex-1 flex-col gap-1.5">
-            {/* Speaker Nameplate */}
-            <div className="flex items-center gap-2">
-              <div className="inline-flex items-center border border-[#d8a24a]/45 bg-[#0a0d14]/94 px-3 py-1 text-xs font-semibold tracking-wider text-[#f0dab0] uppercase">
-                <span>{dialogue.speakerName}</span>
-              </div>
-            </div>
-
-            {/* Main Dialogue Box */}
-            <div
-              onClick={onAdvance}
-              style={{ backgroundColor: `rgba(9, 12, 18, ${subtitleBgOpacity})` }}
-              className={`relative cursor-pointer border border-white/18 text-[#ece4d6] shadow-[0_14px_32px_rgba(0,0,0,0.65)] ${
-                compact ? 'px-3 py-2' : 'px-4 py-3 sm:px-5 sm:py-3.5'
-              }`}
+          {/* Interactive Response Choices positioned right at the TOP of the dialogue box */}
+          {activeChoices && onSelectChoice && (
+            <motion.div
+              initial={{ y: 10, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              role="radiogroup"
+              aria-label="Escolha sua resposta"
+              className="flex flex-col gap-1.5 pl-3.5"
             >
-              <p
-                className={`${
-                  compact ? 'min-h-[2.2em]' : 'min-h-[2.8em]'
-                } ${getDialogueTextClass(subtitleSize)}`}
-              >
-                {visibleText}
-              </p>
+              <span className="font-mono text-[10px] font-semibold tracking-[0.18em] text-[#d9b672]/85 uppercase">
+                Escolha como responder
+              </span>
+              {activeChoices.map((choice, idx) => {
+                const isSelected = idx === selectedChoiceIdx;
+                const isRude = choice.tone === 'rude';
+                return (
+                  <button
+                    key={choice.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    onMouseEnter={() => setSelectedChoiceIdx(idx)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      triggerChoice(choice.id);
+                    }}
+                    className={`group flex w-full cursor-pointer items-center justify-between gap-3 border px-3.5 py-2.5 text-left transition-all duration-150 ${
+                      isSelected
+                        ? isRude
+                          ? 'border-[#e07a5f]/85 bg-[#1b1214]/96 text-[#fff1e6] shadow-[0_6px_22px_rgba(224,122,95,0.22)]'
+                          : 'border-[#e2b454]/90 bg-[#141a28]/96 text-[#fdf4dc] shadow-[0_6px_22px_rgba(226,180,84,0.22)]'
+                        : 'border-white/18 bg-[#0b0f17]/90 text-[#d3ccbe] hover:border-[#e2b454]/60 hover:bg-[#121825]/95'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <span
+                        className={`flex h-5 w-5 shrink-0 items-center justify-center border font-mono text-[11px] font-bold ${
+                          isSelected
+                            ? isRude
+                              ? 'border-[#e07a5f] bg-[#e07a5f]/20 text-[#ffb5a0]'
+                              : 'border-[#e2b454] bg-[#e2b454]/20 text-[#fae3af]'
+                            : 'border-white/20 bg-white/5 text-[#9aa4b4]'
+                        }`}
+                      >
+                        {idx + 1}
+                      </span>
+                      <span className="text-xs font-medium tracking-wide sm:text-sm">
+                        {choice.label}
+                      </span>
+                    </div>
+                    <span
+                      className={`font-mono text-[10px] tracking-wider uppercase transition-opacity ${
+                        isSelected
+                          ? isRude
+                            ? 'text-[#f09a82] opacity-100'
+                            : 'text-[#e8c474] opacity-100'
+                          : 'opacity-0 group-hover:opacity-70'
+                      }`}
+                    >
+                      Selecionar
+                    </span>
+                  </button>
+                );
+              })}
+            </motion.div>
+          )}
 
+          <div className="flex items-stretch gap-2.5">
+            {/* Left vertical speaker bar */}
+            <div
+              className={`w-1 shrink-0 rounded-xs transition-colors duration-200 ${
+                isActivelySpeaking
+                  ? isKnightSpeaker
+                    ? 'bg-[#e2b454] shadow-[0_0_14px_rgba(226,180,84,0.55)]'
+                    : 'bg-[#d8a24a] shadow-[0_0_12px_rgba(216,162,74,0.45)]'
+                  : 'bg-[#5c687c]'
+              }`}
+            />
+
+            <div className="flex flex-1 flex-col gap-1.5">
+              {/* Speaker Nameplate */}
               <div
-                className={`flex items-center justify-between gap-3 border-t border-white/8 ${
-                  compact ? 'mt-1.5 pt-1.5' : 'mt-2.5 pt-2'
+                className={`flex items-center gap-2 ${
+                  isRightProtagonistSpeaking ? 'justify-end' : 'justify-start'
                 }`}
               >
-                <button
-                  type="button"
-                  aria-label="Fechar diálogo"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onClose();
-                  }}
-                  className="inline-flex cursor-pointer items-center gap-1.5 font-mono text-[11px] text-[#8e98a8] transition-colors hover:text-[#dfd8cb]"
+                <div
+                  className={`inline-flex items-center border px-3 py-1 text-xs font-semibold tracking-wider uppercase ${
+                    isKnightSpeaker
+                      ? 'border-[#e2b454]/65 bg-[#12192b]/95 text-[#fae3af] shadow-[0_4px_14px_rgba(0,0,0,0.45)]'
+                      : 'border-[#d8a24a]/45 bg-[#0a0d14]/94 text-[#f0dab0]'
+                  }`}
                 >
-                  {effectiveMode === 'touch' ? (
-                    <span>Fechar</span>
-                  ) : (
-                    <>
+                  <span>{dialogue.speakerName}</span>
+                </div>
+              </div>
+
+              {/* Main Dialogue Box */}
+              <div
+                onClick={autoControlled || activeChoices ? undefined : onAdvance}
+                style={{ backgroundColor: `rgba(9, 12, 18, ${subtitleBgOpacity})` }}
+                className={`relative border text-[#ece4d6] shadow-[0_14px_32px_rgba(0,0,0,0.65)] ${
+                  autoControlled || activeChoices ? 'cursor-default' : 'cursor-pointer'
+                } ${
+                  isKnightSpeaker ? 'border-[#e2b454]/35' : 'border-white/18'
+                } ${compact ? 'px-3 py-2' : 'px-4 py-3 sm:px-5 sm:py-3.5'}`}
+              >
+                <p
+                  className={`${
+                    compact ? 'min-h-[2.2em]' : 'min-h-[2.8em]'
+                  } ${getDialogueTextClass(subtitleSize)}`}
+                >
+                  {visibleText}
+                </p>
+
+                {!autoControlled && !activeChoices && (
+                  <div
+                    className={`flex items-center justify-between gap-3 border-t border-white/8 ${
+                      compact ? 'mt-1.5 pt-1.5' : 'mt-2.5 pt-2'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      aria-label="Fechar diálogo"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onClose();
+                      }}
+                      className="inline-flex cursor-pointer items-center gap-1.5 font-mono text-[11px] text-[#8e98a8] transition-colors hover:text-[#dfd8cb]"
+                    >
+                      {effectiveMode === 'touch' ? (
+                        <span>Fechar</span>
+                      ) : (
+                        <>
+                          <InputGlyph
+                            action="cancel"
+                            mode={effectiveMode}
+                            family={inputCtx.family}
+                            keyLabel="Esc"
+                            size="xs"
+                          />
+                          <span>Fechar</span>
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onAdvance();
+                      }}
+                      className="inline-flex cursor-pointer items-center gap-1.5 font-mono text-xs font-medium text-[#e6b665] transition-colors hover:text-[#f7d899]"
+                    >
                       <InputGlyph
-                        action="cancel"
+                        action="confirm"
                         mode={effectiveMode}
                         family={inputCtx.family}
-                        keyLabel="Esc"
+                        keyLabel={formatKeyCode(interactKey, true)}
                         size="xs"
                       />
-                      <span>Fechar</span>
-                    </>
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onAdvance();
-                  }}
-                  className="inline-flex cursor-pointer items-center gap-1.5 font-mono text-xs font-medium text-[#e6b665] transition-colors hover:text-[#f7d899]"
-                >
-                  <InputGlyph
-                    action="confirm"
-                    mode={effectiveMode}
-                    family={inputCtx.family}
-                    keyLabel={formatKeyCode(interactKey, true)}
-                    size="xs"
-                  />
-                  <span>{isLastLine ? 'Encerrar' : 'Continuar'}</span>
-                </button>
+                      <span>{isLastLine ? 'Encerrar' : 'Continuar'}</span>
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </div>
         </motion.div>
 
-        {/* RIGHT SIDE: Listening Neutral Protagonist Portrait */}
-        {!isSoloProtagonist && (
+        {/* RIGHT SIDE: Neutral or Speaking Protagonist Portrait (stationary body; smooth lip-sync when Lucas speaks) */}
+        {!hideRightProtagonist && (
           <motion.div
             initial={{ x: 28, opacity: 0 }}
             animate={{ x: 0, opacity: 1 }}
             transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-            className="relative hidden shrink-0 select-none sm:block"
+            className={`relative shrink-0 select-none ${
+              isRightProtagonistSpeaking ? 'block' : 'hidden sm:block'
+            }`}
           >
-            <div className={`relative -scale-x-100 ${protagBustSizeClass}`}>
+            <div
+              className={`relative -scale-x-100 transition-[filter] duration-200 ${protagBustSizeClass} ${
+                isRightProtagonistSpeaking ? 'brightness-100' : 'brightness-[0.84]'
+              }`}
+            >
               <img
                 src={protagFrames.closed}
-                alt="Investigador"
+                alt="Lucas"
                 draggable={false}
                 style={{ imageRendering: 'auto' }}
-                className="h-full w-full object-contain object-bottom brightness-90 drop-shadow-[0_12px_20px_rgba(0,0,0,0.85)]"
+                className="absolute inset-0 h-full w-full object-contain object-bottom drop-shadow-[0_12px_20px_rgba(0,0,0,0.85)]"
               />
+              {isRightProtagonistSpeaking && (
+                <>
+                  <img
+                    src={protagFrames.halfOpen}
+                    alt=""
+                    aria-hidden="true"
+                    draggable={false}
+                    style={{ imageRendering: 'auto' }}
+                    className={`absolute inset-0 h-full w-full object-contain object-bottom transition-opacity duration-[45ms] ease-out ${
+                      rightSmoothMouth === 'halfOpen' ? 'opacity-100' : 'opacity-0'
+                    }`}
+                  />
+                  <img
+                    src={protagFrames.open}
+                    alt=""
+                    aria-hidden="true"
+                    draggable={false}
+                    style={{ imageRendering: 'auto' }}
+                    className={`absolute inset-0 h-full w-full object-contain object-bottom transition-opacity duration-[45ms] ease-out ${
+                      rightSmoothMouth === 'open' ? 'opacity-100' : 'opacity-0'
+                    }`}
+                  />
+                </>
+              )}
             </div>
           </motion.div>
         )}
@@ -390,3 +658,4 @@ export function DialogueOverlay({
     </div>
   );
 }
+

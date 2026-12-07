@@ -136,6 +136,133 @@ export const SCRIBE_SECRET_REVEAL_CLIP: MerchantVoiceClip = {
   text: 'Eu acabei ouvindo os guardas dizendo sobre a nova sala secreta do rei. Parece que para entrar ela precisa de um código. Eu consegui esse código e eu vou te passar. Dá uma olhada lá e depois me conta o que tem lá dentro.',
 };
 
+export interface KnightCaptureVoiceClip {
+  url: string;
+  duration: number;
+  speakerId: 'knight_captain' | 'knight_young';
+  speakerName: string;
+  text: string;
+}
+
+export const KNIGHT_CAPTURE_CLIPS: KnightCaptureVoiceClip[] = [
+  {
+    url: '/assets/aistudio/guarda_1_fala1_070eb138.mp3',
+    duration: 7.89,
+    speakerId: 'knight_captain',
+    speakerName: 'Capitão da Guarda',
+    text: 'Alto lá, forasteiro! Declara teu nome e teu intento. Essas vestes não são de mercador nem de romeiro.',
+  },
+  {
+    url: '/assets/aistudio/guarda2_fala1_843ba2f5.mp3',
+    duration: 8.36,
+    speakerId: 'knight_young',
+    speakerName: 'Cavaleiro Jovem',
+    text: 'Meu senhor, veja! Há rumor de espiões do reino além-rio. Esse passo contido e esse olhar esquivo não me cheiram a boa-fé.',
+  },
+  {
+    url: '/assets/aistudio/guarda1_fala2_a8ccbce0.mp3',
+    duration: 7.47,
+    speakerId: 'knight_captain',
+    speakerName: 'Capitão da Guarda',
+    text: 'Basta! Guardas, capturem ele e levem-no ao calabouço! Vamos descobrir de onde veio e o que faz aqui.',
+  },
+];
+
+export type DungeonDialogueClipKey =
+  | 'intro'
+  | 'lucas_cautious'
+  | 'captain_cautious'
+  | 'lucas_rude'
+  | 'captain_rude'
+  | 'captain_castle_name'
+  | 'lucas_story'
+  | 'lucas_doubt'
+  | 'captain_interrupt';
+
+export interface DungeonDialogueClip {
+  key: DungeonDialogueClipKey;
+  url: string;
+  duration: number;
+  speakerId: 'royal_commander' | 'protagonist';
+  speakerName: string;
+  text: string;
+}
+
+export const DUNGEON_CAPTAIN_CLIPS: Record<DungeonDialogueClipKey, DungeonDialogueClip> = {
+  intro: {
+    key: 'intro',
+    url: '/assets/aistudio/Primera_fala_co_capitao_dos_gardas__1_5673422f.mp3',
+    duration: 12.51,
+    speakerId: 'royal_commander',
+    speakerName: 'Comandante da Guarda Real',
+    text: 'Meus homens acham que você é um espião. Eu prefiro ouvir a sua versão. Qual é o seu nome, forasteiro? De onde você veio? Está a serviço de alguém?',
+  },
+  lucas_cautious: {
+    key: 'lucas_cautious',
+    url: '/assets/aistudio/Op__o_1___Responder_com_cautela_lucas_6774bd0c.m4a',
+    duration: 14.21,
+    speakerId: 'protagonist',
+    speakerName: 'Lucas',
+    text: 'Meu nome é Lucas Whitmore. Na verdade, eu não tô a serviço de nenhum reino ou de alguém. Sendo bem sincero, eu não sei nem aonde eu tô... Cara, que lugar é esse?!',
+  },
+  captain_cautious: {
+    key: 'captain_cautious',
+    url: '/assets/aistudio/respodta_do_capitao_da_primeira_vesao_97e83e14.mp3',
+    duration: 5.49,
+    speakerId: 'royal_commander',
+    speakerName: 'Comandante da Guarda Real',
+    text: 'Calma, Lucas. Ninguém vai encostar em você enquanto estivermos conversando.',
+  },
+  lucas_rude: {
+    key: 'lucas_rude',
+    url: '/assets/aistudio/Op__o_2___Responder_com_grosseria_112dc6ff.m4a',
+    duration: 11.52,
+    speakerId: 'protagonist',
+    speakerName: 'Lucas',
+    text: 'Eu não sirvo a porra de reino nenhum! A porcaria dos seus homens me jogou aqui sem motivo algum. Que que você acha de interrogar eles primeiro? Isso faria mais sentido pra mim!',
+  },
+  captain_rude: {
+    key: 'captain_rude',
+    url: '/assets/aistudio/resposta_do_capitao_para_a_versao_Op__o_2___Responder_com_grosseria_b99de626.mp3',
+    duration: 6.77,
+    speakerId: 'royal_commander',
+    speakerName: 'Comandante da Guarda Real',
+    text: 'Já falei com eles. Agora estou falando com você. Não confunda uma coisa com a outra.',
+  },
+  captain_castle_name: {
+    key: 'captain_castle_name',
+    url: '/assets/aistudio/fala_do_capitao_depos_do_dialogo_intenso_e81f60c8.mp3',
+    duration: 6.92,
+    speakerId: 'royal_commander',
+    speakerName: 'Comandante da Guarda Real',
+    text: 'Você está no Castelo de Whitmore. Qual é a última coisa de que você se lembra antes de chegar aqui?',
+  },
+  lucas_story: {
+    key: 'lucas_story',
+    url: '/assets/aistudio/fala_do_lucas_que_n_o_faz_sentido_edb4b95b.m4a',
+    duration: 24.43,
+    speakerId: 'protagonist',
+    speakerName: 'Lucas',
+    text: 'Bom, eu tava no meu escritório, eu tinha tirado um cochilo. Eu levantei pra pegar minhas coisas e ia voltar pro meu quarto. Mas aí eu abri a porta do meu escritório e tava num corredor absurdo, todo bizarro, não fazia sentido com a minha casa, e no final dele tinha um portão gigantesco. Eu abri esse portão e alguma coisa me jogou aqui pra dentro. Eu caí dentro de uma praça cheia de pessoas que eu nunca vi na vida! Isso não faz sentido!',
+  },
+  lucas_doubt: {
+    key: 'lucas_doubt',
+    url: '/assets/aistudio/duvida_de_lucas_780bcba9.m4a',
+    duration: 6.95,
+    speakerId: 'protagonist',
+    speakerName: 'Lucas',
+    text: 'Mas espera aí... Você disse Castelo de Whitmore? Mas esse nome... fui eu que—',
+  },
+  captain_interrupt: {
+    key: 'captain_interrupt',
+    url: '/assets/aistudio/interupusao_do_guarda_e9fd7d72.mp3',
+    duration: 5.88,
+    speakerId: 'royal_commander',
+    speakerName: 'Comandante da Guarda Real',
+    text: 'Espere aqui, garoto. Vou falar com o rei. Daqui a pouco eu volto para conversar com você.',
+  },
+};
+
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private muted = false;
@@ -2521,6 +2648,7 @@ class SoundEngine {
       ...SCRIBE_PURCHASE_CLIPS,
       SCRIBE_SECRET_WHISPER_CLIP,
       SCRIBE_SECRET_REVEAL_CLIP,
+      ...KNIGHT_CAPTURE_CLIPS,
     ];
     for (const clip of allClips) {
       if (!this.merchantRawBytes.has(clip.url)) {
@@ -2530,6 +2658,247 @@ class SoundEngine {
         this.merchantRawBytes.set(clip.url, p);
       }
     }
+  }
+
+  public prefetchKnightCaptureVoices(): void {
+    if (typeof fetch === 'undefined') return;
+    for (const clip of KNIGHT_CAPTURE_CLIPS) {
+      if (!this.merchantRawBytes.has(clip.url)) {
+        const p = fetch(clip.url)
+          .then((res) => (res.ok ? res.arrayBuffer() : null))
+          .catch(() => null);
+        this.merchantRawBytes.set(clip.url, p);
+      }
+    }
+  }
+
+  public prefetchDungeonCaptainVoices(): void {
+    if (typeof fetch === 'undefined') return;
+    for (const clip of Object.values(DUNGEON_CAPTAIN_CLIPS)) {
+      if (!this.merchantRawBytes.has(clip.url)) {
+        const p = fetch(clip.url)
+          .then((res) => (res.ok ? res.arrayBuffer() : null))
+          .catch(() => null);
+        this.merchantRawBytes.set(clip.url, p);
+      }
+    }
+  }
+
+  /** Iron dungeon key turn, heavy lock bolt clack, and slow rusty cell gate hinge creak */
+  public playIronCellGateUnlock(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const out = this.getOutputDestination(ctx);
+
+    // 1. Key teeth rattle + bolt slide
+    [0, 0.14].forEach((offset, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(idx === 0 ? 1180 : 860, now + offset);
+      osc.frequency.exponentialRampToValueAtTime(idx === 0 ? 640 : 410, now + offset + 0.08);
+      gain.gain.setValueAtTime(0.001, now + offset);
+      gain.gain.linearRampToValueAtTime(0.11, now + offset + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + offset + 0.095);
+      osc.connect(gain);
+      gain.connect(out);
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.1);
+    });
+
+    // 2. Slow iron hinge groan as the heavy cell gate swings open
+    const creak = ctx.createOscillator();
+    const creakFilter = ctx.createBiquadFilter();
+    const creakGain = ctx.createGain();
+    creak.type = 'sawtooth';
+    creak.frequency.setValueAtTime(215, now + 0.24);
+    creak.frequency.linearRampToValueAtTime(290, now + 0.52);
+    creak.frequency.linearRampToValueAtTime(175, now + 0.85);
+    creakFilter.type = 'bandpass';
+    creakFilter.frequency.value = 540;
+    creakFilter.Q.value = 5.5;
+    creakGain.gain.setValueAtTime(0.0008, now + 0.24);
+    creakGain.gain.linearRampToValueAtTime(0.055, now + 0.34);
+    creakGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.88);
+    creak.connect(creakFilter);
+    creakFilter.connect(creakGain);
+    creakGain.connect(out);
+    creak.start(now + 0.24);
+    creak.stop(now + 0.9);
+  }
+
+  /** Deep resonant castle tower bell toll for each hour passing during dungeon timelapse */
+  public playTimeChime(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const out = this.getOutputDestination(ctx);
+
+    const freqs = [196, 392, 587.3];
+    const gains = [0.09, 0.04, 0.018];
+    freqs.forEach((f, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, now);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.992, now + 1.5);
+      gain.gain.setValueAtTime(0.0008, now);
+      gain.gain.linearRampToValueAtTime(gains[idx], now + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.0006, now + 1.55);
+      osc.connect(gain);
+      gain.connect(out);
+      osc.start(now);
+      osc.stop(now + 1.6);
+    });
+  }
+
+  /** Armored knight boot stomp on cobblestone + subtle steel plate clink */
+  public playArmorMarchStep(heavy = false): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const out = this.getOutputDestination(ctx);
+    const pitchVar = 0.92 + Math.random() * 0.16;
+
+    // 1. Heavy leather/iron boot impact on stone
+    const heel = ctx.createOscillator();
+    const heelGain = ctx.createGain();
+    heel.type = 'sine';
+    heel.frequency.setValueAtTime((heavy ? 118 : 132) * pitchVar, now);
+    heel.frequency.exponentialRampToValueAtTime(42, now + 0.085);
+    heelGain.gain.setValueAtTime(0.001, now);
+    heelGain.gain.linearRampToValueAtTime(heavy ? 0.13 : 0.085, now + 0.008);
+    heelGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.095);
+    heel.connect(heelGain);
+    heelGain.connect(out);
+    heel.start(now);
+    heel.stop(now + 0.105);
+
+    // 2. Metallic armor plate / chainmail jingle
+    const clink = ctx.createOscillator();
+    const clinkFilter = ctx.createBiquadFilter();
+    const clinkGain = ctx.createGain();
+    clink.type = 'triangle';
+    clink.frequency.setValueAtTime((heavy ? 1420 : 1680) * pitchVar, now + 0.012);
+    clink.frequency.exponentialRampToValueAtTime(720 * pitchVar, now + 0.075);
+    clinkFilter.type = 'bandpass';
+    clinkFilter.frequency.value = 1850;
+    clinkFilter.Q.value = 4.6;
+    clinkGain.gain.setValueAtTime(0.0006, now + 0.012);
+    clinkGain.gain.linearRampToValueAtTime(heavy ? 0.036 : 0.024, now + 0.018);
+    clinkGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.082);
+    clink.connect(clinkFilter);
+    clinkFilter.connect(clinkGain);
+    clinkGain.connect(out);
+    clink.start(now + 0.012);
+    clink.stop(now + 0.09);
+  }
+
+  /** Abrupt cloth & armor scuffle when the royal guards seize the protagonist */
+  public playGrabStruggle(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const out = this.getOutputDestination(ctx);
+
+    const rustle = ctx.createBufferSource();
+    rustle.buffer = this.getBrownNoiseBuffer(ctx);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(620, now);
+    filter.frequency.linearRampToValueAtTime(340, now + 0.28);
+    filter.Q.value = 1.2;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.2, now + 0.025);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+    rustle.connect(filter);
+    filter.connect(gain);
+    gain.connect(out);
+    rustle.start(now, 0.1, 0.34);
+
+    // Gauntlet grip impact + armor clatter
+    [0, 0.07].forEach((offset, i) => {
+      const thud = ctx.createOscillator();
+      const thudG = ctx.createGain();
+      thud.type = 'sine';
+      thud.frequency.setValueAtTime(145 - i * 25, now + offset);
+      thud.frequency.exponentialRampToValueAtTime(48, now + offset + 0.09);
+      thudG.gain.setValueAtTime(0.14, now + offset);
+      thudG.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.1);
+      thud.connect(thudG);
+      thudG.connect(out);
+      thud.start(now + offset);
+      thud.stop(now + offset + 0.11);
+    });
+  }
+
+  /** Heavy echoing iron prison cell gate slam + deadbolt lock inside the castle dungeon */
+  public playIronCellGateSlam(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const out = this.getOutputDestination(ctx);
+
+    const convolver = ctx.createConvolver();
+    convolver.buffer = this.getStoneReverbBuffer(ctx);
+    const wet = ctx.createGain();
+    wet.gain.value = 0.42;
+    convolver.connect(wet);
+    wet.connect(out);
+
+    // Low iron-on-stone slam boom
+    const boom = ctx.createOscillator();
+    const boomGain = ctx.createGain();
+    boom.type = 'sine';
+    boom.frequency.setValueAtTime(112, now);
+    boom.frequency.exponentialRampToValueAtTime(34, now + 0.28);
+    boomGain.gain.setValueAtTime(0.001, now);
+    boomGain.gain.linearRampToValueAtTime(0.28, now + 0.01);
+    boomGain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+    boom.connect(boomGain);
+    boomGain.connect(out);
+    boomGain.connect(convolver);
+    boom.start(now);
+    boom.stop(now + 0.36);
+
+    // Resonant metallic iron bar clang harmonics
+    const metalFreqs = [312, 548, 864, 1340];
+    metalFreqs.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = idx % 2 === 0 ? 'triangle' : 'square';
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.94, now + 0.48);
+      g.gain.setValueAtTime(0.065 / (idx + 1), now);
+      g.gain.exponentialRampToValueAtTime(0.0005, now + 0.42 - idx * 0.04);
+      osc.connect(g);
+      g.connect(out);
+      g.connect(convolver);
+      osc.start(now);
+      osc.stop(now + 0.5);
+    });
+
+    // Heavy padlock / iron bolt turn 0.36s after the bars slam shut
+    const boltT = now + 0.36;
+    const bolt = ctx.createOscillator();
+    const boltF = ctx.createBiquadFilter();
+    const boltG = ctx.createGain();
+    bolt.type = 'triangle';
+    bolt.frequency.setValueAtTime(680, boltT);
+    bolt.frequency.exponentialRampToValueAtTime(220, boltT + 0.09);
+    boltF.type = 'bandpass';
+    boltF.frequency.value = 960;
+    boltF.Q.value = 3.6;
+    boltG.gain.setValueAtTime(0.11, boltT);
+    boltG.gain.exponentialRampToValueAtTime(0.0008, boltT + 0.11);
+    bolt.connect(boltF);
+    boltF.connect(boltG);
+    boltG.connect(out);
+    boltG.connect(convolver);
+    bolt.start(boltT);
+    bolt.stop(boltT + 0.12);
   }
 
   private async ensureMerchantBuffer(url: string, ctx: AudioContext): Promise<AudioBuffer | null> {

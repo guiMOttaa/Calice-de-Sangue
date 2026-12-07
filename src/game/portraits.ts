@@ -925,6 +925,9 @@ function drawBlacksmithFallbackFrame(mouthState: 'closed' | 'halfOpen' | 'open')
 
 const BLACKSMITH_PORTRAIT_URL = '/assets/aistudio/image_d38445b0.png';
 const SCRIBE_PORTRAIT_URL = '/assets/aistudio/Escritor_d4bb8158.jfif';
+const KNIGHT_CAPTAIN_PORTRAIT_URL = '/assets/aistudio/image_7adb0994.png';
+const KNIGHT_YOUNG_PORTRAIT_URL = '/assets/aistudio/image_4c64eb97.png';
+const ROYAL_COMMANDER_PORTRAIT_URL = '/assets/aistudio/image_ff3c35ed.png';
 
 function removeWhiteBackdrop(
   ctx: CanvasRenderingContext2D,
@@ -1242,6 +1245,425 @@ function synthesizeScribeMouthFrame(
   return work.toDataURL();
 }
 
+/**
+ * Flood-fill removes solid pure-black border background from RGB portraits (such as
+ * image_4c64eb97.png) while preserving dark character ink outlines cleanly.
+ */
+function removeBlackBackdrop(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  const imgData = ctx.getImageData(0, 0, w, h);
+  const d = imgData.data;
+  const total = w * h;
+  const visited = new Uint8Array(total);
+  const queue = new Int32Array(total);
+  let head = 0;
+  let tail = 0;
+
+  const isBgBlack = (idx: number): boolean => {
+    const o = idx * 4;
+    return d[o + 3] === 0 || (d[o] <= 14 && d[o + 1] <= 14 && d[o + 2] <= 14);
+  };
+
+  const pushIfBlack = (x: number, y: number) => {
+    if (x < 0 || x >= w || y < 0 || y >= h) return;
+    const idx = y * w + x;
+    if (visited[idx] || !isBgBlack(idx)) return;
+    visited[idx] = 1;
+    queue[tail++] = idx;
+  };
+
+  for (let x = 0; x < w; x++) {
+    pushIfBlack(x, 0);
+    pushIfBlack(x, h - 1);
+  }
+  for (let y = 0; y < h; y++) {
+    pushIfBlack(0, y);
+    pushIfBlack(w - 1, y);
+  }
+
+  while (head < tail) {
+    const idx = queue[head++];
+    d[idx * 4 + 3] = 0;
+    const x = idx % w;
+    const y = (idx - x) / w;
+    if (x > 0) pushIfBlack(x - 1, y);
+    if (x < w - 1) pushIfBlack(x + 1, y);
+    if (y > 0) pushIfBlack(x, y - 1);
+    if (y < h - 1) pushIfBlack(x, y + 1);
+  }
+
+  // Soft 1-pass anti-aliased edge feathering on near-black border pixels touching cleared backdrop
+  const alphaSnap = new Uint8Array(total);
+  for (let i = 0; i < total; i++) alphaSnap[i] = d[i * 4 + 3];
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const idx = y * w + x;
+      if (alphaSnap[idx] === 0) continue;
+      const touchesCleared =
+        alphaSnap[idx - 1] === 0 ||
+        alphaSnap[idx + 1] === 0 ||
+        alphaSnap[idx - w] === 0 ||
+        alphaSnap[idx + w] === 0;
+      if (!touchesCleared) continue;
+      const o = idx * 4;
+      const maxCh = Math.max(d[o], d[o + 1], d[o + 2]);
+      if (maxCh <= 26) {
+        d[o + 3] = Math.round(alphaSnap[idx] * Math.max(0.18, maxCh / 28));
+      }
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+}
+
+interface KnightMouthGeometry {
+  cx: number;
+  lipSlitY: number;
+  jawLeft: number;
+  jawRight: number;
+  jawTop: number;
+  jawBot: number;
+  jawFadeBot: number;
+  rxHalf: number;
+  rxOpen: number;
+  cavityHalfH: number;
+  cavityOpenH: number;
+  shiftHalf: number;
+  shiftOpen: number;
+  teethWidth: number;
+  lowerLipTint: string;
+}
+
+function synthesizeKnightMouthFrame(
+  baseCanvas: HTMLCanvasElement,
+  mouthState: 'closed' | 'halfOpen' | 'open',
+  geo: KnightMouthGeometry
+): string {
+  const w = baseCanvas.width;
+  const h = baseCanvas.height;
+  const work = document.createElement('canvas');
+  work.width = w;
+  work.height = h;
+  const wctx = work.getContext('2d')!;
+  wctx.drawImage(baseCanvas, 0, 0);
+
+  if (mouthState !== 'closed') {
+    const shift = mouthState === 'halfOpen' ? geo.shiftHalf : geo.shiftOpen;
+    const srcData = wctx.getImageData(0, 0, w, h);
+    const outData = wctx.createImageData(w, h);
+    outData.data.set(srcData.data);
+    const sd = srcData.data;
+    const od = outData.data;
+
+    // Smooth subpixel vertical jaw displacement preserving mustache/upper lip & chin silhouette
+    for (let y = geo.jawTop; y <= geo.jawBot; y++) {
+      const botFade =
+        y > geo.jawFadeBot
+          ? Math.max(0, 1 - (y - geo.jawFadeBot) / Math.max(1, geo.jawBot - geo.jawFadeBot))
+          : 1;
+      for (let x = geo.jawLeft; x <= geo.jawRight; x++) {
+        const edgeFade = Math.min(1, (x - geo.jawLeft) / 10, (geo.jawRight - x) / 10);
+        const smoothEdge = edgeFade * edgeFade * (3 - 2 * edgeFade);
+        const localShift = shift * smoothEdge * botFade;
+        if (localShift <= 0.15) continue;
+
+        const syFloat = Math.max(geo.jawTop, y - localShift);
+        const sy0 = Math.floor(syFloat);
+        const sy1 = Math.min(h - 1, sy0 + 1);
+        const fy = syFloat - sy0;
+
+        const s0 = (sy0 * w + x) * 4;
+        const s1 = (sy1 * w + x) * 4;
+        const dIdx = (y * w + x) * 4;
+
+        const a0 = sd[s0 + 3];
+        const a1 = sd[s1 + 3];
+        const aMix = a0 * (1 - fy) + a1 * fy;
+        if (aMix > 20) {
+          od[dIdx] = Math.round(sd[s0] * (1 - fy) + sd[s1] * fy);
+          od[dIdx + 1] = Math.round(sd[s0 + 1] * (1 - fy) + sd[s1 + 1] * fy);
+          od[dIdx + 2] = Math.round(sd[s0 + 2] * (1 - fy) + sd[s1 + 2] * fy);
+          od[dIdx + 3] = Math.round(aMix);
+        }
+      }
+    }
+    wctx.putImageData(outData, 0, 0);
+
+    // Draw natural painterly mouth opening, upper teeth edge & subtle tongue
+    const cavityH = mouthState === 'halfOpen' ? geo.cavityHalfH : geo.cavityOpenH;
+    const rx = mouthState === 'halfOpen' ? geo.rxHalf : geo.rxOpen;
+    const ry = cavityH * 0.54;
+    const cy = geo.lipSlitY + cavityH * 0.46;
+
+    wctx.save();
+    wctx.beginPath();
+    wctx.ellipse(geo.cx, cy, rx, ry, -0.04, 0, Math.PI * 2);
+    wctx.clip();
+
+    const cavGrad = wctx.createLinearGradient(0, cy - ry, 0, cy + ry);
+    cavGrad.addColorStop(0, '#1a0a0a');
+    cavGrad.addColorStop(0.6, '#2e1413');
+    cavGrad.addColorStop(1, '#3b1c1a');
+    wctx.fillStyle = cavGrad;
+    wctx.fillRect(geo.cx - rx - 2, cy - ry - 2, rx * 2 + 4, ry * 2 + 4);
+
+    // Subtle upper teeth band right below upper lip / mustache
+    wctx.fillStyle = 'rgba(228, 214, 196, 0.9)';
+    wctx.fillRect(geo.cx - geo.teethWidth * 0.5, geo.lipSlitY - 0.3, geo.teethWidth, 2.2);
+
+    // Subtle tongue highlight on open vowels
+    if (mouthState === 'open') {
+      wctx.fillStyle = '#8b4642';
+      wctx.beginPath();
+      wctx.ellipse(geo.cx - 0.5, cy + ry * 0.42, rx * 0.58, ry * 0.36, 0, 0, Math.PI * 2);
+      wctx.fill();
+    }
+    wctx.restore();
+
+    // Soft ink mouth contour matching the hand-drawn illustration line weight
+    // Draw lower rim crisp & upper rim gently tucked beneath the mustache shadow for a polished look
+    wctx.strokeStyle = 'rgba(30, 17, 15, 0.72)';
+    wctx.lineWidth = 1.2;
+    wctx.beginPath();
+    wctx.ellipse(geo.cx, cy, rx, ry, -0.04, 0.08 * Math.PI, 0.92 * Math.PI);
+    wctx.stroke();
+
+    wctx.strokeStyle = 'rgba(26, 15, 13, 0.45)';
+    wctx.lineWidth = 1.0;
+    wctx.beginPath();
+    wctx.ellipse(geo.cx, cy, rx * 0.96, ry * 0.92, -0.04, 1.08 * Math.PI, 1.92 * Math.PI);
+    wctx.stroke();
+
+    // Subtle warm lower lip crease beneath the opening
+    wctx.strokeStyle = geo.lowerLipTint;
+    wctx.lineWidth = 1.05;
+    wctx.beginPath();
+    wctx.arc(geo.cx, cy + ry * 0.45, rx * 0.6, 0.22 * Math.PI, 0.78 * Math.PI);
+    wctx.stroke();
+  }
+
+  return work.toDataURL();
+}
+
+/**
+ * Dedicated clean-shaven mouth synthesis exclusively for the Young Knight (image_4c64eb97.png).
+ * Uses pixel-measured level lip corners (left=174.4, right=199.8, both at y=114.5) and a
+ * non-clamping lower-lip shift so the mouth opens straight, centered, and free of side smudges.
+ */
+function synthesizeYoungKnightMouthFrame(
+  baseCanvas: HTMLCanvasElement,
+  mouthState: 'closed' | 'halfOpen' | 'open'
+): string {
+  const w = baseCanvas.width;
+  const h = baseCanvas.height;
+  const work = document.createElement('canvas');
+  work.width = w;
+  work.height = h;
+  const wctx = work.getContext('2d')!;
+  wctx.drawImage(baseCanvas, 0, 0);
+
+  if (mouthState === 'closed') {
+    return work.toDataURL();
+  }
+
+  // Exact pixel-measured lip slit on 308x336 crop of image_4c64eb97.png:
+  // Both left corner (174.4) and right corner (199.8) sit strictly level at y = 114.5,
+  // while the flat center of the upper lip sits level at y = 112.7.
+  const leftX = 174.4;
+  const rightX = 199.8;
+  const cx = (leftX + rightX) * 0.5; // 187.1
+  const halfW = (rightX - leftX) * 0.5; // 12.7
+  const cornerY = 114.5;
+  const centerTopY = 112.8;
+  const chinBotY = 141.5;
+  const openAmt = mouthState === 'halfOpen' ? 4.4 : 8.2;
+
+  // Symmetric, level upper lip curve (flat across the center, tapering evenly to both corners)
+  const evalUpperY = (x: number): number => {
+    const u = Math.max(-1, Math.min(1, (x - cx) / halfW));
+    const uAbs = Math.abs(u);
+    const cornerDrop = uAbs * uAbs * uAbs; // flat across center, crisp natural dip at both corners
+    return centerTopY + (cornerY - centerTopY) * cornerDrop;
+  };
+
+  // Symmetric, level lower lip curve anchored strictly to the same level cornerY on both sides
+  const evalLowerY = (x: number): number => {
+    const u = Math.max(-1, Math.min(1, (x - cx) / halfW));
+    const bell = Math.pow(Math.max(0, Math.cos(u * Math.PI * 0.5)), 1.25);
+    const baseLine = evalUpperY(x);
+    return baseLine + openAmt * bell;
+  };
+
+  // 1. Non-clamping monotonic lower-lip & chin remap (zero vertical pixel smearing)
+  const srcData = wctx.getImageData(0, 0, w, h);
+  const outData = wctx.createImageData(w, h);
+  outData.data.set(srcData.data);
+  const sd = srcData.data;
+  const od = outData.data;
+
+  const xStart = Math.max(1, Math.floor(leftX));
+  const xEnd = Math.min(w - 2, Math.ceil(rightX));
+  const yEnd = Math.min(h - 2, Math.ceil(chinBotY));
+
+  for (let x = xStart; x <= xEnd; x++) {
+    const upperY = evalUpperY(x);
+    const lowerY = evalLowerY(x);
+    const drop = lowerY - upperY;
+    if (drop <= 0.08) continue;
+
+    const destSpan = Math.max(1, yEnd - lowerY);
+    const lipNudge = Math.min(1.1, drop * 0.3);
+    const srcStart = upperY + lipNudge;
+    const srcSpan = Math.max(1, yEnd - srcStart);
+
+    const yStart = Math.max(0, Math.floor(lowerY));
+    for (let y = yStart; y <= yEnd; y++) {
+      const t = Math.max(0, Math.min(1, (y - lowerY) / destSpan));
+      const syFloat = Math.max(0, Math.min(h - 1.001, srcStart + t * srcSpan));
+      const sy0 = Math.floor(syFloat);
+      const sy1 = Math.min(h - 1, sy0 + 1);
+      const fy = syFloat - sy0;
+
+      const s0 = (sy0 * w + x) * 4;
+      const s1 = (sy1 * w + x) * 4;
+      const dIdx = (y * w + x) * 4;
+
+      const a0 = sd[s0 + 3];
+      const a1 = sd[s1 + 3];
+      const aMix = a0 * (1 - fy) + a1 * fy;
+      if (aMix > 20) {
+        od[dIdx] = Math.round(sd[s0] * (1 - fy) + sd[s1] * fy);
+        od[dIdx + 1] = Math.round(sd[s0 + 1] * (1 - fy) + sd[s1 + 1] * fy);
+        od[dIdx + 2] = Math.round(sd[s0 + 2] * (1 - fy) + sd[s1 + 2] * fy);
+        od[dIdx + 3] = Math.round(aMix);
+      }
+    }
+  }
+  wctx.putImageData(outData, 0, 0);
+
+  // 2. Sculpted level mouth interior matching his exact hand-drawn line art
+  const samples = 28;
+  const topY = centerTopY - 0.5;
+  const botY = centerTopY + openAmt + 1.2;
+
+  wctx.save();
+  wctx.beginPath();
+  for (let i = 0; i <= samples; i++) {
+    const x = leftX + ((rightX - leftX) * i) / samples;
+    const y = evalUpperY(x);
+    if (i === 0) wctx.moveTo(x, y);
+    else wctx.lineTo(x, y);
+  }
+  for (let i = samples; i >= 0; i--) {
+    const x = leftX + ((rightX - leftX) * i) / samples;
+    const y = evalLowerY(x) + 0.25 * Math.sin((i / samples) * Math.PI);
+    wctx.lineTo(x, y);
+  }
+  wctx.closePath();
+  wctx.clip();
+
+  // Dark shadowed interior gradient
+  const cavGrad = wctx.createLinearGradient(0, topY, 0, botY);
+  cavGrad.addColorStop(0, '#180809');
+  cavGrad.addColorStop(0.55, '#2b1213');
+  cavGrad.addColorStop(1, '#3d1c1b');
+  wctx.fillStyle = cavGrad;
+  wctx.fillRect(leftX - 2, topY - 2, rightX - leftX + 4, botY - topY + 6);
+
+  // Level upper teeth row tucked right under the upper lip
+  const teethHalfW = halfW * 0.64;
+  const teethLeft = cx - teethHalfW;
+  const teethRight = cx + teethHalfW;
+  const teethH = mouthState === 'open' ? 2.4 : 1.8;
+  const teethGrad = wctx.createLinearGradient(teethLeft, 0, teethRight, 0);
+  teethGrad.addColorStop(0, 'rgba(176, 152, 134, 0.72)');
+  teethGrad.addColorStop(0.24, 'rgba(232, 220, 204, 0.94)');
+  teethGrad.addColorStop(0.76, 'rgba(232, 220, 204, 0.94)');
+  teethGrad.addColorStop(1, 'rgba(176, 152, 134, 0.72)');
+  wctx.fillStyle = teethGrad;
+  wctx.beginPath();
+  for (let i = 0; i <= 14; i++) {
+    const x = teethLeft + ((teethRight - teethLeft) * i) / 14;
+    const y = evalUpperY(x) + 0.1;
+    if (i === 0) wctx.moveTo(x, y);
+    else wctx.lineTo(x, y);
+  }
+  for (let i = 14; i >= 0; i--) {
+    const x = teethLeft + ((teethRight - teethLeft) * i) / 14;
+    const arch = Math.sin((i / 14) * Math.PI);
+    const y = evalUpperY(x) + 0.3 + teethH * (0.55 + 0.45 * arch);
+    wctx.lineTo(x, y);
+  }
+  wctx.closePath();
+  wctx.fill();
+
+  // Warm tongue hint on wide-open vowel frames
+  if (mouthState === 'open') {
+    const tongueY = centerTopY + openAmt * 0.78;
+    const tongueGrad = wctx.createRadialGradient(cx, tongueY, 1, cx, tongueY, halfW * 0.7);
+    tongueGrad.addColorStop(0, '#9d514c');
+    tongueGrad.addColorStop(0.75, '#7c3937');
+    tongueGrad.addColorStop(1, 'rgba(72, 28, 28, 0)');
+    wctx.fillStyle = tongueGrad;
+    wctx.beginPath();
+    wctx.ellipse(cx, tongueY, halfW * 0.6, Math.max(1.8, openAmt * 0.34), 0, 0, Math.PI * 2);
+    wctx.fill();
+  }
+
+  // Subtle inner upper-lip cast shadow
+  wctx.strokeStyle = 'rgba(20, 8, 8, 0.65)';
+  wctx.lineWidth = 1.3;
+  wctx.beginPath();
+  for (let i = 0; i <= samples; i++) {
+    const x = leftX + ((rightX - leftX) * i) / samples;
+    const y = evalUpperY(x) + 0.15;
+    if (i === 0) wctx.moveTo(x, y);
+    else wctx.lineTo(x, y);
+  }
+  wctx.stroke();
+  wctx.restore();
+
+  // 3. Clean level ink lip contours
+  wctx.save();
+  wctx.lineCap = 'round';
+  wctx.lineJoin = 'round';
+
+  wctx.strokeStyle = 'rgba(40, 21, 17, 0.78)';
+  wctx.lineWidth = 1.1;
+  wctx.beginPath();
+  for (let i = 0; i <= samples; i++) {
+    const x = leftX + 0.4 + ((rightX - leftX - 0.8) * i) / samples;
+    const y = evalUpperY(x);
+    if (i === 0) wctx.moveTo(x, y);
+    else wctx.lineTo(x, y);
+  }
+  wctx.stroke();
+
+  wctx.strokeStyle = 'rgba(38, 19, 16, 0.74)';
+  wctx.lineWidth = 1.1;
+  wctx.beginPath();
+  for (let i = 0; i <= samples; i++) {
+    const x = leftX + 0.4 + ((rightX - leftX - 0.8) * i) / samples;
+    const y = evalLowerY(x) + 0.15;
+    if (i === 0) wctx.moveTo(x, y);
+    else wctx.lineTo(x, y);
+  }
+  wctx.stroke();
+
+  wctx.strokeStyle = 'rgba(156, 102, 80, 0.44)';
+  wctx.lineWidth = 1.1;
+  wctx.beginPath();
+  for (let i = 4; i <= samples - 4; i++) {
+    const x = leftX + ((rightX - leftX) * i) / samples;
+    const y = evalLowerY(x) + 1.8;
+    if (i === 4) wctx.moveTo(x, y);
+    else wctx.lineTo(x, y);
+  }
+  wctx.stroke();
+  wctx.restore();
+
+  return work.toDataURL();
+}
+
 let cachedNpcPortraits: NpcPortraitFrames | null = null;
 let cachedProtagonistPortraits: ProtagonistPortraitFrames | null = null;
 const cachedVendorPixelPortraits: Partial<Record<PlazaShopId, NpcPortraitFrames>> = {};
@@ -1250,6 +1672,12 @@ let cachedBlacksmithArt: NpcPortraitFrames | null = null;
 let blacksmithLoadingPromise: Promise<NpcPortraitFrames | null> | null = null;
 let cachedScribeArt: NpcPortraitFrames | null = null;
 let scribeLoadingPromise: Promise<NpcPortraitFrames | null> | null = null;
+let cachedKnightCaptainArt: NpcPortraitFrames | null = null;
+let knightCaptainLoadingPromise: Promise<NpcPortraitFrames | null> | null = null;
+let cachedKnightYoungArt: NpcPortraitFrames | null = null;
+let knightYoungLoadingPromise: Promise<NpcPortraitFrames | null> | null = null;
+let cachedRoyalCommanderArt: NpcPortraitFrames | null = null;
+let royalCommanderLoadingPromise: Promise<NpcPortraitFrames | null> | null = null;
 
 export function getNpcWatcherPortraits(): NpcPortraitFrames {
   if (cachedNpcPortraits) return cachedNpcPortraits;
@@ -1357,6 +1785,191 @@ export function loadScribePortraitFrames(): Promise<NpcPortraitFrames | null> {
   });
 
   return scribeLoadingPromise;
+}
+
+export function loadKnightCaptainPortraitFrames(): Promise<NpcPortraitFrames | null> {
+  if (cachedKnightCaptainArt) return Promise.resolve(cachedKnightCaptainArt);
+  if (knightCaptainLoadingPromise) return knightCaptainLoadingPromise;
+  if (typeof Image === 'undefined') return Promise.resolve(null);
+
+  knightCaptainLoadingPromise = new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        // Original 1000x887 RGBA (already transparent); 0.40x tight bust crop (sx=90, sy=45, sw=820, sh=839)
+        const w = 328;
+        const h = 336;
+        const base = document.createElement('canvas');
+        base.width = w;
+        base.height = h;
+        const bctx = base.getContext('2d')!;
+        bctx.imageSmoothingEnabled = true;
+        bctx.imageSmoothingQuality = 'high';
+        bctx.drawImage(img, 90, 45, 820, 839, 0, 0, w, h);
+
+        // Measured on 1000x887: mouth slit x=542..610 (cx=576), y=315, chin bottom y=405
+        const geo: KnightMouthGeometry = {
+          cx: 194.4,
+          lipSlitY: 108.0,
+          jawLeft: 170,
+          jawRight: 219,
+          jawTop: 109,
+          jawBot: 149,
+          jawFadeBot: 136,
+          rxHalf: 9.8,
+          rxOpen: 11.8,
+          cavityHalfH: 4.2,
+          cavityOpenH: 8.6,
+          shiftHalf: 4.2,
+          shiftOpen: 8.6,
+          teethWidth: 12.0,
+          lowerLipTint: 'rgba(130, 86, 68, 0.45)',
+        };
+
+        cachedKnightCaptainArt = {
+          closed: synthesizeKnightMouthFrame(base, 'closed', geo),
+          halfOpen: synthesizeKnightMouthFrame(base, 'halfOpen', geo),
+          open: synthesizeKnightMouthFrame(base, 'open', geo),
+        };
+        resolve(cachedKnightCaptainArt);
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = KNIGHT_CAPTAIN_PORTRAIT_URL;
+  });
+
+  return knightCaptainLoadingPromise;
+}
+
+export function loadKnightYoungPortraitFrames(): Promise<NpcPortraitFrames | null> {
+  if (cachedKnightYoungArt) return Promise.resolve(cachedKnightYoungArt);
+  if (knightYoungLoadingPromise) return knightYoungLoadingPromise;
+  if (typeof Image === 'undefined') return Promise.resolve(null);
+
+  knightYoungLoadingPromise = new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        // Original 1000x887 RGB (solid black backdrop); 0.40x tight bust crop (sx=115, sy=45, sw=770, sh=839)
+        const w = 308;
+        const h = 336;
+        const base = document.createElement('canvas');
+        base.width = w;
+        base.height = h;
+        const bctx = base.getContext('2d')!;
+        bctx.imageSmoothingEnabled = true;
+        bctx.imageSmoothingQuality = 'high';
+        bctx.drawImage(img, 115, 45, 770, 839, 0, 0, w, h);
+        removeBlackBackdrop(bctx, w, h);
+
+        cachedKnightYoungArt = {
+          closed: synthesizeYoungKnightMouthFrame(base, 'closed'),
+          halfOpen: synthesizeYoungKnightMouthFrame(base, 'halfOpen'),
+          open: synthesizeYoungKnightMouthFrame(base, 'open'),
+        };
+        resolve(cachedKnightYoungArt);
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = KNIGHT_YOUNG_PORTRAIT_URL;
+  });
+
+  return knightYoungLoadingPromise;
+}
+
+export function loadRoyalCommanderPortraitFrames(): Promise<NpcPortraitFrames | null> {
+  if (cachedRoyalCommanderArt) return Promise.resolve(cachedRoyalCommanderArt);
+  if (royalCommanderLoadingPromise) return royalCommanderLoadingPromise;
+  if (typeof Image === 'undefined') return Promise.resolve(null);
+
+  royalCommanderLoadingPromise = new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        // Original 1230x1278 RGBA (already clean transparent backdrop);
+        // Tight bust crop (sx=60, sy=0, sw=1140, sh=1220) scaled 0.30x -> 342x366
+        const w = 342;
+        const h = 366;
+        const base = document.createElement('canvas');
+        base.width = w;
+        base.height = h;
+        const bctx = base.getContext('2d')!;
+        bctx.imageSmoothingEnabled = true;
+        bctx.imageSmoothingQuality = 'high';
+        bctx.drawImage(img, 60, 0, 1140, 1220, 0, 0, w, h);
+
+        // Pixel-measured on 1230x1278: mustache lower arch & mouth slit at x=702..778 (cx=740), y=435;
+        // lower lip y=437..448, chin beard bottom y=565 -> mapped via (coord - offset) * 0.30
+        const geo: KnightMouthGeometry = {
+          cx: 204.0,
+          lipSlitY: 130.5,
+          jawLeft: 184,
+          jawRight: 221,
+          jawTop: 131,
+          jawBot: 171,
+          jawFadeBot: 158,
+          rxHalf: 7.8,
+          rxOpen: 9.8,
+          cavityHalfH: 3.4,
+          cavityOpenH: 7.0,
+          shiftHalf: 3.4,
+          shiftOpen: 6.8,
+          teethWidth: 9.6,
+          lowerLipTint: 'rgba(138, 92, 74, 0.44)',
+        };
+
+        cachedRoyalCommanderArt = {
+          closed: synthesizeKnightMouthFrame(base, 'closed', geo),
+          halfOpen: synthesizeKnightMouthFrame(base, 'halfOpen', geo),
+          open: synthesizeKnightMouthFrame(base, 'open', geo),
+        };
+        resolve(cachedRoyalCommanderArt);
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = ROYAL_COMMANDER_PORTRAIT_URL;
+  });
+
+  return royalCommanderLoadingPromise;
+}
+
+export function getKnightCaptainPortraitFrames(): NpcPortraitFrames {
+  if (cachedKnightCaptainArt) return cachedKnightCaptainArt;
+  return {
+    closed: KNIGHT_CAPTAIN_PORTRAIT_URL,
+    halfOpen: KNIGHT_CAPTAIN_PORTRAIT_URL,
+    open: KNIGHT_CAPTAIN_PORTRAIT_URL,
+  };
+}
+
+export function getKnightYoungPortraitFrames(): NpcPortraitFrames {
+  if (cachedKnightYoungArt) return cachedKnightYoungArt;
+  return {
+    closed: KNIGHT_YOUNG_PORTRAIT_URL,
+    halfOpen: KNIGHT_YOUNG_PORTRAIT_URL,
+    open: KNIGHT_YOUNG_PORTRAIT_URL,
+  };
+}
+
+export function getRoyalCommanderPortraitFrames(): NpcPortraitFrames {
+  if (cachedRoyalCommanderArt) return cachedRoyalCommanderArt;
+  return {
+    closed: ROYAL_COMMANDER_PORTRAIT_URL,
+    halfOpen: ROYAL_COMMANDER_PORTRAIT_URL,
+    open: ROYAL_COMMANDER_PORTRAIT_URL,
+  };
+}
+
+export function preloadKnightPortraits(): void {
+  void loadKnightCaptainPortraitFrames();
+  void loadKnightYoungPortraitFrames();
+  void loadRoyalCommanderPortraitFrames();
 }
 
 export function getMerchantPortraits(shopId: PlazaShopId): MerchantPortraitData {

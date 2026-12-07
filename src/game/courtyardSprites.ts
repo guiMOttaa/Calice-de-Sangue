@@ -60,12 +60,19 @@ const ROYAL_GUARD_PALETTE: GuardPalette = {
 
 const OFFICER_GUARD_PALETTE: GuardPalette = {
   ...ROYAL_GUARD_PALETTE,
-  plumeHi: '#e85d63',
-  plumeMid: '#b5303a',
-  plumeDark: '#6e1922',
-  blueHi: '#3968bf',
-  blueMid: '#21458c',
-  blueDark: '#132a59',
+  steelHi: '#fff4dc',
+  steelMid: '#aeb6c4',
+  steelDark: '#5f6778',
+  steelDeep: '#353a47',
+  goldHi: '#ffe588',
+  goldMid: '#e0a932',
+  goldDark: '#926114',
+  plumeHi: '#f45e66',
+  plumeMid: '#ba2633',
+  plumeDark: '#6e141e',
+  blueHi: '#3d6cc4',
+  blueMid: '#204286',
+  blueDark: '#122652',
 };
 
 function pxRect(
@@ -138,19 +145,20 @@ export function drawGroundedGuardShadow(
   ctx.restore();
 }
 
-/** Draw the knight's flowing royal blue cape behind the body */
+/** Draw the knight's flowing royal cape behind the body (crimson & double gold hem for officers) */
 function drawRoyalCape(
   ctx: CanvasRenderingContext2D,
   p: GuardPalette,
   billow: number,
   leanX: number,
-  bobY: number
+  bobY: number,
+  isOfficer = false
 ): void {
   ctx.save();
   const topX = -4 + leanX * 0.5;
   const topY = -28 + bobY;
-  const tailX = -11 - billow * 4.5 + leanX * 0.25;
-  const tailY = -6 + bobY * 0.5 - billow * 1.4;
+  const tailX = (isOfficer ? -12.8 : -11) - billow * 4.5 + leanX * 0.25;
+  const tailY = (isOfficer ? -4.5 : -6) + bobY * 0.5 - billow * 1.4;
 
   // Outline silhouette
   ctx.fillStyle = p.outline;
@@ -163,8 +171,8 @@ function drawRoyalCape(
   ctx.closePath();
   ctx.fill();
 
-  // Deep royal sapphire cape body
-  ctx.fillStyle = p.blueDark;
+  // Deep royal sapphire cape (or deep imperial crimson cape for senior officers)
+  ctx.fillStyle = isOfficer ? p.plumeDark : p.blueDark;
   ctx.beginPath();
   ctx.moveTo(topX, topY);
   ctx.lineTo(topX + 4, topY + 1);
@@ -174,33 +182,39 @@ function drawRoyalCape(
   ctx.closePath();
   ctx.fill();
 
-  // Mid sapphire fold highlight
-  ctx.fillStyle = p.blueMid;
+  // Mid fold highlight
+  ctx.fillStyle = isOfficer ? p.plumeMid : p.blueMid;
   ctx.beginPath();
   ctx.moveTo(topX, topY + 1);
   ctx.lineTo(topX + 2.5, topY + 2);
-  ctx.lineTo(tailX + 4.5, tailY - 1);
+  ctx.lineTo(tailX + 4.8, tailY - 1);
   ctx.lineTo(tailX + 1.5, tailY - 1.5);
   ctx.closePath();
   ctx.fill();
 
-  // Gold embroidered cape hem
-  ctx.strokeStyle = p.goldMid;
-  ctx.lineWidth = 1.2;
+  // Gold embroidered cape hem (richer gilded double-trim on officers)
+  ctx.strokeStyle = isOfficer ? p.goldHi : p.goldMid;
+  ctx.lineWidth = isOfficer ? 1.6 : 1.2;
   ctx.beginPath();
   ctx.moveTo(tailX + 0.5, tailY - 0.5);
   ctx.lineTo(topX + 1.5, tailY + 0.5);
   ctx.stroke();
 
+  if (isOfficer) {
+    // Crimson-gold mantle clasp at upper back shoulder
+    pxRect(ctx, topX - 0.5, topY - 0.5, 4.5, 2.2, p.goldHi);
+  }
+
   ctx.restore();
 }
 
-/** Articulated armored legs + leather boots in stance or lunge */
+/** Articulated armored legs + leather boots in stance or lunge (gilded knee-cops & greaves on officers) */
 function drawArmoredLegs(
   ctx: CanvasRenderingContext2D,
   p: GuardPalette,
   stanceSpread: number,
-  kneeDip: number
+  kneeDip: number,
+  isOfficer = false
 ): void {
   const backFootX = -4.5 - stanceSpread * 2.5;
   const frontFootX = 4.5 + stanceSpread * 3.0;
@@ -231,88 +245,157 @@ function drawArmoredLegs(
       4.2,
       isFront ? p.steelMid : p.steelDark,
       p.outline,
-      isFront ? p.steelHi : undefined
+      isFront ? (isOfficer ? p.goldHi : p.steelHi) : undefined
     );
-    // Armored knee cop highlight
-    pxRect(ctx, midX - 1.5, midY - 1.5, 3, 2.5, isFront ? p.steelHi : p.steelMid);
+    // Armored knee cop (burnished gold on senior officers!)
+    if (isOfficer) {
+      pxRect(ctx, midX - 2, midY - 2, 4, 3.2, p.outline);
+      pxRect(ctx, midX - 1.3, midY - 1.3, 2.6, 2, isFront ? p.goldHi : p.goldMid);
+    } else {
+      pxRect(ctx, midX - 1.5, midY - 1.5, 3, 2.5, isFront ? p.steelHi : p.steelMid);
+    }
 
     // Armored sabaton / leather boot
     pxRect(ctx, footX - 3, -3.5, 7, 4.5, p.outline);
-    pxRect(ctx, footX - 2, -2.5, 5, 2.5, isFront ? p.leatherHi : p.leatherMid);
-    pxRect(ctx, footX + 1, -2.5, 2, 1.2, isFront ? p.steelMid : p.steelDark);
+    pxRect(
+      ctx,
+      footX - 2,
+      -2.5,
+      5,
+      2.5,
+      isOfficer ? (isFront ? p.steelDark : p.steelDeep) : isFront ? p.leatherHi : p.leatherMid
+    );
+    pxRect(
+      ctx,
+      footX + 0.5,
+      -2.5,
+      2.6,
+      1.4,
+      isOfficer ? (isFront ? p.goldHi : p.goldMid) : isFront ? p.steelMid : p.steelDark
+    );
   };
 
   drawLeg(-2, backFootX, false);
   drawLeg(2, frontFootX, true);
 }
 
-/** Sculpted medieval knight torso: steel cuirass, royal blue surcoat with gold crest & leather belt */
+/** Sculpted medieval knight torso: steel cuirass, surcoat with gold crest & belt (upgraded gilded plate for officers) */
 function drawKnightTorso(
   ctx: CanvasRenderingContext2D,
   p: GuardPalette,
   leanX: number,
   bobY: number,
-  isArcher = false
+  isArcher = false,
+  isOfficer = false
 ): void {
   const tx = leanX;
   const ty = -29 + bobY;
 
-  // Lower split royal blue tabard skirt (tassets)
-  pxRect(ctx, tx - 6.5, ty + 14, 13, 6.5, p.outline);
-  pxRect(ctx, tx - 5.5, ty + 15, 11, 4.5, p.blueDark);
-  pxRect(ctx, tx - 4.5, ty + 15, 5, 4, p.blueMid);
-  pxRect(ctx, tx + 0.5, ty + 15, 4, 4, p.blueMid);
+  // Lower split tabard skirt + armored hip tassets on officers
+  pxRect(ctx, tx - 6.5, ty + 14, 13, 6.8, p.outline);
+  pxRect(ctx, tx - 5.5, ty + 15, 11, 4.8, isOfficer ? p.plumeDark : p.blueDark);
+  pxRect(ctx, tx - 4.5, ty + 15, 5, 4.2, isOfficer ? p.plumeMid : p.blueMid);
+  pxRect(ctx, tx + 0.5, ty + 15, 4, 4.2, isOfficer ? p.plumeMid : p.blueMid);
+  if (isOfficer) {
+    // Articulated dark-steel & gold hip tasset plates flanking crimson tabard
+    pxRect(ctx, tx - 6.8, ty + 14.2, 4.2, 4.6, p.outline);
+    pxRect(ctx, tx - 5.8, ty + 15, 2.6, 3, p.steelDark);
+    pxRect(ctx, tx - 5.8, ty + 17.2, 2.6, 1, p.goldMid);
+    pxRect(ctx, tx + 2.8, ty + 14.2, 4.2, 4.6, p.outline);
+    pxRect(ctx, tx + 3.4, ty + 15, 2.6, 3, p.steelMid);
+    pxRect(ctx, tx + 3.4, ty + 17.2, 2.6, 1, p.goldHi);
+  }
   // Gold bottom trim on tabard
-  pxRect(ctx, tx - 5.5, ty + 18.5, 11, 1, p.goldMid);
-  pxRect(ctx, tx - 2, ty + 18.5, 4, 1, p.goldHi);
+  pxRect(ctx, tx - 5.5, ty + 18.7, 11, 1.1, isOfficer ? p.goldHi : p.goldMid);
+  pxRect(ctx, tx - 2, ty + 18.7, 4, 1.1, p.goldHi);
 
-  // Main breastplate + royal blue surcoat silhouette
+  // Main breastplate + royal surcoat silhouette
   pxRect(ctx, tx - 7, ty + 1, 14, 14, p.outline);
-  pxRect(ctx, tx - 6, ty + 2, 12, 12, p.blueMid);
-  // Left shadow side & sunlit right side (3/4 profile facing right)
-  pxRect(ctx, tx - 6, ty + 2, 3, 11, p.blueDark);
-  pxRect(ctx, tx + 2, ty + 2, 4, 11, p.blueHi);
+  if (isOfficer) {
+    // Officer wears sculpted dark steel cuirass with crimson royal tabard stripe & gold filigree!
+    pxRect(ctx, tx - 6, ty + 2, 12, 12, p.steelDark);
+    pxRect(ctx, tx - 6, ty + 2, 3, 11, p.steelDeep);
+    pxRect(ctx, tx + 1.5, ty + 2, 4.5, 11, p.steelMid);
+    pxRect(ctx, tx + 3.5, ty + 2.5, 2.2, 9.5, p.steelHi);
+    // Crimson central officer surcoat stripe & gilded chest V-trim
+    pxRect(ctx, tx - 2.4, ty + 5.2, 5.8, 7.5, p.plumeDark);
+    pxRect(ctx, tx - 1.4, ty + 5.5, 4, 7, p.plumeMid);
+    // Gold filigree piping down cuirass edges
+    pxRect(ctx, tx - 5.6, ty + 5, 1.1, 7.2, p.goldMid);
+    pxRect(ctx, tx + 4.6, ty + 5, 1.1, 7.2, p.goldHi);
+  } else {
+    pxRect(ctx, tx - 6, ty + 2, 12, 12, p.blueMid);
+    // Left shadow side & sunlit right side (3/4 profile facing right)
+    pxRect(ctx, tx - 6, ty + 2, 3, 11, p.blueDark);
+    pxRect(ctx, tx + 2, ty + 2, 4, 11, p.blueHi);
+  }
 
   // Armored steel neck / gorget collar connecting helmet solidly to shoulders
   pxRect(ctx, tx - 4, ty - 2.5, 8, 5, p.outline);
   pxRect(ctx, tx - 3, ty - 1.5, 6, 3.5, p.steelDark);
   pxRect(ctx, tx - 1.5, ty - 1.5, 3.8, 2.5, p.steelMid);
+  if (isOfficer) {
+    pxRect(ctx, tx - 3.2, ty + 0.8, 6.4, 1.1, p.goldHi);
+  }
 
   // Upper steel gorget & breastplate yoke
   pxRect(ctx, tx - 6, ty + 1.5, 12, 4.5, p.steelDark);
   pxRect(ctx, tx - 4.5, ty + 1.5, 9, 3.5, p.steelMid);
   pxRect(ctx, tx - 1, ty + 1.5, 5.5, 2, p.steelHi);
+  if (isOfficer) {
+    // Gilded upper chest bar & collar trim
+    pxRect(ctx, tx - 5.8, ty + 4.8, 11.6, 1.2, p.goldMid);
+    pxRect(ctx, tx - 1.5, ty + 4.8, 6, 1.2, p.goldHi);
+  }
 
   // Golden heraldic crest on chest (compact lion/fleur motif matching banners)
   if (!isArcher) {
-    pxRect(ctx, tx - 0.5, ty + 6.5, 3, 4.5, p.goldMid);
-    pxRect(ctx, tx + 0.5, ty + 6.5, 1.5, 3, p.goldHi);
-    pxRect(ctx, tx - 1.5, ty + 7.5, 5, 1.5, p.goldHi);
+    if (isOfficer) {
+      // Prominent embossed gold officer insignia on chest
+      pxRect(ctx, tx - 1, ty + 6.4, 3.6, 5, p.goldDark);
+      pxRect(ctx, tx - 0.4, ty + 6.7, 2.6, 4.2, p.goldHi);
+      pxRect(ctx, tx - 2, ty + 7.6, 5.8, 1.6, p.goldHi);
+    } else {
+      pxRect(ctx, tx - 0.5, ty + 6.5, 3, 4.5, p.goldMid);
+      pxRect(ctx, tx + 0.5, ty + 6.5, 1.5, 3, p.goldHi);
+      pxRect(ctx, tx - 1.5, ty + 7.5, 5, 1.5, p.goldHi);
+    }
   } else {
     // Leather diagonal quiver strap across chest for archers
     drawPixelLine(ctx, tx - 5, ty + 3, tx + 5, ty + 12, 2, p.leatherMid, p.outline, p.leatherHi);
   }
 
-  // Leather belt with gleaming brass buckle
+  // Leather belt with gleaming brass buckle (gilded waist belt on officers)
   pxRect(ctx, tx - 6.5, ty + 12, 13, 3, p.outline);
-  pxRect(ctx, tx - 5.5, ty + 12.5, 11, 2, p.leatherMid);
-  pxRect(ctx, tx + 0, ty + 12.2, 3.2, 2.5, p.goldHi);
-  pxRect(ctx, tx + 1, ty + 13, 1.2, 1, p.leatherDark);
+  pxRect(ctx, tx - 5.5, ty + 12.5, 11, 2, isOfficer ? p.goldDark : p.leatherMid);
+  if (isOfficer) {
+    pxRect(ctx, tx - 5.5, ty + 12.5, 11, 1, p.goldMid);
+  }
+  pxRect(ctx, tx + 0, ty + 12.1, 3.4, 2.6, p.goldHi);
+  pxRect(ctx, tx + 1, ty + 12.9, 1.4, 1, isOfficer ? p.plumeMid : p.leatherDark);
 
-  // Back shoulder pauldron
-  pxRect(ctx, tx - 8.5, ty + 1.5, 5, 5.5, p.outline);
-  pxRect(ctx, tx - 7.5, ty + 2.5, 3.2, 3.5, p.steelDark);
-  pxRect(ctx, tx - 7, ty + 2.5, 2, 1.5, p.steelMid);
+  // Back shoulder pauldron (larger layered gold-trimmed pauldron on officers!)
+  if (isOfficer) {
+    pxRect(ctx, tx - 9.4, ty + 0.6, 6, 6.8, p.outline);
+    pxRect(ctx, tx - 8.4, ty + 1.6, 4.2, 4.8, p.steelDark);
+    pxRect(ctx, tx - 8.2, ty + 1.6, 3.8, 1.4, p.goldMid);
+    pxRect(ctx, tx - 8.2, ty + 5.2, 3.8, 1.1, p.goldHi);
+  } else {
+    pxRect(ctx, tx - 8.5, ty + 1.5, 5, 5.5, p.outline);
+    pxRect(ctx, tx - 7.5, ty + 2.5, 3.2, 3.5, p.steelDark);
+    pxRect(ctx, tx - 7, ty + 2.5, 2, 1.5, p.steelMid);
+  }
 }
 
-/** Sculpted knight helmet with sunlit dome, angled visor slit, cheek guard & crested plume */
+/** Sculpted knight helmet with sunlit dome, angled visor slit, cheek guard & crested plume (upgraded war-crest & gold crown band for officers) */
 function drawKnightHelmet(
   ctx: CanvasRenderingContext2D,
   p: GuardPalette,
   leanX: number,
   bobY: number,
   headTilt = 0,
-  isArcher = false
+  isArcher = false,
+  isOfficer = false
 ): void {
   ctx.save();
   ctx.translate(leanX + 0.5, -31 + bobY);
@@ -345,24 +428,60 @@ function drawKnightHelmet(
   }
 
   // Sweeping royal feathered crest plume curving gracefully back from helmet crown
-  ctx.fillStyle = p.outline;
-  ctx.beginPath();
-  ctx.moveTo(-2, -11.5);
-  ctx.quadraticCurveTo(-8, -11.5, -9, -5);
-  ctx.lineTo(-5.5, -5.5);
-  ctx.quadraticCurveTo(-4, -8.5, 1.5, -9);
-  ctx.closePath();
-  ctx.fill();
+  if (isOfficer) {
+    // Taller, fuller commanding crimson officer crest mounted in a golden comb!
+    ctx.fillStyle = p.outline;
+    ctx.beginPath();
+    ctx.moveTo(2.5, -10.5);
+    ctx.quadraticCurveTo(-2.5, -15.5, -8.5, -12.5);
+    ctx.quadraticCurveTo(-11.8, -9, -10.5, -3.2);
+    ctx.lineTo(-6.2, -4.2);
+    ctx.quadraticCurveTo(-5.8, -8.5, 2, -8.8);
+    ctx.closePath();
+    ctx.fill();
 
-  ctx.fillStyle = p.plumeMid;
-  ctx.beginPath();
-  ctx.moveTo(-1.5, -10.5);
-  ctx.quadraticCurveTo(-6.5, -10.5, -7.5, -5.8);
-  ctx.lineTo(-5.5, -6.2);
-  ctx.quadraticCurveTo(-4, -8.8, 0.8, -9);
-  ctx.closePath();
-  ctx.fill();
-  pxRect(ctx, -4.5, -10.2, 3.5, 1.4, p.plumeHi);
+    ctx.fillStyle = p.plumeMid;
+    ctx.beginPath();
+    ctx.moveTo(1.5, -10.2);
+    ctx.quadraticCurveTo(-2.6, -14.2, -7.6, -11.6);
+    ctx.quadraticCurveTo(-10.4, -8.8, -9.2, -4.2);
+    ctx.lineTo(-6.6, -4.8);
+    ctx.quadraticCurveTo(-5.8, -9, 1.4, -9);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = p.plumeHi;
+    ctx.beginPath();
+    ctx.moveTo(0.2, -10.5);
+    ctx.quadraticCurveTo(-3, -13.2, -7.4, -10.8);
+    ctx.lineTo(-6.4, -9.2);
+    ctx.quadraticCurveTo(-3.2, -11.2, 0.2, -9.5);
+    ctx.closePath();
+    ctx.fill();
+
+    // Golden crest holder bracket atop the helm
+    pxRect(ctx, -2.5, -10.6, 5.2, 2.2, p.outline);
+    pxRect(ctx, -1.6, -9.8, 3.6, 1.3, p.goldHi);
+  } else {
+    ctx.fillStyle = p.outline;
+    ctx.beginPath();
+    ctx.moveTo(-2, -11.5);
+    ctx.quadraticCurveTo(-8, -11.5, -9, -5);
+    ctx.lineTo(-5.5, -5.5);
+    ctx.quadraticCurveTo(-4, -8.5, 1.5, -9);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = p.plumeMid;
+    ctx.beginPath();
+    ctx.moveTo(-1.5, -10.5);
+    ctx.quadraticCurveTo(-6.5, -10.5, -7.5, -5.8);
+    ctx.lineTo(-5.5, -6.2);
+    ctx.quadraticCurveTo(-4, -8.8, 0.8, -9);
+    ctx.closePath();
+    ctx.fill();
+    pxRect(ctx, -4.5, -10.2, 3.5, 1.4, p.plumeHi);
+  }
 
   // Main rounded knight bassinet helmet
   pxRect(ctx, -6, -9, 12.5, 12.5, p.outline);
@@ -378,12 +497,17 @@ function drawKnightHelmet(
   pxRect(ctx, 1, -3.5, 3.8, 1.2, p.steelHi);
   // Dark shadowed visor eye slit
   pxRect(ctx, 0.8, -2.2, 4.2, 1.3, p.outline);
-  // Subtle gold trim crest band on brow
-  pxRect(ctx, -4.5, -5, 9, 1.2, p.goldMid);
-  pxRect(ctx, 0.5, -5, 3.5, 1.2, p.goldHi);
+  // Gold trim crest band on brow (double-ornate officer brow circlet + gilded cheek trim)
+  pxRect(ctx, -4.8, -5.2, 9.6, isOfficer ? 1.6 : 1.2, p.goldMid);
+  pxRect(ctx, 0.2, -5.2, 4.2, isOfficer ? 1.5 : 1.2, p.goldHi);
+  if (isOfficer) {
+    // Officer gilded temple wing & visor gold rim
+    pxRect(ctx, -3.6, -6.4, 2.2, 1.5, p.goldHi);
+    pxRect(ctx, 0, -0.4, 5.4, 1, p.goldMid);
+  }
   // Chin / bevor guard
   pxRect(ctx, -3.5, 0.5, 8, 2, p.steelDark);
-  pxRect(ctx, 0.5, 0.5, 3.5, 1.5, p.steelMid);
+  pxRect(ctx, 0.5, 0.5, 3.5, 1.5, isOfficer ? p.goldMid : p.steelMid);
 
   ctx.restore();
 }
@@ -498,14 +622,15 @@ function drawLongsword(
   ctx.restore();
 }
 
-/** Articulated armored sword arm + pauldron + gauntlet */
+/** Articulated armored sword arm + pauldron + gauntlet (layered gilded pauldron & gold cuff for officers) */
 function drawSwordArm(
   ctx: CanvasRenderingContext2D,
   p: GuardPalette,
   shoulderX: number,
   shoulderY: number,
   handX: number,
-  handY: number
+  handY: number,
+  isOfficer = false
 ): void {
   const elbowX = (shoulderX + handX) * 0.5 - 1.5;
   const elbowY = (shoulderY + handY) * 0.5 + 2.5;
@@ -513,15 +638,25 @@ function drawSwordArm(
   drawPixelLine(ctx, shoulderX, shoulderY, elbowX, elbowY, 4, p.steelMid, p.outline, p.steelHi);
   drawPixelLine(ctx, elbowX, elbowY, handX, handY, 3.8, p.steelMid, p.outline, p.steelHi);
 
-  // Front sculpted shoulder pauldron with gold trim
-  pxRect(ctx, shoulderX - 3.5, shoulderY - 3, 6.8, 6.2, p.outline);
-  pxRect(ctx, shoulderX - 2.5, shoulderY - 2, 4.8, 4.2, p.steelMid);
-  pxRect(ctx, shoulderX - 2, shoulderY - 2, 3.8, 1.8, p.steelHi);
-  pxRect(ctx, shoulderX - 2.5, shoulderY + 1.2, 4.8, 1, p.goldMid);
+  // Front sculpted shoulder pauldron (larger twin-tiered gilded officer pauldron!)
+  if (isOfficer) {
+    pxRect(ctx, shoulderX - 4.4, shoulderY - 3.8, 8.4, 7.6, p.outline);
+    pxRect(ctx, shoulderX - 3.4, shoulderY - 2.8, 6.4, 5.6, p.steelDark);
+    pxRect(ctx, shoulderX - 2.8, shoulderY - 2.6, 5.2, 2.2, p.steelMid);
+    pxRect(ctx, shoulderX - 1.5, shoulderY - 2.6, 3.4, 1.2, p.steelHi);
+    // Double gilded officer trim ridges on pauldron
+    pxRect(ctx, shoulderX - 3.4, shoulderY - 0.2, 6.4, 1.1, p.goldMid);
+    pxRect(ctx, shoulderX - 3.4, shoulderY + 1.8, 6.4, 1.3, p.goldHi);
+  } else {
+    pxRect(ctx, shoulderX - 3.5, shoulderY - 3, 6.8, 6.2, p.outline);
+    pxRect(ctx, shoulderX - 2.5, shoulderY - 2, 4.8, 4.2, p.steelMid);
+    pxRect(ctx, shoulderX - 2, shoulderY - 2, 3.8, 1.8, p.steelHi);
+    pxRect(ctx, shoulderX - 2.5, shoulderY + 1.2, 4.8, 1, p.goldMid);
+  }
 
-  // Armored gauntlet gripping weapon
+  // Armored gauntlet gripping weapon (gold cuff on officers)
   pxRect(ctx, handX - 2.2, handY - 2.2, 4.4, 4.4, p.outline);
-  pxRect(ctx, handX - 1.2, handY - 1.2, 2.4, 2.4, p.steelHi);
+  pxRect(ctx, handX - 1.2, handY - 1.2, 2.4, 2.4, isOfficer ? p.goldHi : p.steelHi);
 }
 
 // ============================================================================
@@ -574,7 +709,7 @@ export function drawDetailedSwordGuard(
   if (dir === -1) ctx.scale(-1, 1);
 
   // 1. Flowing Royal Cape behind knight
-  drawRoyalCape(ctx, p, pose.capeBillow, leanX, bobY);
+  drawRoyalCape(ctx, p, pose.capeBillow, leanX, bobY, officer);
 
   // 2. Back shield (if braced on off-hand side behind torso)
   if (withShield) {
@@ -588,13 +723,13 @@ export function drawDetailedSwordGuard(
   }
 
   // 3. Articulated Armored Legs & Boots
-  drawArmoredLegs(ctx, p, Math.abs(pose.lunge) * 0.75 + pose.crouch * 0.45, bobY);
+  drawArmoredLegs(ctx, p, Math.abs(pose.lunge) * 0.75 + pose.crouch * 0.45, bobY, officer);
 
   // 4. Sculpted Torso, Cuirass & Royal Surcoat
-  drawKnightTorso(ctx, p, leanX, bobY, false);
+  drawKnightTorso(ctx, p, leanX, bobY, false, officer);
 
   // 5. Crested Steel Helmet with Sunlit Visor
-  drawKnightHelmet(ctx, p, leanX, bobY, pose.lunge * 0.08, false);
+  drawKnightHelmet(ctx, p, leanX, bobY, pose.lunge * 0.08, false, officer);
 
   // 6. Optional Crisp Steel Motion-Smear Arc on active slash swings
   const hx = pose.handX + leanX;
@@ -624,7 +759,7 @@ export function drawDetailedSwordGuard(
 
   // 7. Full-Length Tempered Longsword + Front Armored Sword Arm
   drawLongsword(ctx, p, hx, hy, pose.swordAngle, 23);
-  drawSwordArm(ctx, p, -1.5 + leanX, -25.5 + bobY, hx, hy);
+  drawSwordArm(ctx, p, -1.5 + leanX, -25.5 + bobY, hx, hy, officer);
 
   ctx.restore();
 }
@@ -795,91 +930,38 @@ export function drawDetailedChatGuard(
   ctx.translate(Math.round(footX), Math.round(footY));
   if (dir === -1) ctx.scale(-1, 1);
 
-  // 1. Royal blue cloak draped calmly over back
-  drawRoyalCape(ctx, p, 0.08 + Math.sin(time * 1.8) * 0.06, 0, breath);
+  // 1. Royal cape draped calmly over back
+  drawRoyalCape(ctx, p, 0.08 + Math.sin(time * 1.8) * 0.06, 0, breath, officer);
 
-  // 2. Slender Royal Halberd planted firmly at their side (2px oak shaft, NOT thick pillar!)
+  // 2. Slender Medieval Royal Spear planted firmly at their side
   if (withHalberd) {
-    const shaftTopX = -8.5;
-    const shaftTopY = -47 + breath * 0.2;
-    const shaftBotX = -6.5;
-    const shaftBotY = 1;
-
-    // Slender oak polearm shaft (2px wide with 1px dark rim)
-    drawPixelLine(ctx, shaftBotX, shaftBotY, shaftTopX, shaftTopY, 2, p.leatherMid, p.outline, p.leatherHi);
-
-    // Small fluttering royal blue & gold pennant just below the steel halberd head
-    const flutter = Math.sin(time * 4.8 + footX * 0.05) * 1.8;
-    ctx.fillStyle = p.outline;
-    ctx.beginPath();
-    ctx.moveTo(shaftTopX - 1, shaftTopY + 7);
-    ctx.lineTo(shaftTopX - 10, shaftTopY + 9 + flutter);
-    ctx.lineTo(shaftTopX - 8, shaftTopY + 11.5 + flutter * 0.7);
-    ctx.lineTo(shaftTopX - 10, shaftTopY + 14 + flutter);
-    ctx.lineTo(shaftTopX - 1, shaftTopY + 13);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = officer ? p.plumeMid : p.blueHi;
-    ctx.beginPath();
-    ctx.moveTo(shaftTopX - 1.5, shaftTopY + 8);
-    ctx.lineTo(shaftTopX - 8.8, shaftTopY + 9.5 + flutter);
-    ctx.lineTo(shaftTopX - 7, shaftTopY + 11.5 + flutter * 0.7);
-    ctx.lineTo(shaftTopX - 8.8, shaftTopY + 13 + flutter);
-    ctx.lineTo(shaftTopX - 1.5, shaftTopY + 12.2);
-    ctx.closePath();
-    ctx.fill();
-
-    // Brass socket collar
-    pxRect(ctx, shaftTopX - 1.5, shaftTopY + 5, 3.2, 2.2, p.goldHi);
-
-    // Gleaming steel halberd spear tip & crescent axe head
-    ctx.fillStyle = p.outline;
-    ctx.beginPath();
-    ctx.moveTo(shaftTopX, shaftTopY - 6);
-    ctx.lineTo(shaftTopX + 2.5, shaftTopY + 1);
-    ctx.lineTo(shaftTopX + 6.5, shaftTopY + 2.5);
-    ctx.lineTo(shaftTopX + 4.5, shaftTopY + 7.5);
-    ctx.lineTo(shaftTopX - 2.5, shaftTopY + 5);
-    ctx.lineTo(shaftTopX - 2.2, shaftTopY + 1);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = p.bladeMid;
-    ctx.beginPath();
-    ctx.moveTo(shaftTopX, shaftTopY - 4.5);
-    ctx.lineTo(shaftTopX + 1.5, shaftTopY + 1);
-    ctx.lineTo(shaftTopX + 5.2, shaftTopY + 3);
-    ctx.lineTo(shaftTopX + 3.8, shaftTopY + 6.3);
-    ctx.lineTo(shaftTopX - 1.2, shaftTopY + 4.5);
-    ctx.closePath();
-    ctx.fill();
-
-    // Razor highlight along crescent axe edge
-    pxRect(ctx, shaftTopX, shaftTopY - 3.5, 1.2, 5, p.bladeHi);
-    pxRect(ctx, shaftTopX + 3.6, shaftTopY + 3, 1.3, 3.2, p.bladeHi);
+    const flutter = Math.sin(time * 4.8 + footX * 0.05) * 1.6;
+    drawRoyalHalberd(ctx, p, officer, -6.5, 1, -8.5, -47 + breath * 0.2, flutter);
   }
 
   // 3. Relaxed standing legs
-  drawArmoredLegs(ctx, p, 0.14, breath * 0.5);
+  drawArmoredLegs(ctx, p, 0.14, breath * 0.5, officer);
 
   // 4. Torso + Sheathed sword scabbard at hip
-  drawKnightTorso(ctx, p, 0, breath, false);
+  drawKnightTorso(ctx, p, 0, breath, false, officer);
   drawPixelLine(ctx, -4, -14 + breath, -11, -6 + breath, 2.5, p.leatherDark, p.outline);
   pxRect(ctx, -4.5, -16 + breath, 3, 2, p.goldMid);
 
   // 5. Helmet with subtle conversational nod
-  drawKnightHelmet(ctx, p, 0, breath, nod, false);
+  drawKnightHelmet(ctx, p, 0, breath, nod, false, officer);
 
   // 6. Front arm: either resting calmly on sword pommel or gesturing mid-conversation!
   const handX = isSpeaking ? 6.5 + gesture * 2.4 : 4.5;
   const handY = isSpeaking ? -19 - gesture * 3.8 + breath : -16 + breath;
-  drawSwordArm(ctx, p, -1, -25.5 + breath, handX, handY);
+  drawSwordArm(ctx, p, -1, -25.5 + breath, handX, handY, officer);
 
   ctx.restore();
 }
 
-/** Shared slender royal halberd helper (2px oak shaft, fluttering pennant, gleaming steel axe & spear tip) */
+/**
+ * Shared authentic medieval winged royal spear (slender 2px oak shaft, brass ferrule & grip bands,
+ * fluttering swallowtail pennant, gilded winged cross-lugs, and razor-sharp symmetrical leaf-blade spearhead).
+ */
 function drawRoyalHalberd(
   ctx: CanvasRenderingContext2D,
   p: GuardPalette,
@@ -890,6 +972,7 @@ function drawRoyalHalberd(
   topY: number,
   flutter: number
 ): void {
+  // 1. Slender carved oak spear shaft
   drawPixelLine(ctx, botX, botY, topX, topY, 2, p.leatherMid, p.outline, p.leatherHi);
 
   const dx = topX - botX;
@@ -901,17 +984,28 @@ function drawRoyalHalberd(
   const px = uy;
   const py = -ux;
 
-  // Fluttering royal pennant just below the steel head
-  const penBaseX = topX - ux * 7;
-  const penBaseY = topY - uy * 7;
-  const penBotX = topX - ux * 13;
-  const penBotY = topY - uy * 13;
-  const tip1X = penBaseX - px * 9.5 + ux * (flutter * 0.4);
-  const tip1Y = penBaseY - py * 9.5 + flutter;
-  const midX = (penBaseX + penBotX) * 0.5 - px * 7.5;
-  const midY = (penBaseY + penBotY) * 0.5 - py * 7.5 + flutter * 0.65;
-  const tip2X = penBotX - px * 9.5 + ux * (flutter * 0.4);
-  const tip2Y = penBotY - py * 9.5 + flutter;
+  // Brass butt-cap ferrule at foot of spear shaft + subtle golden grip band mid-shaft
+  const angle = Math.atan2(dy, dx) + Math.PI / 2;
+  ctx.save();
+  ctx.translate(botX, botY);
+  ctx.rotate(angle);
+  pxRect(ctx, -1.6, -2.5, 3.2, 2.8, p.outline);
+  pxRect(ctx, -1, -1.9, 2, 1.8, p.goldMid);
+  ctx.restore();
+
+  // 2. Royal swallowtail pennant tied neatly right below the golden spear socket (hangs still indoors when flutter === 0)
+  const penBaseX = topX - ux * 5.2;
+  const penBaseY = topY - uy * 5.2;
+  const penBotX = topX - ux * (officer ? 13.5 : 11.5);
+  const penBotY = topY - uy * (officer ? 13.5 : 11.5);
+  const penReach = officer ? (flutter === 0 ? 9.6 : 11.2) : flutter === 0 ? 8.2 : 9.2;
+  const drapeY = flutter === 0 ? 2.2 : flutter;
+  const tip1X = penBaseX - px * penReach + ux * (flutter * 0.35);
+  const tip1Y = penBaseY - py * penReach + drapeY;
+  const midX = (penBaseX + penBotX) * 0.5 - px * (penReach - 2.4);
+  const midY = (penBaseY + penBotY) * 0.5 - py * (penReach - 2.4) + drapeY * 0.7;
+  const tip2X = penBotX - px * penReach + ux * (flutter * 0.35);
+  const tip2Y = penBotY - py * penReach + drapeY;
 
   ctx.fillStyle = p.outline;
   ctx.beginPath();
@@ -926,44 +1020,100 @@ function drawRoyalHalberd(
   ctx.fillStyle = officer ? p.plumeMid : p.blueHi;
   ctx.beginPath();
   ctx.moveTo(penBaseX - px * 0.6, penBaseY);
-  ctx.lineTo(tip1X + px * 0.8, tip1Y + 0.5);
-  ctx.lineTo(midX + px * 0.8, midY);
-  ctx.lineTo(tip2X + px * 0.8, tip2Y - 0.5);
+  ctx.lineTo(tip1X + px * 0.9, tip1Y + 0.5);
+  ctx.lineTo(midX + px * 0.9, midY);
+  ctx.lineTo(tip2X + px * 0.9, tip2Y - 0.5);
   ctx.lineTo(penBotX - px * 0.6, penBotY);
   ctx.closePath();
   ctx.fill();
 
-  // Steel spearhead + crescent axe head aligned along the halberd shaft angle
-  const angle = Math.atan2(dy, dx) + Math.PI / 2;
+  // Gold officer pennant trim stripe along top edge
+  if (officer) {
+    ctx.strokeStyle = p.goldHi;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(penBaseX - px * 0.8, penBaseY + 0.6);
+    ctx.lineTo(tip1X + px * 1.1, tip1Y + 0.9);
+    ctx.stroke();
+  }
+
+  // 3. Symmetrical Medieval Winged Spearhead aligned cleanly along the shaft axis
   ctx.save();
   ctx.translate(topX, topY);
   ctx.rotate(angle);
 
-  pxRect(ctx, -1.6, 5, 3.2, 2.2, p.goldHi);
+  const bladeTipY = officer ? -14.2 : -12.4;
+  const bladeWidestY = officer ? -3.4 : -2.8;
+  const bladeHalfW = officer ? 3.1 : 2.6;
+  const wingSpan = officer ? 5.2 : 3.9;
 
+  // Turned steel-and-gold socket collar gripping the top of the oak shaft
+  pxRect(ctx, -2.2, 0.5, 4.4, 5.2, p.outline);
+  pxRect(ctx, -1.2, 1.2, 2.4, 3.8, officer ? p.goldMid : p.steelMid);
+  pxRect(ctx, -1.6, 3.8, 3.2, 1.6, p.goldHi);
+
+  // Symmetrical medieval spear wings / cross-lugs beneath the blade
   ctx.fillStyle = p.outline;
   ctx.beginPath();
-  ctx.moveTo(0, -6.5);
-  ctx.lineTo(2.6, 1);
-  ctx.lineTo(6.6, 2.6);
-  ctx.lineTo(4.6, 7.6);
-  ctx.lineTo(-2.5, 5);
-  ctx.lineTo(-2.2, 1);
+  ctx.moveTo(-wingSpan - 0.8, 0.6);
+  ctx.lineTo(-wingSpan + 1.2, -1.4);
+  ctx.lineTo(wingSpan - 1.2, -1.4);
+  ctx.lineTo(wingSpan + 0.8, 0.6);
+  ctx.lineTo(wingSpan - 1.2, 2.2);
+  ctx.lineTo(-wingSpan + 1.2, 2.2);
   ctx.closePath();
   ctx.fill();
 
+  ctx.fillStyle = officer ? p.goldHi : p.goldMid;
+  ctx.beginPath();
+  ctx.moveTo(-wingSpan + 0.3, 0.6);
+  ctx.lineTo(-wingSpan + 1.4, -0.5);
+  ctx.lineTo(wingSpan - 1.4, -0.5);
+  ctx.lineTo(wingSpan - 0.3, 0.6);
+  ctx.lineTo(wingSpan - 1.4, 1.3);
+  ctx.lineTo(-wingSpan + 1.4, 1.3);
+  ctx.closePath();
+  ctx.fill();
+
+  // Symmetrical diamond / leaf-shaped steel spearhead outline
+  ctx.fillStyle = p.outline;
+  ctx.beginPath();
+  ctx.moveTo(0, bladeTipY - 1.4);
+  ctx.lineTo(bladeHalfW + 1.1, bladeWidestY);
+  ctx.lineTo(2.1, 0.8);
+  ctx.lineTo(-2.1, 0.8);
+  ctx.lineTo(-bladeHalfW - 1.1, bladeWidestY);
+  ctx.closePath();
+  ctx.fill();
+
+  // Left sunlit razor bevel of spearhead
+  ctx.fillStyle = p.bladeHi;
+  ctx.beginPath();
+  ctx.moveTo(0, bladeTipY);
+  ctx.lineTo(0, 0);
+  ctx.lineTo(-1.2, 0);
+  ctx.lineTo(-bladeHalfW, bladeWidestY);
+  ctx.closePath();
+  ctx.fill();
+
+  // Right cool-steel bevel of spearhead
   ctx.fillStyle = p.bladeMid;
   ctx.beginPath();
-  ctx.moveTo(0, -5);
-  ctx.lineTo(1.6, 1);
-  ctx.lineTo(5.3, 3);
-  ctx.lineTo(3.9, 6.4);
-  ctx.lineTo(-1.3, 4.5);
+  ctx.moveTo(0, bladeTipY);
+  ctx.lineTo(bladeHalfW, bladeWidestY);
+  ctx.lineTo(1.2, 0);
+  ctx.lineTo(0, 0);
   ctx.closePath();
   ctx.fill();
 
-  pxRect(ctx, 0, -4, 1.2, 5, p.bladeHi);
-  pxRect(ctx, 3.7, 3, 1.3, 3.2, p.bladeHi);
+  // Crisp metallic center ridge / golden officer fuller down the middle of the spear blade
+  ctx.strokeStyle = officer ? p.goldMid : p.bladeDark;
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.moveTo(0, bladeTipY + 2.4);
+  ctx.lineTo(0, -0.4);
+  ctx.stroke();
+
   ctx.restore();
 }
 
@@ -1049,33 +1199,33 @@ export function drawDetailedStairSentinelGuard(
   ctx.translate(Math.round(footX), Math.round(footY));
   if (dir === -1) ctx.scale(-1, 1);
 
-  // 1. Royal blue cape draped cleanly behind armor
-  drawRoyalCape(ctx, p, 0.06 + alert * 0.16 + Math.sin(time * 1.6) * 0.04, leanX, bobY);
+  // 1. Royal cape draped calmly behind armor (no indoor wind sway)
+  drawRoyalCape(ctx, p, 0.04 + alert * 0.14, leanX, bobY, officer);
 
   // 2. Planted ceremonial armored legs (wider brace when halting the hero!)
-  drawArmoredLegs(ctx, p, 0.18 + alert * 0.42, bobY * 0.6);
+  drawArmoredLegs(ctx, p, 0.18 + alert * 0.42, bobY * 0.6, officer);
 
-  // 3. Sculpted Torso, Cuirass, Royal Blue Surcoat & Sheathed Sword
-  drawKnightTorso(ctx, p, leanX, bobY, false);
+  // 3. Sculpted Torso, Cuirass, Royal Surcoat & Sheathed Sword
+  drawKnightTorso(ctx, p, leanX, bobY, false, officer);
   drawPixelLine(ctx, -4 + leanX, -14 + bobY, -10.5 + leanX, -6 + bobY, 2.4, p.leatherDark, p.outline);
-  pxRect(ctx, -4.5 + leanX, -16 + bobY, 3, 2, p.goldMid);
+  pxRect(ctx, -4.5 + leanX, -16 + bobY, 3, 2, officer ? p.goldHi : p.goldMid);
 
   // 4. Crested Bassinet Helmet
-  drawKnightHelmet(ctx, p, leanX, bobY, nod, false);
+  drawKnightHelmet(ctx, p, leanX, bobY, nod, false, officer);
 
-  // 5. Tall Royal Halberd: upright at attention, smoothly angling diagonally across stairs when alert!
-  const flutter = Math.sin(time * 3.9 + footX * 0.04) * 1.4;
+  // 5. Tall Medieval Winged Royal Spear: upright at attention, pennant completely still indoors!
+  const flutter = 0;
   const botX = 7.5 - alert * 10.5 + leanX;
   const botY = 1 - alert * 11;
   const topX = 8.5 + alert * 22 + leanX;
-  const topY = -47 + alert * 17 + breath * 0.2;
+  const topY = -44 + alert * 17 + breath * 0.2;
   drawRoyalHalberd(ctx, p, officer, botX, botY, topX, topY, flutter);
 
-  // 6. Front Armored Arm gripping halberd firmly or gesturing halt while speaking
+  // 6. Front Armored Arm gripping spear firmly or gesturing halt while speaking
   const speakLift = isSpeaking ? (Math.sin(time * 6.2) + 1) * 1.5 : 0;
   const handX = 6.8 + leanX + alert * 3.2;
   const handY = -20.5 + bobY - alert * 2.4 - speakLift * 0.5;
-  drawSwordArm(ctx, p, -1.2 + leanX, -25.5 + bobY, handX, handY);
+  drawSwordArm(ctx, p, -1.2 + leanX, -25.5 + bobY, handX, handY, officer);
 
   ctx.restore();
 }
@@ -1102,7 +1252,8 @@ export function drawDetailedPatrolGuard(
   const p = officer ? OFFICER_GUARD_PALETTE : ROYAL_GUARD_PALETTE;
   const breath = Math.sin(time * 2.4 + footX * 0.02) * 0.4;
   const stepBob = isMoving ? -Math.abs(Math.sin(walkCycle * Math.PI * 2)) * 1.5 : breath;
-  const flutter = Math.sin(time * 4.4 + footX * 0.05) * 1.4;
+  // Indoors — no wind fluttering the spear pennant
+  const flutter = 0;
 
   drawGroundedGuardShadow(ctx, footX, footY, isMoving ? 1.04 : 0.96);
 
@@ -1115,11 +1266,11 @@ export function drawDetailedPatrolGuard(
 
     const capeBillow = isMoving
       ? 0.22 + Math.abs(Math.sin(walkCycle * Math.PI * 2)) * 0.16
-      : 0.06 + Math.sin(time * 1.7) * 0.04;
+      : 0.04;
     const leanX = isMoving ? 0.9 : 0;
 
     // 1. Flowing Royal Cape
-    drawRoyalCape(ctx, p, capeBillow, leanX, stepBob);
+    drawRoyalCape(ctx, p, capeBillow, leanX, stepBob, officer);
 
     // 2. Off-hand Kite Shield (for sword_shield patrol guard)
     if (weapon === 'sword_shield') {
@@ -1130,7 +1281,7 @@ export function drawDetailedPatrolGuard(
     drawWalkingArmoredLegs(ctx, p, walkCycle, isMoving, stepBob);
 
     // 4. Sculpted Torso, Cuirass & Royal Surcoat
-    drawKnightTorso(ctx, p, leanX, stepBob, false);
+    drawKnightTorso(ctx, p, leanX, stepBob, false, officer);
     if (weapon === 'halberd') {
       drawPixelLine(ctx, -4 + leanX, -14 + stepBob, -10.5 + leanX, -6 + stepBob, 2.4, p.leatherDark, p.outline);
       pxRect(ctx, -4.5 + leanX, -16 + stepBob, 3, 2, p.goldMid);
@@ -1138,7 +1289,7 @@ export function drawDetailedPatrolGuard(
 
     // 5. Crested Bassinet Helmet
     const nod = isSpeaking ? Math.sin(time * 6.8) * 0.06 : 0;
-    drawKnightHelmet(ctx, p, leanX, stepBob, nod, false);
+    drawKnightHelmet(ctx, p, leanX, stepBob, nod, false, officer);
 
     // 6. Weapon & Armored Front Arm
     if (weapon === 'halberd') {
@@ -1150,18 +1301,18 @@ export function drawDetailedPatrolGuard(
         5.5 + leanX - sway * 0.4,
         -2 + stepBob,
         9.5 + leanX + sway,
-        -48 + stepBob,
+        -45 + stepBob,
         flutter
       );
       const handX = 6.2 + leanX + sway * 0.25;
       const handY = -19.5 + stepBob - (isSpeaking ? Math.abs(Math.sin(time * 6)) * 2.2 : 0);
-      drawSwordArm(ctx, p, -1.2 + leanX, -25.5 + stepBob, handX, handY);
+      drawSwordArm(ctx, p, -1.2 + leanX, -25.5 + stepBob, handX, handY, officer);
     } else {
       const armSwing = isMoving ? Math.sin(walkCycle * Math.PI * 2) * 2.2 : 0;
       const hx = 4.2 + leanX + armSwing;
       const hy = -17.5 + stepBob - (isSpeaking ? Math.abs(Math.sin(time * 6)) * 2.5 : 0);
       drawLongsword(ctx, p, hx, hy, -1.18 + armSwing * 0.04, 21);
-      drawSwordArm(ctx, p, -1.2 + leanX, -25.5 + stepBob, hx, hy);
+      drawSwordArm(ctx, p, -1.2 + leanX, -25.5 + stepBob, hx, hy, officer);
     }
 
     ctx.restore();
@@ -1305,7 +1456,7 @@ export function drawDetailedPatrolGuard(
 
   // Front weapon
   if (weapon === 'halberd' && !isUp) {
-    drawRoyalHalberd(ctx, p, officer, 8.5, -1 + stepBob, 9.5, -48 + stepBob, flutter);
+    drawRoyalHalberd(ctx, p, officer, 8.5, -1 + stepBob, 9.5, -45 + stepBob, flutter);
   } else if (weapon === 'sword_shield') {
     drawKiteShield(ctx, p, isUp ? -7.5 : -6.5, -18 + stepBob, 0.04);
     if (!isUp) {
@@ -1315,4 +1466,478 @@ export function drawDetailedPatrolGuard(
 
   ctx.restore();
 }
+
+/**
+ * Elite Supreme Commander / Royal Champion stationed directly beside the right side of the King's throne.
+ * Features towering heroic proportions (~1.16x), obsidian-steel & burnished-gold imperial plate armor,
+ * winged gilded pauldrons, crowned great-helm with twin golden temple wings & cascading crimson-gold crest,
+ * ermine-trimmed crimson commander's cape, golden lion tower kite shield, greatsword at hip,
+ * and a towering gilded royal war-lance with fluttering crimson-and-gold standard banner.
+ */
+export interface RoyalChampionOptions {
+  walkCycle?: number;
+  isMoving?: boolean;
+  hideSpear?: boolean;
+  scale?: number;
+}
+
+export function drawRoyalChampionGuard(
+  ctx: CanvasRenderingContext2D,
+  footX: number,
+  footY: number,
+  facing: GuardFacing,
+  isSpeaking: boolean,
+  time: number,
+  options?: RoyalChampionOptions
+): void {
+  const dir = facing === 'right' ? 1 : -1;
+  const isMoving = Boolean(options?.isMoving);
+  const walkCycle = options?.walkCycle ?? 0;
+  const hideSpear = Boolean(options?.hideSpear);
+  const spriteScale = options?.scale ?? 1.14;
+  const stride = isMoving ? Math.sin(walkCycle) : 0;
+  const liftA = isMoving ? Math.max(0, Math.sin(walkCycle)) * 2.4 : 0;
+  const liftB = isMoving ? Math.max(0, -Math.sin(walkCycle)) * 2.4 : 0;
+  const walkBob = isMoving ? -Math.abs(Math.sin(walkCycle)) * 1.4 : 0;
+  const capeSway = isMoving ? 2.4 + Math.sin(walkCycle * 2) * 0.9 : 0;
+  const breath = Math.sin(time * 1.9 + 0.7) * 0.4 + walkBob;
+  const nod = isSpeaking ? Math.sin(time * 6.4) * 0.055 : 0;
+
+  const outline = '#161010';
+  const obsHi = '#fff5dc';
+  const obsMid = '#8c94a8';
+  const obsDark = '#495062';
+  const obsDeep = '#272c38';
+  const goldHi = '#ffec99';
+  const goldMid = '#e4ad34';
+  const goldDark = '#946214';
+  const crimHi = '#f45d66';
+  const crimMid = '#b82030';
+  const crimDark = '#68101c';
+  const royalBlue = '#1c428a';
+  const ermine = '#f5eee0';
+
+  // Broad imposing contact shadow under armored boots
+  drawGroundedGuardShadow(ctx, footX, footY, 1.24 * (spriteScale / 1.14));
+
+  ctx.save();
+  ctx.translate(Math.round(footX), Math.round(footY));
+  ctx.scale(dir * spriteScale, spriteScale);
+
+  // 1. Broad crimson & white-ermine royal commander's cape (drapes calmly indoors; gentle stride trail when walking)
+  ctx.save();
+  const cTopX = -5;
+  const cTopY = -30 + breath;
+  const cTailX = -15.2 - capeSway;
+  const cTailY = -2.5 + breath * 0.4 - capeSway * 0.35;
+
+  ctx.fillStyle = outline;
+  ctx.beginPath();
+  ctx.moveTo(cTopX - 1.5, cTopY - 1);
+  ctx.lineTo(cTopX + 6.5, cTopY);
+  ctx.lineTo(cTopX + 5.5, cTailY + 2);
+  ctx.lineTo(cTailX - 2, cTailY + 1.5);
+  ctx.quadraticCurveTo(cTailX - 1.5, (cTopY + cTailY) * 0.5, cTopX - 1.5, cTopY - 1);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = crimDark;
+  ctx.beginPath();
+  ctx.moveTo(cTopX, cTopY);
+  ctx.lineTo(cTopX + 5.2, cTopY + 1);
+  ctx.lineTo(cTopX + 4.4, cTailY + 0.8);
+  ctx.lineTo(cTailX, cTailY);
+  ctx.quadraticCurveTo(cTailX + 0.8, (cTopY + cTailY) * 0.5, cTopX, cTopY);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = crimMid;
+  ctx.beginPath();
+  ctx.moveTo(cTopX + 0.4, cTopY + 1);
+  ctx.lineTo(cTopX + 3.6, cTopY + 2);
+  ctx.lineTo(cTailX + 6.5, cTailY - 1.2);
+  ctx.lineTo(cTailX + 2, cTailY - 1.5);
+  ctx.closePath();
+  ctx.fill();
+
+  // White ermine fur mantle trim & double gold embroidered hem on cape
+  pxRect(ctx, cTopX - 1.2, cTopY - 0.6, 6.2, 2.8, ermine);
+  pxRect(ctx, cTopX - 0.2, cTopY + 0.5, 1, 1, outline);
+  pxRect(ctx, cTopX + 2.4, cTopY + 0.5, 1, 1, outline);
+  ctx.strokeStyle = goldHi;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(cTailX + 0.4, cTailY - 0.6);
+  ctx.lineTo(cTopX + 4, cTailY + 0.4);
+  ctx.stroke();
+  ctx.restore();
+
+  // 2. Heavy Imperial Plate Legs, Spiked Golden Knee-Cops & Gilded Sabatons
+  const drawChampLeg = (hipX: number, footLocalX: number, footLiftY: number, isFront: boolean) => {
+    const hipY = -14 + breath * 0.5;
+    const footYLocal = -2.5 - footLiftY;
+    const midX = (hipX + footLocalX) * 0.5 + (isFront ? 1.1 : -0.4);
+    const midY = (hipY + footYLocal) * 0.5 - footLiftY * 0.35;
+
+    drawPixelLine(ctx, hipX, hipY, midX, midY, 5, isFront ? obsDark : obsDeep, outline);
+    drawPixelLine(
+      ctx,
+      midX,
+      midY,
+      footLocalX,
+      footYLocal,
+      4.6,
+      isFront ? obsMid : obsDark,
+      outline,
+      isFront ? goldHi : goldMid
+    );
+    // Spiked burnished-gold knee cop
+    pxRect(ctx, midX - 2.4, midY - 2.2, 4.8, 3.8, outline);
+    pxRect(ctx, midX - 1.5, midY - 1.4, 3, 2.2, isFront ? goldHi : goldMid);
+    pxRect(ctx, midX + 0.6, midY - 0.8, 1.8, 1.2, obsHi);
+
+    // Armored imperial steel-and-gold sabaton
+    const bootTopY = -3.8 - footLiftY;
+    pxRect(ctx, footLocalX - 3.4, bootTopY, 7.8, 4.8, outline);
+    pxRect(ctx, footLocalX - 2.4, bootTopY + 1, 5.8, 2.8, isFront ? obsDark : obsDeep);
+    pxRect(ctx, footLocalX - 1.5, bootTopY + 1, 4.6, 1.3, isFront ? goldMid : goldDark);
+    pxRect(ctx, footLocalX + 1.2, bootTopY + 1, 2.2, 1.3, goldHi);
+  };
+  drawChampLeg(-2.4, -5.6 - stride * 5.0, liftA, false);
+  drawChampLeg(2.4, 5.6 + stride * 5.0, liftB, true);
+
+  // 3. Ornate Gilded Greatsword Scabbard slung diagonally at hip (pommel & ruby visible!)
+  drawPixelLine(ctx, -4.5, -14.5 + breath, -13.5, -4.5 + breath, 3, obsDeep, outline, goldMid);
+  pxRect(ctx, -6, -18.2 + breath, 5.5, 2.4, outline);
+  pxRect(ctx, -5, -17.4 + breath, 3.6, 1.2, goldHi);
+  pxRect(ctx, -3.8, -20 + breath, 2.2, 2.2, crimHi);
+
+  // 4. Massive Imperial Lion Cuirass, Crimson-Sapphire Tabard & Layered Gilded Tassets
+  const ty = -31 + breath;
+  // Lower royal battle tabard (deep sapphire core bordered in crimson & gold fringe)
+  pxRect(ctx, -7.4, ty + 14.5, 14.8, 8.2, outline);
+  pxRect(ctx, -6.4, ty + 15.5, 12.8, 6.2, crimDark);
+  pxRect(ctx, -4.2, ty + 15.5, 8.4, 5.8, royalBlue);
+  pxRect(ctx, -6.4, ty + 20.4, 12.8, 1.4, goldHi);
+  pxRect(ctx, -1, ty + 16.5, 2.2, 3.4, goldHi);
+  // Articulated layered steel-and-gold hip tassets flanking the tabard
+  pxRect(ctx, -8.2, ty + 14.2, 4.8, 6, outline);
+  pxRect(ctx, -7.2, ty + 15, 3, 4.2, obsDark);
+  pxRect(ctx, -7.2, ty + 16.8, 3, 1, goldMid);
+  pxRect(ctx, -7.2, ty + 18.4, 3, 1, goldHi);
+  pxRect(ctx, 3.4, ty + 14.2, 4.8, 6, outline);
+  pxRect(ctx, 4.2, ty + 15, 3, 4.2, obsMid);
+  pxRect(ctx, 4.2, ty + 16.8, 3, 1, goldHi);
+  pxRect(ctx, 4.2, ty + 18.4, 3, 1, goldHi);
+
+  // Sculpted obsidian-steel & burnished-gold chest cuirass
+  pxRect(ctx, -8, ty + 0.8, 16, 14.8, outline);
+  pxRect(ctx, -7, ty + 1.8, 14, 12.8, obsDark);
+  pxRect(ctx, -7, ty + 1.8, 3.2, 12, obsDeep);
+  pxRect(ctx, 1, ty + 1.8, 6, 12, obsMid);
+  pxRect(ctx, 3.6, ty + 2.2, 3, 10.5, obsHi);
+  // Gilded V-filigree & imperial gorget collar
+  pxRect(ctx, -4.6, ty - 2.6, 9.2, 5.4, outline);
+  pxRect(ctx, -3.6, ty - 1.6, 7.2, 3.6, obsDark);
+  pxRect(ctx, -3.6, ty + 0.6, 7.2, 1.4, goldHi);
+  pxRect(ctx, -6.8, ty + 1.8, 13.6, 1.6, goldMid);
+  pxRect(ctx, -2, ty + 1.8, 8.2, 1.4, goldHi);
+  // Crimson surcoat inlay & embossed Golden Lion Medallion on chest!
+  pxRect(ctx, -3.2, ty + 4.4, 7.4, 8, crimDark);
+  pxRect(ctx, -2.4, ty + 4.8, 5.8, 7.2, crimMid);
+  pxRect(ctx, -1.6, ty + 5.6, 4.4, 5.2, goldDark);
+  pxRect(ctx, -1, ty + 6, 3.2, 4.2, goldHi);
+  pxRect(ctx, -2.2, ty + 7.2, 5.6, 1.5, goldHi);
+  // Heavy burnished-gold champion belt with crimson gem buckle
+  pxRect(ctx, -7.6, ty + 12.2, 15.2, 3.2, outline);
+  pxRect(ctx, -6.6, ty + 12.8, 13.2, 2, goldMid);
+  pxRect(ctx, -6.6, ty + 12.8, 13.2, 1, goldHi);
+  pxRect(ctx, -1, ty + 12.1, 4.2, 3.2, outline);
+  pxRect(ctx, -0.2, ty + 12.7, 2.6, 2, goldHi);
+  pxRect(ctx, 0.5, ty + 13.2, 1.2, 1, crimHi);
+
+  // 5. Towering Winged Back Pauldron
+  pxRect(ctx, -11.2, ty - 0.6, 7, 8, outline);
+  pxRect(ctx, -10.2, ty + 0.4, 5, 6, obsDark);
+  pxRect(ctx, -10.2, ty + 0.4, 5, 1.5, goldHi);
+  pxRect(ctx, -10.2, ty + 3, 5, 1.2, goldMid);
+  pxRect(ctx, -10.2, ty + 5.2, 5, 1.2, goldHi);
+  // Upward swept golden shoulder wing tip
+  pxRect(ctx, -12, ty - 2.6, 3.4, 3, outline);
+  pxRect(ctx, -11.2, ty - 1.8, 2, 1.8, goldHi);
+
+  // 6. Crowned Imperial Great-Helm with Swept Golden Wings & Cascading Crimson-Gold Plume
+  ctx.save();
+  ctx.translate(0.5, -33 + breath);
+  if (nod !== 0) ctx.rotate(nod);
+
+  // Majestic cascading crimson-and-gold commander's horsehair plume
+  ctx.fillStyle = outline;
+  ctx.beginPath();
+  ctx.moveTo(3.2, -11.5);
+  ctx.quadraticCurveTo(-2.5, -18.5, -9.8, -14.8);
+  ctx.quadraticCurveTo(-14.2, -10.2, -12.6, -1.8);
+  ctx.lineTo(-7.6, -3.2);
+  ctx.quadraticCurveTo(-7.2, -9.4, 2.5, -9.8);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = crimMid;
+  ctx.beginPath();
+  ctx.moveTo(2.2, -11.2);
+  ctx.quadraticCurveTo(-2.8, -17, -8.8, -13.8);
+  ctx.quadraticCurveTo(-12.5, -9.8, -11.2, -3);
+  ctx.lineTo(-8.2, -4);
+  ctx.quadraticCurveTo(-7.2, -10, 2, -10);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = crimHi;
+  ctx.beginPath();
+  ctx.moveTo(1, -11.6);
+  ctx.quadraticCurveTo(-3.2, -15.6, -8.4, -12.8);
+  ctx.lineTo(-7.2, -10.8);
+  ctx.quadraticCurveTo(-3.2, -13.2, 1, -10.4);
+  ctx.closePath();
+  ctx.fill();
+
+  // Golden crest ribbon accent weaving through the plume
+  ctx.strokeStyle = goldHi;
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(-1, -12.6);
+  ctx.quadraticCurveTo(-6.5, -13.2, -9.8, -7.2);
+  ctx.stroke();
+
+  // Heavy obsidian-silver sculpted great-helm
+  pxRect(ctx, -6.5, -9.8, 13.6, 13.2, outline);
+  pxRect(ctx, -5.5, -8.8, 11.6, 11.2, obsMid);
+  pxRect(ctx, -5.5, -8.8, 3.6, 10.6, obsDark);
+  pxRect(ctx, -1, -8.8, 6.2, 3.4, obsHi);
+
+  // 3-Peak Golden Commander's Crown / Circlet fused around the brow of the helm!
+  pxRect(ctx, -5.8, -6.2, 12.2, 2.2, goldMid);
+  pxRect(ctx, -1, -6.2, 6.8, 1.8, goldHi);
+  pxRect(ctx, -4.6, -8.6, 2, 2.6, goldMid);
+  pxRect(ctx, 0.2, -9.4, 2.4, 3.4, goldHi);
+  pxRect(ctx, 4.2, -8.6, 2, 2.6, goldHi);
+  // Crimson jewel at center of helm crown
+  pxRect(ctx, 0.8, -7.2, 1.2, 1.4, crimHi);
+
+  // Swept golden temple wing flanking the side of the helm
+  ctx.fillStyle = outline;
+  ctx.beginPath();
+  ctx.moveTo(-3.2, -5.5);
+  ctx.lineTo(-8.6, -10.2);
+  ctx.lineTo(-7.2, -4.5);
+  ctx.lineTo(-3.2, -2.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = goldHi;
+  ctx.beginPath();
+  ctx.moveTo(-3.4, -5);
+  ctx.lineTo(-7.2, -8.6);
+  ctx.lineTo(-6.4, -5);
+  ctx.lineTo(-3.6, -3.5);
+  ctx.closePath();
+  ctx.fill();
+
+  // Fierce armored visor with subtle warm golden-amber eye gleam inside the dark slit
+  pxRect(ctx, -0.8, -4.2, 8.2, 5.4, outline);
+  pxRect(ctx, 0.2, -3.2, 6.2, 3.4, obsMid);
+  pxRect(ctx, 1.2, -3.2, 4.4, 1.2, obsHi);
+  pxRect(ctx, 0.8, -2, 5, 1.5, outline);
+  pxRect(ctx, 2.8, -1.7, 1.8, 0.9, '#ffd670'); // Heroic amber visor glint
+  pxRect(ctx, 0.2, -0.2, 6, 1, goldHi);
+  // Gilded chin guard
+  pxRect(ctx, -4, 0.8, 9.2, 2.2, obsDark);
+  pxRect(ctx, 0.2, 0.8, 4.8, 1.5, goldMid);
+  ctx.restore();
+
+  // 7. Towering Ornate Royal Greatspear (omitted when marching unarmed during escort/interrogation cutscenes)
+  if (!hideSpear) {
+    const lBotX = 10.2;
+    const lBotY = 1.5;
+    const lTopX = 11.0;
+    const lTopY = -49 + breath * 0.2;
+
+    // Ebony-and-gold banded heavy lance shaft
+    drawPixelLine(ctx, lBotX, lBotY, lTopX, lTopY, 2.4, '#2c1e18', outline, '#6e4c30');
+    // Golden spiral wrap rings along the shaft
+    for (let k = 0; k < 4; k++) {
+      const t = 0.2 + k * 0.18;
+      const rx = lBotX + (lTopX - lBotX) * t;
+      const ry = lBotY + (lTopY - lBotY) * t;
+      pxRect(ctx, rx - 1.4, ry - 0.8, 2.8, 1.4, goldHi);
+    }
+    // Golden spear butt-spike ferrule
+    pxRect(ctx, lBotX - 1.8, lBotY - 2.6, 3.6, 3.4, outline);
+    pxRect(ctx, lBotX - 1, lBotY - 1.8, 2, 2, goldHi);
+
+    // Massive Fluted Silver-and-Gold Royal Greatspear Head with Ornate Sun-Wings
+    ctx.save();
+    ctx.translate(lTopX, lTopY);
+
+    // Gilded socket collar
+    pxRect(ctx, -2.5, 0.5, 5, 5.5, outline);
+    pxRect(ctx, -1.5, 1.2, 3, 4, goldMid);
+    pxRect(ctx, -2, 3.8, 4, 1.6, goldHi);
+
+    // Sweeping gilded imperial sun-wings (cross-lugs)
+    ctx.fillStyle = outline;
+    ctx.beginPath();
+    ctx.moveTo(-7.2, -0.4);
+    ctx.lineTo(-4.8, -3.2);
+    ctx.lineTo(4.8, -3.2);
+    ctx.lineTo(7.2, -0.4);
+    ctx.lineTo(5, 2.4);
+    ctx.lineTo(-5, 2.4);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = goldHi;
+    ctx.beginPath();
+    ctx.moveTo(-5.8, -0.2);
+    ctx.lineTo(-4.2, -2);
+    ctx.lineTo(4.2, -2);
+    ctx.lineTo(5.8, -0.2);
+    ctx.lineTo(4.2, 1.3);
+    ctx.lineTo(-4.2, 1.3);
+    ctx.closePath();
+    ctx.fill();
+
+    // Tall, needle-sharp fluted imperial spearblade (17.5px tall!)
+    ctx.fillStyle = outline;
+    ctx.beginPath();
+    ctx.moveTo(0, -18.5);
+    ctx.lineTo(4.2, -4.6);
+    ctx.lineTo(2.5, 0.8);
+    ctx.lineTo(-2.5, 0.8);
+    ctx.lineTo(-4.2, -4.6);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#fffef6';
+    ctx.beginPath();
+    ctx.moveTo(0, -16.8);
+    ctx.lineTo(0, 0);
+    ctx.lineTo(-1.5, 0);
+    ctx.lineTo(-3.1, -4.6);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#cfd8e6';
+    ctx.beginPath();
+    ctx.moveTo(0, -16.8);
+    ctx.lineTo(3.1, -4.6);
+    ctx.lineTo(1.5, 0);
+    ctx.lineTo(0, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // Golden fuller inlaid down the center of the imperial spearblade + crimson ruby inset at base
+    pxRect(ctx, -0.6, -12.5, 1.2, 11.5, goldMid);
+    pxRect(ctx, -1, -2.8, 2, 2.2, crimHi);
+    ctx.restore();
+  }
+
+  // 8. Front Armored Champion Arm + Massive Winged Gilded Pauldron
+  const shX = -1.6;
+  const shY = -27 + breath;
+  const hX = hideSpear
+    ? isMoving
+      ? 2.2 - stride * 4.4
+      : isSpeaking
+        ? 6.4 + Math.sin(time * 5.2) * 1.4
+        : 3.4
+    : 9.0;
+  const hY = hideSpear
+    ? isMoving
+      ? -13.5 + breath - Math.abs(stride) * 1.2
+      : isSpeaking
+        ? -18.5 + breath - (Math.sin(time * 5.2) + 1) * 1.2
+        : -15.5 + breath
+    : -21 + breath - (isSpeaking ? (Math.sin(time * 6) + 1) * 1.1 : 0);
+  const elX = (shX + hX) * 0.5 - (hideSpear ? 1.8 : 1.2);
+  const elY = (shY + hY) * 0.5 + 2.8;
+
+  drawPixelLine(ctx, shX, shY, elX, elY, 4.4, obsMid, outline, obsHi);
+  drawPixelLine(ctx, elX, elY, hX, hY, 4.2, obsMid, outline, goldHi);
+
+  // Heavy twin-tier gilded lion pauldron on front shoulder
+  pxRect(ctx, shX - 5.2, shY - 4.5, 9.6, 8.8, outline);
+  pxRect(ctx, shX - 4.2, shY - 3.5, 7.6, 6.8, obsDark);
+  pxRect(ctx, shX - 3.4, shY - 3.2, 6, 2.4, obsMid);
+  pxRect(ctx, shX - 2, shY - 3.2, 4, 1.2, obsHi);
+  // Swept golden wing crest + twin gilded lames on front pauldron
+  pxRect(ctx, shX - 5.4, shY - 5.6, 3.8, 2.8, outline);
+  pxRect(ctx, shX - 4.6, shY - 4.8, 2.4, 1.6, goldHi);
+  pxRect(ctx, shX - 4.2, shY - 0.6, 7.6, 1.3, goldMid);
+  pxRect(ctx, shX - 4.2, shY + 1.8, 7.6, 1.5, goldHi);
+  pxRect(ctx, shX - 1.2, shY - 1.4, 2.6, 2.2, crimHi);
+
+  // Gilded gauntlet
+  pxRect(ctx, hX - 2.5, hY - 2.5, 5, 5, outline);
+  pxRect(ctx, hX - 1.5, hY - 1.5, 3, 3, goldHi);
+
+  // 9. Ornate Imperial Tower Kite Shield emblazoned with the Golden Lion braced at his side!
+  ctx.save();
+  ctx.translate(-6.2 + stride * 0.8, -16.5 + breath);
+  ctx.rotate(0.08 + stride * 0.04);
+
+  // Shield dark outline
+  ctx.fillStyle = outline;
+  ctx.beginPath();
+  ctx.moveTo(-6, -10.2);
+  ctx.lineTo(6, -10.2);
+  ctx.lineTo(6.6, 1.5);
+  ctx.lineTo(0, 12.2);
+  ctx.lineTo(-6.6, 1.5);
+  ctx.closePath();
+  ctx.fill();
+
+  // Heavy burnished-gold outer rim
+  ctx.fillStyle = goldMid;
+  ctx.beginPath();
+  ctx.moveTo(-4.8, -9);
+  ctx.lineTo(4.8, -9);
+  ctx.lineTo(5.3, 1);
+  ctx.lineTo(0, 10.6);
+  ctx.lineTo(-5.3, 1);
+  ctx.closePath();
+  ctx.fill();
+
+  // Bright gold upper bevel
+  pxRect(ctx, -4.5, -8.8, 9, 1.4, goldHi);
+
+  // Deep royal sapphire & crimson quartered shield field
+  ctx.fillStyle = royalBlue;
+  ctx.beginPath();
+  ctx.moveTo(-3.4, -7.4);
+  ctx.lineTo(3.4, -7.4);
+  ctx.lineTo(3.8, 0.6);
+  ctx.lineTo(0, 8.4);
+  ctx.lineTo(-3.8, 0.6);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = crimMid;
+  ctx.beginPath();
+  ctx.moveTo(0, -7.4);
+  ctx.lineTo(3.4, -7.4);
+  ctx.lineTo(3.8, 0.6);
+  ctx.lineTo(0, 0.6);
+  ctx.closePath();
+  ctx.fill();
+
+  // Gleaming embossed Golden Royal Lion / Crown emblem at center of Tower Shield
+  pxRect(ctx, -1.6, -5.2, 3.2, 8.8, goldDark);
+  pxRect(ctx, -1, -4.6, 2.2, 7.6, goldHi);
+  pxRect(ctx, -2.8, -2, 5.6, 1.8, goldHi);
+  pxRect(ctx, -2.2, -5.8, 4.4, 1.2, goldHi);
+  ctx.restore();
+
+  ctx.restore();
+}
+
 

@@ -33,6 +33,7 @@ export type ZoneId =
   | 'castle_hall'
   | 'castle_mausoleum'
   | 'castle_west_corridor'
+  | 'castle_throne_room'
   | HouseInteriorId;
 
 export type KeySpotId =
@@ -176,6 +177,10 @@ export interface Interactable {
     | 'mausoleum_exit'
     | 'west_corridor_door'
     | 'west_corridor_exit'
+    | 'throne_king'
+    | 'throne_champion'
+    | 'throne_guard'
+    | 'throne_room_exit'
     | 'tape_player_pickup';
   /** Optional world coordinates for the floating interaction button so it never obstructs NPC faces */
   cueX?: number;
@@ -185,7 +190,7 @@ export interface Interactable {
 }
 
 export interface SecondaryInteractTarget {
-  id: 'tv_power' | 'desk_lamp';
+  id: 'tv_power' | 'desk_lamp' | 'royal_gate_toggle';
   triggerX: number;
   triggerY: number;
   radius: number;
@@ -276,6 +281,123 @@ export interface PlazaArrivalCutsceneState {
   riseDustTriggered: boolean;
 }
 
+export type WestStreetCapturePhase =
+  | 'none'
+  | 'ambush_enter'
+  | 'line_1'
+  | 'line_2'
+  | 'line_3'
+  | 'seize'
+  | 'drag'
+  | 'fade_black'
+  | 'dungeon_fade_in';
+
+export type CaptureKnightRole = 'captain' | 'young' | 'soldier';
+
+export type CaptureKnightPose =
+  | 'march'
+  | 'stand'
+  | 'speak'
+  | 'command'
+  | 'lunge'
+  | 'grab_north'
+  | 'grab_south'
+  | 'escort_rear';
+
+export interface CaptureKnightActor {
+  id: string;
+  role: CaptureKnightRole;
+  x: number;
+  y: number;
+  startX: number;
+  startY: number;
+  targetX: number;
+  targetY: number;
+  facing: 'left' | 'right';
+  walkCycle: number;
+  isMoving: boolean;
+  pose: CaptureKnightPose;
+}
+
+export interface CaptureDustPuff {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  age: number;
+  maxAge: number;
+  size: number;
+}
+
+export interface WestStreetCaptureCutsceneState {
+  active: boolean;
+  phase: WestStreetCapturePhase;
+  phaseTimer: number;
+  totalTimer: number;
+  fadeAlpha: number;
+  interceptX: number;
+  interceptY: number;
+  knights: CaptureKnightActor[];
+  shockTimer: number;
+  playerSeized: boolean;
+  playerDragged: boolean;
+  strugglePhase: number;
+  stepAccum: number;
+  dustTimer: number;
+  dustPuffs: CaptureDustPuff[];
+  lineAudioDone: boolean;
+  linePostDelay: number;
+  dungeonSwapped: boolean;
+  cellSlamPlayed: boolean;
+}
+
+export type DungeonCaptainPhase =
+  | 'none'
+  | 'cell_intro_wait'
+  | 'captain_descend'
+  | 'interrogation'
+  | 'captain_leave'
+  | 'timelapse'
+  | 'captain_return'
+  | 'unlock_cell'
+  | 'escort_mausoleum'
+  | 'escort_hall'
+  | 'escort_west_corridor'
+  | 'escort_throne_room';
+
+export type InterrogationBranch = 'cautious' | 'rude' | null;
+
+export type PlayerCellPose = 'standing' | 'pacing' | 'slumping' | 'sitting';
+
+export interface DungeonCaptainCutsceneState {
+  active: boolean;
+  phase: DungeonCaptainPhase;
+  phaseTimer: number;
+  branch: InterrogationBranch;
+  dialogueStep: number;
+  lineAudioDone: boolean;
+  lineDuration: number;
+  awaitingChoice: boolean;
+  captainVisible: boolean;
+  captainZone: ZoneId;
+  captainX: number;
+  captainY: number;
+  captainFacing: 'left' | 'right';
+  captainWalkCycle: number;
+  captainIsMoving: boolean;
+  captainIsSpeaking: boolean;
+  captainHideSpear: boolean;
+  playerCellPose: PlayerCellPose;
+  playerPoseTimer: number;
+  timelapseText: string | null;
+  timelapseAlpha: number;
+  timelapseHourIndex: number;
+  timelapseTotalHours: number;
+  fadeAlpha: number;
+  stepAccum: number;
+  escortSubPhase: number;
+}
+
 export type PlazaExitSide = 'west' | 'east' | 'north' | 'south';
 
 export type PlazaExitDestination =
@@ -287,6 +409,7 @@ export type PlazaExitDestination =
   | 'castle_hall'
   | 'castle_mausoleum'
   | 'castle_west_corridor'
+  | 'castle_throne_room'
   | 'plaza'
   | 'preview_east';
 
@@ -452,13 +575,28 @@ export interface LevelProgress {
   npcSpeechAnchor?: Vec2 | null;
   secretRoomCode: string;
   scribeSecretCompleted: boolean;
+  westStreetCaptureCompleted: boolean;
+  dungeonCaptainCutsceneCompleted: boolean;
+  interrogationBranch: InterrogationBranch;
 }
 
 export type ProtagonistEmotion = 'neutral' | 'annoyed' | 'worried' | 'angry';
 
+export interface DialogueChoiceOption {
+  id: string;
+  label: string;
+  tone?: 'cautious' | 'calm' | 'rude' | 'neutral';
+}
+
 export interface DialogueState {
   active: boolean;
-  speakerId: 'npc_watcher' | 'shop_books' | 'protagonist';
+  speakerId:
+    | 'npc_watcher'
+    | 'shop_books'
+    | 'protagonist'
+    | 'knight_captain'
+    | 'knight_young'
+    | 'royal_commander';
   speakerName: string;
   clipIndex: number;
   totalClips: number;
@@ -466,6 +604,16 @@ export interface DialogueState {
   isSpeaking: boolean;
   protagonistReaction: string;
   protagonistEmotion?: ProtagonistEmotion;
+  /** When true, hide the listening protagonist portrait on the right for solo commanding speeches */
+  hideProtagonist?: boolean;
+  /** When true, cutscene controls progression automatically and hides interactive dialogue buttons */
+  autoControlled?: boolean;
+  /** Exact clip duration in seconds for accurate typewriter pacing */
+  durationSec?: number;
+  /** Keeps the left-side conversation partner visible (listening, mouth closed) while protagonist speaks on the right */
+  partnerSpeakerId?: 'royal_commander';
+  /** Selectable player choices displayed cleanly at the top of the dialogue box */
+  choices?: DialogueChoiceOption[];
 }
 
 export type TvLightSurgePhase = 'none' | 'flickering' | 'blackout' | 'recovering';
@@ -570,6 +718,10 @@ export interface GameSaveData {
     visitedShops?: string[];
     secretRoomCode?: string;
     scribeSecretCompleted?: boolean;
+    westStreetCaptureCompleted?: boolean;
+    mausoleumPlayerImprisoned?: boolean;
+    dungeonCaptainCutsceneCompleted?: boolean;
+    interrogationBranch?: InterrogationBranch;
   };
   hands: (InventoryItem | null)[];
   bag: (InventoryItem | null)[];

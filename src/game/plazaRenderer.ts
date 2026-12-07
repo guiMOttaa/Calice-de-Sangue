@@ -37,6 +37,7 @@ import {
 } from './houseRenderer';
 import { getPlazaVendorSprites, VendorFacing } from './plazaSprites';
 import {
+  DungeonCaptainCutsceneState,
   GATE_FLASH_IN_DURATION,
   GATE_FLASH_OUT_DURATION,
   HouseDoorTransitionState,
@@ -50,7 +51,14 @@ import {
   PlazaShopId,
   PlayerState,
   PropEntity,
+  WestStreetCaptureCutsceneState,
 } from './types';
+import {
+  drawAmbushShockCue,
+  drawCaptureDustPuffs,
+  drawCaptureKnight,
+  drawDraggedProtagonist,
+} from './westStreetCaptureRenderer';
 
 export interface PlazaRenderDeps {
   drawPixelPlayer: (
@@ -95,6 +103,8 @@ export interface PlazaRenderParams {
   plazaArrival?: PlazaArrivalCutsceneState;
   plazaExit?: PlazaExitTransitionState;
   houseTransition?: HouseDoorTransitionState;
+  westStreetCapture?: WestStreetCaptureCutsceneState;
+  dungeonCaptain?: DungeonCaptainCutsceneState;
   keyBindings: KeyBindings;
   deps: PlazaRenderDeps;
 }
@@ -1724,6 +1734,7 @@ export function renderWestStreetScene(params: PlazaRenderParams): void {
     nearestInteractable,
     plazaExit,
     houseTransition,
+    westStreetCapture,
     keyBindings,
     deps,
   } = params;
@@ -1814,7 +1825,7 @@ export function renderWestStreetScene(params: PlazaRenderParams): void {
   // 2b. Exact Arched Street House Doors (subtle highlight + inward swinging door leaves + warm firelight)
   drawStreetHouseDoorsLayer(ctx, 'west_street', streetImg, houseTransition, nearestInteractable, time);
 
-  // 3. Grounded Daylight Shadow + Live Player Sprite
+  // 3. Grounded Daylight Shadow + Y-Sorted Live Player & Cutscene Knights
   const steppingIntoHouse =
     houseTransition?.active &&
     houseTransition.streetZone === 'west_street' &&
@@ -1824,14 +1835,49 @@ export function renderWestStreetScene(params: PlazaRenderParams): void {
       ? Math.max(0.18, 1 - Math.max(0, (houseTransition.timer - 0.48) / 0.24) * 0.82)
       : 1;
 
-  ctx.save();
-  ctx.globalAlpha = doorStepAlpha;
-  ctx.fillStyle = 'rgba(16, 13, 10, 0.42)';
-  ctx.beginPath();
-  ctx.ellipse(player.x, player.y + 10, 11, 5.2, 0, 0, Math.PI * 2);
-  ctx.fill();
-  deps.drawPixelPlayer(ctx, player, time, undefined, progress.activeHandItemId);
-  ctx.restore();
+  const captureActive = Boolean(westStreetCapture?.active);
+  if (captureActive && westStreetCapture) {
+    drawCaptureDustPuffs(ctx, westStreetCapture.dustPuffs);
+
+    type CaptureDrawEntry =
+      | { kind: 'player'; sortY: number }
+      | { kind: 'knight'; sortY: number; knight: (typeof westStreetCapture.knights)[number] };
+
+    const entries: CaptureDrawEntry[] = [{ kind: 'player', sortY: player.y + 8 }];
+    for (const k of westStreetCapture.knights) {
+      entries.push({ kind: 'knight', sortY: k.y + 8, knight: k });
+    }
+    entries.sort((a, b) => a.sortY - b.sortY);
+
+    for (const entry of entries) {
+      if (entry.kind === 'knight') {
+        drawCaptureKnight(ctx, entry.knight, time);
+      } else if (westStreetCapture.playerSeized || westStreetCapture.playerDragged) {
+        drawDraggedProtagonist(ctx, player, westStreetCapture.strugglePhase);
+      } else {
+        ctx.save();
+        ctx.fillStyle = 'rgba(16, 13, 10, 0.42)';
+        ctx.beginPath();
+        ctx.ellipse(player.x, player.y + 10, 11, 5.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        deps.drawPixelPlayer(ctx, player, time, undefined, progress.activeHandItemId);
+        ctx.restore();
+      }
+    }
+
+    if (westStreetCapture.shockTimer > 0) {
+      drawAmbushShockCue(ctx, player.x, player.y, westStreetCapture.shockTimer);
+    }
+  } else {
+    ctx.save();
+    ctx.globalAlpha = doorStepAlpha;
+    ctx.fillStyle = 'rgba(16, 13, 10, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(player.x, player.y + 10, 11, 5.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    deps.drawPixelPlayer(ctx, player, time, undefined, progress.activeHandItemId);
+    ctx.restore();
+  }
 
   // 3b. Curved Stone Archway Overhead Lintel masking protagonist cleanly as they enter/exit the door
   drawStreetDoorOverheadArch(ctx, 'west_street', streetImg, houseTransition);
@@ -1889,7 +1935,7 @@ export function renderWestStreetScene(params: PlazaRenderParams): void {
   ctx.restore();
 
   // 6. World-space Interact Cue (House Doors)
-  if (nearestInteractable && !plazaExit?.active && !houseTransition?.active) {
+  if (nearestInteractable && !plazaExit?.active && !houseTransition?.active && !captureActive) {
     deps.drawInteractCue(ctx, nearestInteractable, null, time, keyBindings);
   }
 

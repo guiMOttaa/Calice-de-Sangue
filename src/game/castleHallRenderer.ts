@@ -10,6 +10,7 @@ import {
 import {
   drawDetailedPatrolGuard,
   drawDetailedStairSentinelGuard,
+  drawRoyalChampionGuard,
 } from './courtyardSprites';
 import { PlazaRenderParams } from './plazaRenderer';
 
@@ -560,7 +561,30 @@ export function renderCastleHallScene(
     }
   }
 
-  // 2d. Protagonist with grounded warm indoor stone shadow
+  // 2d. Royal Commander escorting Lucas across the Grand Hall during the dungeon escort cutscene
+  const captain = params.dungeonCaptain;
+  if (captain?.active && captain.captainVisible && captain.captainZone === 'castle_hall') {
+    items.push({
+      sortY: captain.captainY,
+      draw: () =>
+        drawRoyalChampionGuard(
+          ctx,
+          captain.captainX,
+          captain.captainY,
+          captain.captainFacing,
+          captain.captainIsSpeaking,
+          time,
+          {
+            walkCycle: captain.captainWalkCycle,
+            isMoving: captain.captainIsMoving,
+            hideSpear: captain.captainHideSpear,
+            scale: 1.06,
+          }
+        ),
+    });
+  }
+
+  // 2e. Protagonist with grounded warm indoor stone shadow
   items.push({
     sortY: player.y + 8,
     draw: () => {

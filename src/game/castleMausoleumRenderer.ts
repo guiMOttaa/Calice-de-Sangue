@@ -14,7 +14,9 @@ import {
   MausoleumPrisonerState,
   isPlayerOnMausoleumStairs,
 } from './castleMausoleumData';
+import { drawRoyalChampionGuard } from './courtyardSprites';
 import { PlazaRenderParams } from './plazaRenderer';
+import { DungeonCaptainCutsceneState } from './types';
 
 const S = CASTLE_MAUSOLEUM_ART_SCALE;
 const sc = (v: number): number => v * S;
@@ -603,8 +605,99 @@ function drawAnimatedPlayerCellGate(
   ctx.restore();
 }
 
+/**
+ * Draws Lucas seated/slumped exhausted on the cold stone floor inside Cell #3
+ * during the dungeon timelapse while waiting for the Royal Commander to return.
+ */
+function drawTiredSittingPlayer(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  pose: 'slumping' | 'sitting',
+  poseTimer: number,
+  time: number
+): void {
+  const slumpProgress = pose === 'sitting' ? 1 : Math.min(1, poseTimer / 0.75);
+  const breath = Math.sin(time * 1.45) * 0.45;
+  const headDroop = pose === 'sitting' ? 0.6 + Math.max(0, Math.sin(time * 0.7)) * 1.1 : 0;
+  const cx = Math.round(x);
+  const floorY = Math.round(y + 10);
+
+  ctx.save();
+  // Ground shadow under seated body
+  ctx.fillStyle = 'rgba(8, 6, 12, 0.56)';
+  ctx.beginPath();
+  ctx.ellipse(cx, floorY, 10.5, 4.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const p = 1.28;
+  const px = (gx: number, gy: number, gw: number, gh: number, color: string) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(
+      Math.round(cx + gx * p),
+      Math.round(floorY + gy * p),
+      Math.ceil(gw * p),
+      Math.ceil(gh * p)
+    );
+  };
+
+  // Smooth drop height while slumping down onto the floor
+  const dropOffset = (1 - slumpProgress) * -6;
+
+  // Seated bent legs & worn boots drawn up on the cold stone floor
+  px(-6.5, -5.5 + dropOffset * 0.3, 13, 5.5, '#121015');
+  px(-5.5, -4.5 + dropOffset * 0.3, 4.5, 3.8, '#232631'); // Left bent knee
+  px(1.2, -4.5 + dropOffset * 0.3, 4.5, 3.8, '#2b2f3d'); // Right bent knee
+  px(-6.2, -1.8 + dropOffset * 0.2, 4.2, 2.2, '#171314'); // Left boot
+  px(2.4, -1.8 + dropOffset * 0.2, 4.2, 2.2, '#171314'); // Right boot
+
+  // Slouched charcoal investigator coat + slate lapels + beige shirt
+  const torsoY = -14.5 + dropOffset + breath * 0.6;
+  px(-6.2, torsoY, 12.4, 10.2, '#100d12');
+  px(-5.2, torsoY + 1, 10.4, 8.4, '#2d272c');
+  px(-2.4, torsoY + 1, 4.8, 7.8, '#4c5667'); // Slate lapels
+  px(-1.2, torsoY + 1.2, 2.4, 7.2, '#cbbba0'); // Shirt center
+
+  // Arms draped wearily over raised knees
+  px(-6.4, torsoY + 3.2, 2.8, 5.4, '#252025');
+  px(3.6, torsoY + 3.2, 2.8, 5.4, '#252025');
+  px(-5.2, torsoY + 7.2, 2.6, 2.0, '#c89774'); // Tired resting hands
+  px(2.6, torsoY + 7.2, 2.6, 2.0, '#c89774');
+
+  // Bowed head with messy dark hair & weary downcast expression
+  const headY = torsoY - 8.6 + headDroop;
+  px(-4.8, headY, 9.6, 9.2, '#100d12');
+  px(-3.8, headY + 1.2, 7.6, 7.2, '#d5a480');
+  px(-3.8, headY + 5.6, 7.6, 2.8, '#b58462');
+  // Tousled dark hair crown
+  px(-5.2, headY - 1.2, 10.4, 4.2, '#1f1a1d');
+  px(-4.2, headY - 1.8, 8.2, 2.2, '#2d262b');
+  px(-5.0, headY + 1.6, 1.8, 3.8, '#1f1a1d');
+  px(3.2, headY + 1.6, 1.8, 3.8, '#1f1a1d');
+  // Tired half-closed eyes looking down at the stone floor
+  px(-2.4, headY + 4.4, 1.7, 1.0, '#191316');
+  px(0.9, headY + 4.4, 1.7, 1.0, '#191316');
+
+  ctx.restore();
+}
+
 function drawMausoleumPlayerWithShadow(params: PlazaRenderParams): void {
-  const { ctx, player, progress, time, deps } = params;
+  const { ctx, player, progress, time, deps, dungeonCaptain } = params;
+  if (
+    dungeonCaptain?.active &&
+    (dungeonCaptain.playerCellPose === 'slumping' || dungeonCaptain.playerCellPose === 'sitting')
+  ) {
+    drawTiredSittingPlayer(
+      ctx,
+      player.x,
+      player.y,
+      dungeonCaptain.playerCellPose,
+      dungeonCaptain.playerPoseTimer,
+      time
+    );
+    return;
+  }
+
   const lx = player.x - CASTLE_MAUSOLEUM_MAP_X;
   const ly = player.y - CASTLE_MAUSOLEUM_MAP_Y;
   const onStairs = isPlayerOnMausoleumStairs(lx, ly);
@@ -652,6 +745,50 @@ function drawMausoleumPlayerWithShadow(params: PlazaRenderParams): void {
       deps.drawPixelPlayer(ctx, player, time, undefined, progress.activeHandItemId);
     }
   }
+}
+
+function drawMausoleumCaptain(
+  ctx: CanvasRenderingContext2D,
+  captain: DungeonCaptainCutsceneState,
+  time: number
+): void {
+  const cx = captain.captainX;
+  const cy = captain.captainY;
+  const lx = cx - CASTLE_MAUSOLEUM_MAP_X;
+  const ly = cy - CASTLE_MAUSOLEUM_MAP_Y;
+  const onStairs = isPlayerOnMausoleumStairs(lx, ly);
+  const onSlope = onStairs && lx > MAUSOLEUM_STAIR_TOP_X - 3;
+
+  ctx.save();
+  // Smooth shadowed emergence from the top staircase archway
+  if (onStairs && lx < 30) {
+    const dimAlpha = Math.max(0, Math.min(0.85, (30 - lx) / 20));
+    ctx.globalAlpha = Math.max(0.08, 1 - dimAlpha * 0.85);
+  }
+  if (onSlope && captain.captainIsMoving) {
+    const climbing = captain.captainFacing === 'left';
+    const stepWave = Math.abs(Math.sin(captain.captainWalkCycle * 0.85));
+    const liftY = climbing ? -stepWave * 2.2 : -stepWave * 1.4;
+    const leanRad = climbing ? -0.055 : 0.032;
+    ctx.translate(cx, cy + liftY);
+    ctx.rotate(leanRad);
+    ctx.translate(-cx, -cy);
+  }
+  drawRoyalChampionGuard(
+    ctx,
+    cx,
+    cy,
+    captain.captainFacing,
+    captain.captainIsSpeaking,
+    time,
+    {
+      walkCycle: captain.captainWalkCycle,
+      isMoving: captain.captainIsMoving,
+      hideSpear: captain.captainHideSpear,
+      scale: 0.96,
+    }
+  );
+  ctx.restore();
 }
 
 function drawTorchAtmosphere(
@@ -912,15 +1049,34 @@ export function renderCastleMausoleumScene(
     );
   }
 
-  // 4. Y-sorted protagonist & swinging protagonist cell gate
+  // 4. Y-sorted protagonist, swinging protagonist cell gate, and Royal Commander (during dungeon cutscene)
+  const captainInMausoleum = Boolean(
+    params.dungeonCaptain?.active &&
+      params.dungeonCaptain.captainVisible &&
+      params.dungeonCaptain.captainZone === 'castle_mausoleum'
+  );
+
   if (playerInsideCell) {
     drawMausoleumPlayerWithShadow(params);
     drawAnimatedPlayerCellGate(ctx, ox, oy, MAUSOLEUM_PLAYER_CELL, doorOpenAmount);
+    if (captainInMausoleum && params.dungeonCaptain) {
+      drawMausoleumCaptain(ctx, params.dungeonCaptain, time);
+    }
   } else {
     if (doorOpenAmount > 0.01) {
       drawAnimatedPlayerCellGate(ctx, ox, oy, MAUSOLEUM_PLAYER_CELL, doorOpenAmount);
     }
-    drawMausoleumPlayerWithShadow(params);
+    if (captainInMausoleum && params.dungeonCaptain) {
+      if (params.dungeonCaptain.captainY < player.y + 10) {
+        drawMausoleumCaptain(ctx, params.dungeonCaptain, time);
+        drawMausoleumPlayerWithShadow(params);
+      } else {
+        drawMausoleumPlayerWithShadow(params);
+        drawMausoleumCaptain(ctx, params.dungeonCaptain, time);
+      }
+    } else {
+      drawMausoleumPlayerWithShadow(params);
+    }
   }
 
   // 5. Flickering torchlight glows, rising embers, and puddle reflections
