@@ -4,6 +4,8 @@ import {
   BLACKSMITH_PURCHASE_CLIPS,
   DUNGEON_CAPTAIN_CLIPS,
   DungeonDialogueClipKey,
+  KING_DIALOGUE_CLIPS,
+  KING_DIALOGUE_SEQUENCE,
   KNIGHT_CAPTURE_CLIPS,
   NPC_VOICE_CLIPS,
   SCRIBE_GREETING_CLIP,
@@ -560,8 +562,13 @@ export class GameEngine {
       tvOn: false,
       tvMode: 'off',
       tvNewsCompleted: false,
+      tvStaticTurnOffCount: 0,
       tvLightSurgePhase: 'none',
       tvLightSurgeTimer: 0,
+      secretWallOpen: false,
+      secretWallOpenAmount: 0,
+      secretHeadstoneBroken: false,
+      secretHeadstoneBreakTimer: 0,
       deskLampOn: true,
       gateTriggered: false,
       gateTransitionTimer: 0,
@@ -855,6 +862,10 @@ export class GameEngine {
         doorOpenAmount: this.progress.doorOpenAmount,
         tvOn: false,
         tvNewsCompleted: this.progress.tvNewsCompleted,
+        tvStaticTurnOffCount: this.progress.tvStaticTurnOffCount,
+        secretWallOpen: this.progress.secretWallOpen,
+        secretWallOpenAmount: this.progress.secretWallOpenAmount,
+        secretHeadstoneBroken: this.progress.secretHeadstoneBroken,
         deskLampOn: this.progress.deskLampOn,
         currentZone: this.progress.currentZone,
         inspectedIds: Array.from(this.progress.inspectedIds),
@@ -978,8 +989,14 @@ export class GameEngine {
       tvOn: false,
       tvMode: 'off',
       tvNewsCompleted: Boolean(save.progress.tvNewsCompleted),
+      tvStaticTurnOffCount: save.progress.tvStaticTurnOffCount ?? 0,
       tvLightSurgePhase: 'none',
       tvLightSurgeTimer: 0,
+      secretWallOpen: Boolean(save.progress.secretWallOpen),
+      secretWallOpenAmount:
+        save.progress.secretWallOpenAmount ?? (save.progress.secretWallOpen ? 1 : 0),
+      secretHeadstoneBroken: Boolean(save.progress.secretHeadstoneBroken),
+      secretHeadstoneBreakTimer: save.progress.secretHeadstoneBroken ? 2 : 0,
       deskLampOn: save.progress.deskLampOn ?? true,
       gateTriggered: false,
       gateTransitionTimer: 0,
@@ -1417,6 +1434,25 @@ export class GameEngine {
         continue;
       }
       if (item.id === 'study_tape_player' && this.progress.hasTapePlayer) {
+        continue;
+      }
+      if (
+        item.id === 'secret_headstone_interact' &&
+        (!this.progress.secretWallOpen || this.progress.secretHeadstoneBroken)
+      ) {
+        continue;
+      }
+      if (
+        item.id === 'secret_tape_pickup' &&
+        (!this.progress.secretWallOpen || !this.progress.secretHeadstoneBroken)
+      ) {
+        continue;
+      }
+      if (
+        item.kind === 'tape_pickup' &&
+        item.tapeId &&
+        this.progress.collectedTapes.includes(item.tapeId)
+      ) {
         continue;
       }
       const box = item.hitBox;
@@ -3939,6 +3975,52 @@ export class GameEngine {
     });
   }
 
+  private startThroneKingLine(stepIndex: number): void {
+    const dc = this.dungeonCaptain;
+    const key = KING_DIALOGUE_SEQUENCE[stepIndex];
+    if (!key) {
+      this.closeDialogue();
+      this.finishDungeonCaptainAtThroneRoom();
+      return;
+    }
+
+    const clip = KING_DIALOGUE_CLIPS[key];
+    dc.escortSubPhase = 2;
+    dc.phaseTimer = 0;
+    dc.dialogueStep = stepIndex;
+    dc.lineAudioDone = false;
+    dc.lineDuration = clip.duration;
+    dc.captainIsSpeaking = false;
+
+    this.dialogue = {
+      active: true,
+      speakerId: clip.speakerId,
+      speakerName: clip.speakerName,
+      clipIndex: stepIndex,
+      totalClips: KING_DIALOGUE_SEQUENCE.length,
+      text: clip.text,
+      isSpeaking: true,
+      protagonistReaction: '',
+      autoControlled: true,
+      hideProtagonist: false,
+      partnerSpeakerId: clip.speakerId === 'protagonist' ? 'king' : undefined,
+      durationSec: clip.duration,
+      choices: undefined,
+    };
+    this.callbacks.onDialogueChange({ ...this.dialogue });
+
+    void soundEngine.playMerchantVoice(clip.url, clip.duration, () => {
+      if (
+        this.dungeonCaptain.active &&
+        this.dungeonCaptain.phase === 'escort_throne_room' &&
+        this.dungeonCaptain.escortSubPhase === 2 &&
+        this.dungeonCaptain.dialogueStep === stepIndex
+      ) {
+        this.dungeonCaptain.lineAudioDone = true;
+      }
+    });
+  }
+
   public selectDialogueChoice(choiceId: string): void {
     const dc = this.dungeonCaptain;
     if (!dc.active || dc.phase !== 'interrogation' || !dc.awaitingChoice) return;
@@ -4339,11 +4421,6 @@ export class GameEngine {
         dc.phase = 'unlock_cell';
         dc.phaseTimer = 0;
         dc.escortSubPhase = 0;
-        this.pushSubtitle(
-          'O Rei quer falar com você agora. Levante-se e venha comigo.',
-          2.6,
-          'Comandante da Guarda Real'
-        );
       }
       return;
     }
@@ -4393,6 +4470,62 @@ export class GameEngine {
           this.player.isMoving = false;
           this.player.facingX = -1;
           this.player.facingY = 0;
+
+          const clip = DUNGEON_CAPTAIN_CLIPS.captain_summon;
+          dc.escortSubPhase = 3;
+          dc.phaseTimer = 0;
+          dc.lineAudioDone = false;
+          dc.lineDuration = clip.duration;
+          dc.captainIsMoving = false;
+          dc.captainFacing = 'right';
+          dc.captainIsSpeaking = true;
+
+          this.dialogue = {
+            active: true,
+            speakerId: clip.speakerId,
+            speakerName: clip.speakerName,
+            clipIndex: 0,
+            totalClips: 1,
+            text: clip.text,
+            isSpeaking: true,
+            protagonistReaction: '',
+            autoControlled: true,
+            hideProtagonist: true,
+            durationSec: clip.duration,
+            choices: undefined,
+          };
+          this.callbacks.onDialogueChange({ ...this.dialogue });
+
+          void soundEngine.playMerchantVoice(clip.url, clip.duration, () => {
+            if (
+              this.dungeonCaptain.active &&
+              this.dungeonCaptain.phase === 'unlock_cell' &&
+              this.dungeonCaptain.escortSubPhase === 3
+            ) {
+              this.dungeonCaptain.lineAudioDone = true;
+            }
+          });
+        }
+        return;
+      }
+
+      if (dc.escortSubPhase === 3) {
+        this.player.isMoving = false;
+        this.player.facingX = -1;
+        this.player.facingY = 0;
+        dc.captainIsMoving = false;
+        dc.captainFacing = 'right';
+        dc.captainIsSpeaking = true;
+
+        const camTargetX = (dc.captainX + this.player.x) * 0.5;
+        const camLerp = 1 - Math.exp(-4.5 * dt);
+        this.cameraX += (camTargetX - this.cameraX) * camLerp;
+        this.cameraY += (oy + 198 - this.cameraY) * camLerp;
+        this.clampCastleMausoleumCamera();
+
+        if (dc.lineAudioDone || dc.phaseTimer >= dc.lineDuration + 0.35) {
+          this.closeDialogue();
+          dc.captainIsSpeaking = false;
           dc.phase = 'escort_mausoleum';
           dc.phaseTimer = 0;
           dc.escortSubPhase = 0;
@@ -4732,9 +4865,20 @@ export class GameEngine {
         if (dc.escortSubPhase === 0) {
           dc.escortSubPhase = 1;
           dc.phaseTimer = 0;
-        } else if (dc.phaseTimer >= 0.65) {
-          // Cutscene ends cleanly with Lucas standing face-to-face before the enthroned King!
-          this.finishDungeonCaptainAtThroneRoom();
+        } else if (dc.escortSubPhase === 1 && dc.phaseTimer >= 0.65) {
+          // Kick off the King's opening voiced dialogue sequence
+          this.startThroneKingLine(0);
+        } else if (
+          dc.escortSubPhase === 2 &&
+          (dc.lineAudioDone || dc.phaseTimer >= dc.lineDuration + 0.35)
+        ) {
+          const nextStep = dc.dialogueStep + 1;
+          if (nextStep < KING_DIALOGUE_SEQUENCE.length) {
+            this.startThroneKingLine(nextStep);
+          } else {
+            this.closeDialogue();
+            this.finishDungeonCaptainAtThroneRoom();
+          }
         }
       }
     }
@@ -5624,10 +5768,14 @@ export class GameEngine {
     for (const w of this.level.walls) {
       rects.push({ x: w.x, y: w.y, w: w.w, h: w.h });
     }
+    if (!this.progress.secretWallOpen || this.progress.secretWallOpenAmount < 0.72) {
+      rects.push({ x: 372, y: 12, w: 38, h: 48 });
+    }
     for (const p of this.level.props) {
       if (!p.solid) continue;
       if (p.id === 'study_door' && this.progress.doorOpen) continue;
       if (p.id === 'npc_watcher' && !this.progress.doorUnlocked) continue;
+      if (p.id === 'secret_headstone' && this.progress.secretHeadstoneBroken) continue;
       rects.push(p.collider ?? { x: p.x, y: p.y, w: p.w, h: p.h });
     }
     return rects;
@@ -5865,6 +6013,25 @@ export class GameEngine {
       if (item.id === 'study_tape_player' && this.progress.hasTapePlayer) {
         continue;
       }
+      if (
+        item.id === 'secret_headstone_interact' &&
+        (!this.progress.secretWallOpen || this.progress.secretHeadstoneBroken)
+      ) {
+        continue;
+      }
+      if (
+        item.id === 'secret_tape_pickup' &&
+        (!this.progress.secretWallOpen || !this.progress.secretHeadstoneBroken)
+      ) {
+        continue;
+      }
+      if (
+        item.kind === 'tape_pickup' &&
+        item.tapeId &&
+        this.progress.collectedTapes.includes(item.tapeId)
+      ) {
+        continue;
+      }
       const dist = Math.hypot(this.player.x - item.x, this.player.y - item.y);
       if (dist <= item.radius && dist < bestDist) {
         best = item;
@@ -5964,6 +6131,20 @@ export class GameEngine {
   }
 
   private updateTvState(dt: number): void {
+    // Animate secret sliding wall opening & headstone fracture particles
+    if (this.progress.secretWallOpen && this.progress.secretWallOpenAmount < 1) {
+      this.progress.secretWallOpenAmount = Math.min(
+        1,
+        this.progress.secretWallOpenAmount + dt / 1.85
+      );
+    }
+    if (this.progress.secretHeadstoneBroken && this.progress.secretHeadstoneBreakTimer < 2) {
+      this.progress.secretHeadstoneBreakTimer = Math.min(
+        2,
+        this.progress.secretHeadstoneBreakTimer + dt
+      );
+    }
+
     if (this.progress.tvLightSurgePhase === 'blackout') {
       this.progress.tvLightSurgeTimer += dt;
       if (this.progress.tvLightSurgeTimer >= TV_BLACKOUT_DURATION) {
@@ -6024,6 +6205,17 @@ export class GameEngine {
     }
   }
 
+  private openSecretStudyWall(): void {
+    if (this.progress.secretWallOpen) return;
+    this.progress.secretWallOpen = true;
+    this.progress.secretWallOpenAmount = 0;
+    soundEngine.playSecretWallSlide();
+    this.shakeTimer = 1.65;
+    this.shakeIntensity = 3.2;
+    this.pushSubtitle('Um rangido pesado ecoa entre as estantes ao norte...', 4.2);
+    this.emitHudSnapshot();
+  }
+
   private finishTvNewsBroadcast(): void {
     if (!this.progress.tvOn || this.progress.tvMode !== 'news') return;
     this.progress.tvOn = false;
@@ -6040,6 +6232,7 @@ export class GameEngine {
   }
 
   private turnOffTv(clearSubtitle = false): void {
+    const wasStatic = this.progress.tvOn && this.progress.tvMode === 'static';
     this.progress.tvOn = false;
     this.progress.tvMode = 'off';
     if (this.progress.tvLightSurgePhase === 'flickering') {
@@ -6053,6 +6246,18 @@ export class GameEngine {
     if (clearSubtitle) {
       this.callbacks.onSubtitle(null);
     }
+
+    if (wasStatic && this.progress.tvNewsCompleted && !this.progress.secretWallOpen) {
+      this.progress.tvStaticTurnOffCount += 1;
+      if (this.progress.tvStaticTurnOffCount >= 4) {
+        this.openSecretStudyWall();
+        return;
+      } else if (this.progress.tvStaticTurnOffCount >= 2) {
+        this.shakeTimer = 0.16;
+        this.shakeIntensity = 1.1;
+      }
+    }
+
     this.emitHudSnapshot();
   }
 
@@ -6322,10 +6527,10 @@ export class GameEngine {
   }
 
   /**
-   * Collects a story cassette tape by ID, persists it permanently, and opens the foreground
-   * Tape Player animation auto-playing the discovered recording.
+   * Collects a story cassette tape by ID and persists it permanently.
+   * By default it does NOT auto-open the Tape Player — the player selects and plays it manually.
    */
-  public collectTape(tapeId: string): boolean {
+  public collectTape(tapeId: string, options?: { autoOpen?: boolean }): boolean {
     const def = getTapeDefinition(tapeId);
     if (!def) return false;
     if (!this.progress.collectedTapes.includes(tapeId)) {
@@ -6333,10 +6538,12 @@ export class GameEngine {
     }
     soundEngine.playKeyPickup();
     this.emitHudSnapshot();
-    if (this.progress.hasTapePlayer) {
+    if (options?.autoOpen && this.progress.hasTapePlayer) {
       this.openTapePlayer(tapeId, true);
+    } else if (this.progress.hasTapePlayer) {
+      this.pushSubtitle(`Fita "${def.title}" coletada. Abra o Tocador de Fita para ouvi-la.`, 4.0);
     } else {
-      this.pushSubtitle(`Fita "${def.title}" guardada.`, 3.4);
+      this.pushSubtitle(`Fita "${def.title}" guardada. Você precisa do Tocador de Fita para ouvi-la.`, 4.0);
     }
     return true;
   }
@@ -6484,7 +6691,12 @@ export class GameEngine {
   }
 
   private interactWith(item: Interactable): void {
-    if (item.id === 'desk_drawer' || item.id === 'desk_drawer_left' || item.id === 'study_tape_player') {
+    if (
+      item.id === 'desk_drawer' ||
+      item.id === 'desk_drawer_left' ||
+      item.id === 'study_tape_player' ||
+      item.kind === 'tape_pickup'
+    ) {
       this.player.interactKind = 'drawer';
       this.player.interactDuration = 0.65;
     } else if (item.id === 'examine_corner_books' || item.id === 'study_backpack') {
@@ -6513,6 +6725,29 @@ export class GameEngine {
       case 'tape_player_pickup': {
         if (!this.progress.hasTapePlayer) {
           this.awardTapePlayer();
+        }
+        break;
+      }
+
+      case 'tape_pickup': {
+        if (item.tapeId && !this.progress.collectedTapes.includes(item.tapeId)) {
+          this.collectTape(item.tapeId);
+        }
+        break;
+      }
+
+      case 'secret_headstone': {
+        if (!this.progress.secretHeadstoneBroken) {
+          this.progress.secretHeadstoneBroken = true;
+          this.progress.secretHeadstoneBreakTimer = 0.001;
+          soundEngine.playHeadstoneCrack();
+          this.shakeTimer = 0.36;
+          this.shakeIntensity = 4.2;
+          this.pushSubtitle(
+            'A lápide racha ao meio... algo escuro está preso entre as pedras.',
+            3.8
+          );
+          this.emitHudSnapshot();
         }
         break;
       }
@@ -7291,6 +7526,9 @@ export class GameEngine {
 
   private render(): void {
     const rect = this.canvas.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) {
+      return;
+    }
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const targetW = Math.max(1, Math.floor(rect.width * dpr));
     const targetH = Math.max(1, Math.floor(rect.height * dpr));
@@ -7362,6 +7600,9 @@ export class GameEngine {
       const wallSegments: Segment[] = [...this.level.wallSightSegments];
       if (!this.progress.doorOpen && this.progress.doorOpenAmount < 0.2) {
         wallSegments.push(this.level.doorSightSegment);
+      }
+      if (!this.progress.secretWallOpen || this.progress.secretWallOpenAmount < 0.12) {
+        wallSegments.push(this.level.secretWallSightSegment);
       }
       const allSegments: Segment[] = [...wallSegments, ...this.level.propSightSegments];
 

@@ -43,6 +43,77 @@ function formatClock(seconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+const GLITCH_TOKENS = [
+  'ERRO_0x00',
+  'N@O_OUÇ4',
+  'F1T#_%?X',
+  '█R▓O_01',
+  'S3M_N0M3',
+  'C4RR10N?',
+  '0xDEAD??',
+  '#ERR//04',
+  'V0CÊ_N@O',
+  'L█M▓R4?',
+];
+
+const GLITCH_CODES = ['ERR#0?', '0x00', 'F#??', '##█#', '!ER0', '???'];
+
+function useGlitchText(enabled: boolean, fallback: string, pool: string[], intervalMs = 110): string {
+  const [idx, setIdx] = useState(0);
+  const [jitter, setJitter] = useState(0);
+
+  useEffect(() => {
+    if (!enabled) return;
+    const id = window.setInterval(() => {
+      setIdx(Math.floor(Math.random() * pool.length));
+      setJitter(Math.random());
+    }, intervalMs);
+    return () => window.clearInterval(id);
+  }, [enabled, pool.length, intervalMs]);
+
+  if (!enabled) return fallback;
+  const raw = pool[idx % pool.length] ?? fallback;
+  if (jitter > 0.72) {
+    return raw.replace(/[A-Z0-9]/, '█');
+  }
+  return raw;
+}
+
+function GlitchTapeText({
+  text,
+  pool = GLITCH_TOKENS,
+  className = '',
+}: {
+  text: string;
+  pool?: string[];
+  className?: string;
+}) {
+  const corrupted = useGlitchText(true, text, pool, 95);
+  const [offset, setOffset] = useState(0);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setOffset(Math.random() > 0.65 ? (Math.random() - 0.5) * 2.4 : 0);
+    }, 85);
+    return () => window.clearInterval(id);
+  }, []);
+
+  return (
+    <span
+      className={`inline-block font-mono tracking-[0.06em] ${className}`}
+      style={{
+        transform: offset ? `translateX(${offset.toFixed(1)}px)` : undefined,
+        textShadow:
+          Math.abs(offset) > 0.4
+            ? '1px 0 rgba(210, 56, 62, 0.72), -1px 0 rgba(160, 178, 210, 0.58)'
+            : '0 0 6px rgba(200, 200, 210, 0.35)',
+      }}
+    >
+      {corrupted}
+    </span>
+  );
+}
+
 function MiniCassetteGlyph({ tape }: { tape: CassetteTapeDef | null }) {
   if (!tape) {
     return (
@@ -130,11 +201,11 @@ export function TapePlayerOverlay({
     if (initialTapeId && tapes.some((t) => t.id === initialTapeId)) {
       return initialTapeId;
     }
-    return tapes[0]?.id ?? null;
+    return null;
   });
 
   const activeTape: CassetteTapeDef | null = useMemo(
-    () => tapes.find((t) => t.id === loadedTapeId) ?? tapes[0] ?? null,
+    () => (loadedTapeId ? tapes.find((t) => t.id === loadedTapeId) ?? null : null),
     [tapes, loadedTapeId]
   );
 
@@ -147,6 +218,7 @@ export function TapePlayerOverlay({
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
   const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const pendingPlayRef = useRef<boolean>(false);
   const noticeTimerRef = useRef<number | null>(null);
   const listScrollRef = useRef<HTMLDivElement | null>(null);
   const slotButtonRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -221,6 +293,19 @@ export function TapePlayerOverlay({
       el.preload = 'auto';
       el.volume = Math.max(0, Math.min(1, speechVolume * deckVolume));
       audioElRef.current = el;
+    }
+
+    if (pendingPlayRef.current && activeTape) {
+      pendingPlayRef.current = false;
+      soundEngine.playTapeButtonClick('play');
+      soundEngine.startTapeMotorHum(false);
+      onTapeListened?.(activeTape.id);
+      setElapsedSec(0);
+      setTransport('playing');
+      if (audioElRef.current) {
+        audioElRef.current.currentTime = 0;
+        void audioElRef.current.play().catch(() => {});
+      }
     }
   }, [activeTape?.id, activeTape?.audioUrl]);
 
@@ -342,7 +427,11 @@ export function TapePlayerOverlay({
   const startPlaybackForActiveTape = useCallback(() => {
     if (!activeTape) {
       soundEngine.playTapeButtonClick('play');
-      flashNotice('Compartimento vazio — encontre uma fita pelo mapa.');
+      flashNotice(
+        tapes.length > 0
+          ? 'Selecione uma fita em "Fitas Salvas".'
+          : 'Compartimento vazio — encontre uma fita pelo mapa.'
+      );
       return;
     }
 
@@ -360,12 +449,16 @@ export function TapePlayerOverlay({
       void audioElRef.current.play().catch(() => {});
     }
     setTransport('playing');
-  }, [activeTape, elapsedSec, onTapeListened, flashNotice]);
+  }, [activeTape, tapes.length, elapsedSec, onTapeListened, flashNotice]);
 
   const handlePlay = useCallback(() => {
     if (!activeTape) {
       soundEngine.playTapeButtonClick('play');
-      flashNotice('Compartimento vazio — encontre uma fita pelo mapa.');
+      flashNotice(
+        tapes.length > 0
+          ? 'Selecione uma fita em "Fitas Salvas".'
+          : 'Compartimento vazio — encontre uma fita pelo mapa.'
+      );
       return;
     }
 
@@ -466,20 +559,22 @@ export function TapePlayerOverlay({
       flashNotice('Este espaço ainda está vazio.');
       return;
     }
-    setLoadedTapeId(slotTape.id);
     setActiveTab('player');
-    onTapeListened?.(slotTape.id);
-    window.setTimeout(() => {
+    if (activeTape?.id === slotTape.id) {
       soundEngine.playTapeButtonClick('play');
       soundEngine.startTapeMotorHum(false);
+      onTapeListened?.(slotTape.id);
       setElapsedSec(0);
       setTransport('playing');
       if (audioElRef.current) {
         audioElRef.current.currentTime = 0;
         void audioElRef.current.play().catch(() => {});
       }
-    }, 60);
-  }, [archiveSlots, selectedSlotIndex, onTapeListened, flashNotice]);
+      return;
+    }
+    pendingPlayRef.current = true;
+    setLoadedTapeId(slotTape.id);
+  }, [archiveSlots, selectedSlotIndex, activeTape?.id, onTapeListened, flashNotice]);
 
   const handleClose = useCallback(() => {
     soundEngine.playTapeButtonClick('stop');
@@ -647,20 +742,40 @@ export function TapePlayerOverlay({
     if (!activeTape || transport !== 'playing' || activeTape.transcript.length === 0) {
       return null;
     }
-    let current = null;
-    for (const line of activeTape.transcript) {
-      if (elapsedSec >= line.at) {
-        current = line;
-      } else {
+    for (let i = 0; i < activeTape.transcript.length; i++) {
+      const line = activeTape.transcript[i];
+      if (elapsedSec < line.at) {
         break;
       }
+      if (line.end !== undefined) {
+        if (elapsedSec <= line.end) {
+          return line;
+        }
+      } else {
+        const nextLine = activeTape.transcript[i + 1];
+        if (!nextLine || elapsedSec < nextLine.at) {
+          return line;
+        }
+      }
     }
-    return current;
+    return null;
   }, [activeTape, transport, elapsedSec]);
 
   const knobRotation = -115 + deckVolume * 230;
   const slotStepDeg = 360 / slotCount;
   const wheelRotationDeg = -selectedSlotIndex * slotStepDeg;
+  const activeGlitchTitle = useGlitchText(
+    Boolean(activeTape?.glitchTitle),
+    activeTape?.title ?? '',
+    GLITCH_TOKENS,
+    95
+  );
+  const activeGlitchCode = useGlitchText(
+    Boolean(activeTape?.glitchTitle),
+    activeTape?.code ?? '',
+    GLITCH_CODES,
+    130
+  );
 
   return (
     <motion.div
@@ -864,22 +979,22 @@ export function TapePlayerOverlay({
                       <text
                         x="62"
                         y="27"
-                        fill="#1e1c18"
+                        fill={activeTape.glitchTitle ? '#d8d2d2' : '#1e1c18'}
                         fontSize="7.2"
                         fontWeight="700"
                         fontFamily="monospace"
                         letterSpacing="0.8"
                       >
-                        {activeTape.code}
+                        {activeTape.glitchTitle ? activeGlitchCode : activeTape.code}
                       </text>
                       <text
                         x="62"
                         y="35.5"
-                        fill="#353129"
+                        fill={activeTape.glitchTitle ? '#b8a8aa' : '#353129'}
                         fontSize="6.5"
-                        fontFamily="serif"
+                        fontFamily={activeTape.glitchTitle ? 'monospace' : 'serif'}
                       >
-                        {activeTape.title.slice(0, 24)}
+                        {(activeTape.glitchTitle ? activeGlitchTitle : activeTape.title).slice(0, 24)}
                       </text>
 
                       <rect
@@ -1215,10 +1330,19 @@ export function TapePlayerOverlay({
               <p className="text-xs text-[#e7cf9e]">{statusNotice}</p>
             ) : activeTape ? (
               <p className="font-mono text-[11px] text-[#b4bac6] tabular-nums">
-                {activeTape.title} · {formatClock(elapsedSec)} / {formatClock(activeTape.durationSec)}
+                {activeTape.glitchTitle ? (
+                  <GlitchTapeText text={activeTape.title} className="text-[#cfc9c9]" />
+                ) : (
+                  activeTape.title
+                )}{' '}
+                · {formatClock(elapsedSec)} / {formatClock(activeTape.durationSec)}
               </p>
             ) : (
-              <p className="text-xs text-[#9ca4b5]">Tocador de Fita Portátil</p>
+              <p className="text-xs text-[#9ca4b5]">
+                {tapes.length > 0
+                  ? 'Selecione uma fita em "Fitas Salvas"'
+                  : 'Tocador de Fita Portátil'}
+              </p>
             )}
           </div>
         </motion.div>
@@ -1359,7 +1483,11 @@ export function TapePlayerOverlay({
                             style={{ backgroundColor: highlightedSlotTape.accentColor }}
                           />
                           <span className="line-clamp-2 text-[10px] leading-tight font-medium text-[#f2e8d4]">
-                            {highlightedSlotTape.title}
+                            {highlightedSlotTape.glitchTitle ? (
+                              <GlitchTapeText text={highlightedSlotTape.title} />
+                            ) : (
+                              highlightedSlotTape.title
+                            )}
                           </span>
                           <span className="mt-0.5 text-[9px] text-[#96a0b2]">
                             {highlightedSlotTape.characterName}
@@ -1457,7 +1585,15 @@ export function TapePlayerOverlay({
                             <MiniCassetteGlyph tape={slotTape} />
                             <div className="min-w-0">
                               <p className="truncate text-xs font-medium">
-                                {slotTape ? slotTape.title : 'Espaço disponível'}
+                                {slotTape ? (
+                                  slotTape.glitchTitle ? (
+                                    <GlitchTapeText text={slotTape.title} />
+                                  ) : (
+                                    slotTape.title
+                                  )
+                                ) : (
+                                  'Espaço disponível'
+                                )}
                               </p>
                               <p className="mt-0.5 truncate text-[11px] text-[#8f98aa]">
                                 {slotTape
@@ -1468,7 +1604,17 @@ export function TapePlayerOverlay({
                           </div>
 
                           <span className="shrink-0 font-mono text-[10px] text-[#c8a564]">
-                            {isLoaded ? 'Inserida' : slotTape ? slotTape.code : '—'}
+                            {isLoaded ? (
+                              'Inserida'
+                            ) : slotTape ? (
+                              slotTape.glitchTitle ? (
+                                <GlitchTapeText text={slotTape.code} pool={GLITCH_CODES} />
+                              ) : (
+                                slotTape.code
+                              )
+                            ) : (
+                              '—'
+                            )}
                           </span>
                         </button>
                       );
@@ -1477,9 +1623,23 @@ export function TapePlayerOverlay({
 
                   {/* Clean helper footer explaining permanence */}
                   <div className="mt-3 border-t border-white/10 pt-2.5 text-[11px] leading-relaxed text-[#8d96a8]">
-                    {highlightedSlotTape
-                      ? `Selecionada: ${highlightedSlotTape.title} (${highlightedSlotTape.characterName}). Clique em "Ouvir Fita" para reproduzir novamente.`
-                      : 'Quando você coletar e ouvir uma fita pela primeira vez, ela ficará registrada permanentemente neste disco interno para ouvir de novo quando quiser.'}
+                    {highlightedSlotTape ? (
+                      <>
+                        Selecionada:{' '}
+                        {highlightedSlotTape.glitchTitle ? (
+                          <GlitchTapeText
+                            text={highlightedSlotTape.title}
+                            className="text-[#d4ced0]"
+                          />
+                        ) : (
+                          highlightedSlotTape.title
+                        )}{' '}
+                        ({highlightedSlotTape.characterName}). Clique em &quot;Ouvir Fita&quot; para
+                        reproduzir novamente.
+                      </>
+                    ) : (
+                      'Quando você coletar e ouvir uma fita pela primeira vez, ela ficará registrada permanentemente neste disco interno para ouvir de novo quando quiser.'
+                    )}
                   </div>
                 </div>
               </div>
@@ -1488,28 +1648,45 @@ export function TapePlayerOverlay({
         </AnimatePresence>
       </div>
 
-      {/* Pure Borderless Floating Subtitles while a tape is playing (zero box, zero border) */}
+      {/* Standardized Borderless Cassette-Tape Subtitles (no box, no border, distinct italic serif edge style) */}
       <AnimatePresence mode="wait">
-        {activeTranscriptLine && (
+        {activeTranscriptLine && activeTab === 'player' && (
           <motion.div
             key={`${activeTape?.id ?? 'tape'}-${activeTranscriptLine.at}`}
-            initial={{ opacity: 0, y: 4 }}
+            initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -3 }}
-            transition={{ duration: 0.22, ease: 'easeOut' }}
-            className={`pointer-events-none fixed inset-x-0 z-30 flex justify-center px-6 ${
-              showControlHints ? 'bottom-20 sm:bottom-24' : 'bottom-8'
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.24, ease: 'easeOut' }}
+            className={`pointer-events-none fixed inset-x-0 z-30 flex justify-center px-6 sm:px-10 ${
+              showControlHints
+                ? 'bottom-[max(8.5rem,20vh)]'
+                : 'bottom-[max(4.5rem,14vh)]'
             }`}
           >
             <p
-              className={`max-w-3xl text-center font-serif tracking-[0.03em] text-[#f7f4ec] ${tapeSubtitleSizeClass}`}
+              className={`max-w-3xl text-center font-narrator italic font-medium tracking-[0.025em] text-[#f7f2e8] ${tapeSubtitleSizeClass}`}
               style={{
+                WebkitTextStroke: '0.45px rgba(8, 4, 6, 0.88)',
+                paintOrder: 'stroke fill',
                 textShadow:
-                  '0 2px 12px rgba(0, 0, 0, 0.96), 0 0 4px rgba(0, 0, 0, 0.94), 0 1px 2px rgba(0, 0, 0, 0.98)',
+                  '0 0 2px rgba(0, 0, 0, 0.98), -1px -1px 0 rgba(0, 0, 0, 0.88), 1px -1px 0 rgba(0, 0, 0, 0.88), -1px 1px 0 rgba(0, 0, 0, 0.88), 1px 1px 0 rgba(0, 0, 0, 0.88), 0 4px 18px rgba(0, 0, 0, 0.92), 0 0 28px rgba(24, 6, 10, 0.72)',
               }}
             >
-              {activeTranscriptLine.speaker ? `${activeTranscriptLine.speaker}: ` : ''}
-              {activeTranscriptLine.text}
+              {activeTranscriptLine.speaker && (
+                <span
+                  className={`mr-2 not-italic font-display text-[0.68em] tracking-[0.16em] uppercase ${
+                    activeTranscriptLine.speaker === 'Carrion'
+                      ? 'text-[#f0c068]'
+                      : 'text-[#e59d9e]'
+                  }`}
+                  style={{
+                    WebkitTextStroke: '0.3px rgba(8, 4, 6, 0.92)',
+                  }}
+                >
+                  {activeTranscriptLine.speaker}
+                </span>
+              )}
+              <span>{activeTranscriptLine.text}</span>
             </p>
           </motion.div>
         )}

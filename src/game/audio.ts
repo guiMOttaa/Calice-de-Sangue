@@ -177,7 +177,8 @@ export type DungeonDialogueClipKey =
   | 'captain_castle_name'
   | 'lucas_story'
   | 'lucas_doubt'
-  | 'captain_interrupt';
+  | 'captain_interrupt'
+  | 'captain_summon';
 
 export interface DungeonDialogueClip {
   key: DungeonDialogueClipKey;
@@ -261,7 +262,39 @@ export const DUNGEON_CAPTAIN_CLIPS: Record<DungeonDialogueClipKey, DungeonDialog
     speakerName: 'Comandante da Guarda Real',
     text: 'Espere aqui, garoto. Vou falar com o rei. Daqui a pouco eu volto para conversar com você.',
   },
+  captain_summon: {
+    key: 'captain_summon',
+    url: '/assets/aistudio/ElevenLabs_2026-12-29T02_17_07_Victor_-_Deep__Malevolent_and_Ancient_pvc_s84_sim75_v4_d4f8b231.mp3',
+    duration: 5.88,
+    speakerId: 'royal_commander',
+    speakerName: 'Comandante da Guarda Real',
+    text: 'Forasteiro, venha comigo. Sua Majestade ordenou sua presença.',
+  },
 };
+
+export type KingDialogueClipKey = 'king_intro_1';
+
+export interface KingDialogueClip {
+  key: KingDialogueClipKey;
+  url: string;
+  duration: number;
+  speakerId: 'king' | 'protagonist';
+  speakerName: string;
+  text: string;
+}
+
+export const KING_DIALOGUE_CLIPS: Record<KingDialogueClipKey, KingDialogueClip> = {
+  king_intro_1: {
+    key: 'king_intro_1',
+    url: '/assets/aistudio/fala_do_rei_1_70209894.mp3',
+    duration: 8.52,
+    speakerId: 'king',
+    speakerName: 'Rei de Whitmore',
+    text: 'Então é você o forasteiro de quem meu capitão tanto falou. Diga-me, jovem: o que o trouxe às terras de Whitmore?',
+  },
+};
+
+export const KING_DIALOGUE_SEQUENCE: KingDialogueClipKey[] = ['king_intro_1'];
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
@@ -2674,7 +2707,11 @@ class SoundEngine {
 
   public prefetchDungeonCaptainVoices(): void {
     if (typeof fetch === 'undefined') return;
-    for (const clip of Object.values(DUNGEON_CAPTAIN_CLIPS)) {
+    const allClips = [
+      ...Object.values(DUNGEON_CAPTAIN_CLIPS),
+      ...Object.values(KING_DIALOGUE_CLIPS),
+    ];
+    for (const clip of allClips) {
       if (!this.merchantRawBytes.has(clip.url)) {
         const p = fetch(clip.url)
           .then((res) => (res.ok ? res.arrayBuffer() : null))
@@ -3154,6 +3191,126 @@ class SoundEngine {
         }
       }
     }, 120);
+  }
+
+  public playSecretWallSlide(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const duration = 1.85;
+
+    // Deep low-pass grinding rumble (heavy wood & masonry sliding apart)
+    const bufferSize = Math.floor(ctx.sampleRate * duration);
+    const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = noiseBuffer.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < bufferSize; i++) {
+      const white = Math.random() * 2 - 1;
+      last = (last + 0.08 * white) / 1.08;
+      data[i] = last * 2.2;
+    }
+
+    const noise = ctx.createBufferSource();
+    noise.buffer = noiseBuffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(115, now);
+    filter.frequency.linearRampToValueAtTime(210, now + 0.45);
+    filter.frequency.exponentialRampToValueAtTime(75, now + duration);
+
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.setValueAtTime(0.001, now);
+    noiseGain.gain.linearRampToValueAtTime(0.28, now + 0.14);
+    noiseGain.gain.setValueAtTime(0.22, now + 1.25);
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    noise.connect(filter);
+    filter.connect(noiseGain);
+    noiseGain.connect(this.getOutputDestination(ctx));
+    noise.start(now);
+    noise.stop(now + duration);
+
+    // Sub-bass resonant stone drag
+    const sub = ctx.createOscillator();
+    const subGain = ctx.createGain();
+    sub.type = 'triangle';
+    sub.frequency.setValueAtTime(52, now);
+    sub.frequency.linearRampToValueAtTime(42, now + duration);
+    subGain.gain.setValueAtTime(0.001, now);
+    subGain.gain.linearRampToValueAtTime(0.16, now + 0.18);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    sub.connect(subGain);
+    subGain.connect(this.getOutputDestination(ctx));
+    sub.start(now);
+    sub.stop(now + duration);
+
+    // End latch thud
+    const thud = ctx.createOscillator();
+    const thudGain = ctx.createGain();
+    thud.type = 'sine';
+    thud.frequency.setValueAtTime(78, now + duration - 0.16);
+    thud.frequency.exponentialRampToValueAtTime(28, now + duration + 0.08);
+    thudGain.gain.setValueAtTime(0.001, now + duration - 0.16);
+    thudGain.gain.linearRampToValueAtTime(0.22, now + duration - 0.13);
+    thudGain.gain.exponentialRampToValueAtTime(0.001, now + duration + 0.09);
+    thud.connect(thudGain);
+    thudGain.connect(this.getOutputDestination(ctx));
+    thud.start(now + duration - 0.16);
+    thud.stop(now + duration + 0.1);
+  }
+
+  public playHeadstoneCrack(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Sharp stone fracture crack + crumbling gravel rattle
+    const dur = 0.72;
+    const bufferSize = Math.floor(ctx.sampleRate * dur);
+    const buf = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      const t = i / bufferSize;
+      const crack = t < 0.08 ? Math.pow(1 - t / 0.08, 1.5) * 1.4 : 0;
+      const crumble =
+        t > 0.06
+          ? Math.exp(-(t - 0.06) * 4.5) * (0.4 + 0.6 * Math.sin(i * 0.03) * Math.sin(i * 0.007))
+          : 0;
+      d[i] = (Math.random() * 2 - 1) * (crack + crumble);
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1150, now);
+    bp.frequency.exponentialRampToValueAtTime(340, now + dur);
+    bp.Q.value = 0.9;
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.32, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.getOutputDestination(ctx));
+    src.start(now);
+    src.stop(now + dur);
+
+    // Heavy stone bass snap
+    const bass = ctx.createOscillator();
+    const bg = ctx.createGain();
+    bass.type = 'sine';
+    bass.frequency.setValueAtTime(112, now);
+    bass.frequency.exponentialRampToValueAtTime(32, now + 0.22);
+    bg.gain.setValueAtTime(0.24, now);
+    bg.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    bass.connect(bg);
+    bg.connect(this.getOutputDestination(ctx));
+    bass.start(now);
+    bass.stop(now + 0.25);
   }
 
   public playUiClick(): void {

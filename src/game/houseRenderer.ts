@@ -508,9 +508,11 @@ function getHouseLightSurface(
     houseLightCtx = houseLightCanvas.getContext('2d');
   }
   if (!houseLightCanvas || !houseLightCtx) return null;
-  if (houseLightCanvas.width !== width || houseLightCanvas.height !== height) {
-    houseLightCanvas.width = width;
-    houseLightCanvas.height = height;
+  const targetW = Math.max(1, Math.ceil(width));
+  const targetH = Math.max(1, Math.ceil(height));
+  if (houseLightCanvas.width !== targetW || houseLightCanvas.height !== targetH) {
+    houseLightCanvas.width = targetW;
+    houseLightCanvas.height = targetH;
   }
   return { canvas: houseLightCanvas, ctx: houseLightCtx };
 }
@@ -1400,7 +1402,9 @@ export function renderHouseInteriorScene(
       }
 
       lCtx.restore();
-      ctx.drawImage(lCanvas, 0, 0);
+      if (lCanvas.width > 0 && lCanvas.height > 0) {
+        ctx.drawImage(lCanvas, 0, 0);
+      }
     }
 
     // Draw crisp interact cue above dark-room shadow overlay so prompts always remain clear

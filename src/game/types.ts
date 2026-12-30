@@ -122,7 +122,9 @@ export type PropKind =
   | 'plaza_banner'
   | 'plaza_balustrade'
   | 'plaza_planter'
-  | 'arrival_gate';
+  | 'arrival_gate'
+  | 'secret_wall_panel'
+  | 'secret_headstone';
 
 export interface PropEntity {
   id: string;
@@ -181,7 +183,11 @@ export interface Interactable {
     | 'throne_champion'
     | 'throne_guard'
     | 'throne_room_exit'
-    | 'tape_player_pickup';
+    | 'tape_player_pickup'
+    | 'tape_pickup'
+    | 'secret_headstone';
+  /** Optional cassette tape ID when kind === 'tape_pickup' */
+  tapeId?: string;
   /** Optional world coordinates for the floating interaction button so it never obstructs NPC faces */
   cueX?: number;
   cueY?: number;
@@ -552,8 +558,13 @@ export interface LevelProgress {
   tvOn: boolean;
   tvMode: 'off' | 'news' | 'static';
   tvNewsCompleted: boolean;
+  tvStaticTurnOffCount: number;
   tvLightSurgePhase: TvLightSurgePhase;
   tvLightSurgeTimer: number;
+  secretWallOpen: boolean;
+  secretWallOpenAmount: number;
+  secretHeadstoneBroken: boolean;
+  secretHeadstoneBreakTimer: number;
   deskLampOn: boolean;
   gateTriggered: boolean;
   gateTransitionTimer: number;
@@ -596,7 +607,8 @@ export interface DialogueState {
     | 'protagonist'
     | 'knight_captain'
     | 'knight_young'
-    | 'royal_commander';
+    | 'royal_commander'
+    | 'king';
   speakerName: string;
   clipIndex: number;
   totalClips: number;
@@ -611,7 +623,7 @@ export interface DialogueState {
   /** Exact clip duration in seconds for accurate typewriter pacing */
   durationSec?: number;
   /** Keeps the left-side conversation partner visible (listening, mouth closed) while protagonist speaks on the right */
-  partnerSpeakerId?: 'royal_commander';
+  partnerSpeakerId?: 'royal_commander' | 'king';
   /** Selectable player choices displayed cleanly at the top of the dialogue box */
   choices?: DialogueChoiceOption[];
 }
@@ -706,6 +718,10 @@ export interface GameSaveData {
     doorOpenAmount: number;
     tvOn: boolean;
     tvNewsCompleted?: boolean;
+    tvStaticTurnOffCount?: number;
+    secretWallOpen?: boolean;
+    secretWallOpenAmount?: number;
+    secretHeadstoneBroken?: boolean;
     deskLampOn: boolean;
     currentZone: ZoneId;
     inspectedIds: string[];

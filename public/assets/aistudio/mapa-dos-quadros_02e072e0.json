@@ -1,0 +1,4480 @@
+{
+  "sprite": "Lucas / capítulo 1",
+  "frame": {
+    "w": 64,
+    "h": 64
+  },
+  "originalGridPreserved": true,
+  "totalPerAnimation": 436,
+  "totalMaster": 352,
+  "uniqueSourceFrames": 310,
+  "note": "Poses coincidentes do ZIP de origem mantidas. Em particular, watering é idêntico a thrust e 1h_backslash é idêntico a 1h_slash; não foram inventadas animações substitutas. A folha mestre LPC não contém uma linha separada de watering.",
+  "animations": [
+    {
+      "id": "spellcast",
+      "nome": "Conjurar",
+      "png": "animacoes/spellcast.png",
+      "width": 832,
+      "height": 256,
+      "total": 28,
+      "sequences": [
+        {
+          "row": 0,
+          "direcao": "costas",
+          "frames": [
+            {
+              "column": 0,
+              "row": 0,
+              "x": 0,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/spellcast/costas-00.png"
+            },
+            {
+              "column": 1,
+              "row": 0,
+              "x": 64,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/spellcast/costas-01.png"
+            },
+            {
+              "column": 2,
+              "row": 0,
+              "x": 128,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/spellcast/costas-02.png"
+            },
+            {
+              "column": 3,
+              "row": 0,
+              "x": 192,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/spellcast/costas-03.png"
+            },
+            {
+              "column": 4,
+              "row": 0,
+              "x": 256,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/spellcast/costas-04.png"
+            },
+            {
+              "column": 5,
+              "row": 0,
+              "x": 320,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/spellcast/costas-05.png"
+            },
+            {
+              "column": 6,
+              "row": 0,
+              "x": 384,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/spellcast/costas-06.png"
+            }
+          ]
+        },
+        {
+          "row": 1,
+          "direcao": "esquerda",
+          "frames": [
+            {
+              "column": 0,
+              "row": 1,
+              "x": 0,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/spellcast/esquerda-00.png"
+            },
+            {
+              "column": 1,
+              "row": 1,
+              "x": 64,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/spellcast/esquerda-01.png"
+            },
+            {
+              "column": 2,
+              "row": 1,
+              "x": 128,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/spellcast/esquerda-02.png"
+            },
+            {
+              "column": 3,
+              "row": 1,
+              "x": 192,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/spellcast/esquerda-03.png"
+            },
+            {
+              "column": 4,
+              "row": 1,
+              "x": 256,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/spellcast/esquerda-04.png"
+            },
+            {
+              "column": 5,
+              "row": 1,
+              "x": 320,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/spellcast/esquerda-05.png"
+            },
+            {
+              "column": 6,
+              "row": 1,
+              "x": 384,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/spellcast/esquerda-06.png"
+            }
+          ]
+        },
+        {
+          "row": 2,
+          "direcao": "frente",
+          "frames": [
+            {
+              "column": 0,
+              "row": 2,
+              "x": 0,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/spellcast/frente-00.png"
+            },
+            {
+              "column": 1,
+              "row": 2,
+              "x": 64,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/spellcast/frente-01.png"
+            },
+            {
+              "column": 2,
+              "row": 2,
+              "x": 128,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/spellcast/frente-02.png"
+            },
+            {
+              "column": 3,
+              "row": 2,
+              "x": 192,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/spellcast/frente-03.png"
+            },
+            {
+              "column": 4,
+              "row": 2,
+              "x": 256,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/spellcast/frente-04.png"
+            },
+            {
+              "column": 5,
+              "row": 2,
+              "x": 320,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/spellcast/frente-05.png"
+            },
+            {
+              "column": 6,
+              "row": 2,
+              "x": 384,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/spellcast/frente-06.png"
+            }
+          ]
+        },
+        {
+          "row": 3,
+          "direcao": "direita",
+          "frames": [
+            {
+              "column": 0,
+              "row": 3,
+              "x": 0,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/spellcast/direita-00.png"
+            },
+            {
+              "column": 1,
+              "row": 3,
+              "x": 64,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/spellcast/direita-01.png"
+            },
+            {
+              "column": 2,
+              "row": 3,
+              "x": 128,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/spellcast/direita-02.png"
+            },
+            {
+              "column": 3,
+              "row": 3,
+              "x": 192,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/spellcast/direita-03.png"
+            },
+            {
+              "column": 4,
+              "row": 3,
+              "x": 256,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/spellcast/direita-04.png"
+            },
+            {
+              "column": 5,
+              "row": 3,
+              "x": 320,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/spellcast/direita-05.png"
+            },
+            {
+              "column": 6,
+              "row": 3,
+              "x": 384,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/spellcast/direita-06.png"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "thrust",
+      "nome": "Estocada",
+      "png": "animacoes/thrust.png",
+      "width": 832,
+      "height": 256,
+      "total": 32,
+      "sequences": [
+        {
+          "row": 0,
+          "direcao": "costas",
+          "frames": [
+            {
+              "column": 0,
+              "row": 0,
+              "x": 0,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/thrust/costas-00.png"
+            },
+            {
+              "column": 1,
+              "row": 0,
+              "x": 64,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/thrust/costas-01.png"
+            },
+            {
+              "column": 2,
+              "row": 0,
+              "x": 128,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/thrust/costas-02.png"
+            },
+            {
+              "column": 3,
+              "row": 0,
+              "x": 192,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/thrust/costas-03.png"
+            },
+            {
+              "column": 4,
+              "row": 0,
+              "x": 256,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/thrust/costas-04.png"
+            },
+            {
+              "column": 5,
+              "row": 0,
+              "x": 320,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/thrust/costas-05.png"
+            },
+            {
+              "column": 6,
+              "row": 0,
+              "x": 384,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/thrust/costas-06.png"
+            },
+            {
+              "column": 7,
+              "row": 0,
+              "x": 448,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/thrust/costas-07.png"
+            }
+          ]
+        },
+        {
+          "row": 1,
+          "direcao": "esquerda",
+          "frames": [
+            {
+              "column": 0,
+              "row": 1,
+              "x": 0,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/thrust/esquerda-00.png"
+            },
+            {
+              "column": 1,
+              "row": 1,
+              "x": 64,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/thrust/esquerda-01.png"
+            },
+            {
+              "column": 2,
+              "row": 1,
+              "x": 128,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/thrust/esquerda-02.png"
+            },
+            {
+              "column": 3,
+              "row": 1,
+              "x": 192,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/thrust/esquerda-03.png"
+            },
+            {
+              "column": 4,
+              "row": 1,
+              "x": 256,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/thrust/esquerda-04.png"
+            },
+            {
+              "column": 5,
+              "row": 1,
+              "x": 320,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/thrust/esquerda-05.png"
+            },
+            {
+              "column": 6,
+              "row": 1,
+              "x": 384,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/thrust/esquerda-06.png"
+            },
+            {
+              "column": 7,
+              "row": 1,
+              "x": 448,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/thrust/esquerda-07.png"
+            }
+          ]
+        },
+        {
+          "row": 2,
+          "direcao": "frente",
+          "frames": [
+            {
+              "column": 0,
+              "row": 2,
+              "x": 0,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/thrust/frente-00.png"
+            },
+            {
+              "column": 1,
+              "row": 2,
+              "x": 64,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/thrust/frente-01.png"
+            },
+            {
+              "column": 2,
+              "row": 2,
+              "x": 128,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/thrust/frente-02.png"
+            },
+            {
+              "column": 3,
+              "row": 2,
+              "x": 192,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/thrust/frente-03.png"
+            },
+            {
+              "column": 4,
+              "row": 2,
+              "x": 256,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/thrust/frente-04.png"
+            },
+            {
+              "column": 5,
+              "row": 2,
+              "x": 320,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/thrust/frente-05.png"
+            },
+            {
+              "column": 6,
+              "row": 2,
+              "x": 384,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/thrust/frente-06.png"
+            },
+            {
+              "column": 7,
+              "row": 2,
+              "x": 448,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/thrust/frente-07.png"
+            }
+          ]
+        },
+        {
+          "row": 3,
+          "direcao": "direita",
+          "frames": [
+            {
+              "column": 0,
+              "row": 3,
+              "x": 0,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/thrust/direita-00.png"
+            },
+            {
+              "column": 1,
+              "row": 3,
+              "x": 64,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/thrust/direita-01.png"
+            },
+            {
+              "column": 2,
+              "row": 3,
+              "x": 128,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/thrust/direita-02.png"
+            },
+            {
+              "column": 3,
+              "row": 3,
+              "x": 192,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/thrust/direita-03.png"
+            },
+            {
+              "column": 4,
+              "row": 3,
+              "x": 256,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/thrust/direita-04.png"
+            },
+            {
+              "column": 5,
+              "row": 3,
+              "x": 320,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/thrust/direita-05.png"
+            },
+            {
+              "column": 6,
+              "row": 3,
+              "x": 384,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/thrust/direita-06.png"
+            },
+            {
+              "column": 7,
+              "row": 3,
+              "x": 448,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/thrust/direita-07.png"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "walk",
+      "nome": "Caminhar",
+      "png": "animacoes/walk.png",
+      "width": 832,
+      "height": 256,
+      "total": 36,
+      "sequences": [
+        {
+          "row": 0,
+          "direcao": "costas",
+          "frames": [
+            {
+              "column": 0,
+              "row": 0,
+              "x": 0,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/costas-00.png"
+            },
+            {
+              "column": 1,
+              "row": 0,
+              "x": 64,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/costas-01.png"
+            },
+            {
+              "column": 2,
+              "row": 0,
+              "x": 128,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/costas-02.png"
+            },
+            {
+              "column": 3,
+              "row": 0,
+              "x": 192,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/costas-03.png"
+            },
+            {
+              "column": 4,
+              "row": 0,
+              "x": 256,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/costas-04.png"
+            },
+            {
+              "column": 5,
+              "row": 0,
+              "x": 320,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/costas-05.png"
+            },
+            {
+              "column": 6,
+              "row": 0,
+              "x": 384,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/costas-06.png"
+            },
+            {
+              "column": 7,
+              "row": 0,
+              "x": 448,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/costas-07.png"
+            },
+            {
+              "column": 8,
+              "row": 0,
+              "x": 512,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/costas-08.png"
+            }
+          ]
+        },
+        {
+          "row": 1,
+          "direcao": "esquerda",
+          "frames": [
+            {
+              "column": 0,
+              "row": 1,
+              "x": 0,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/esquerda-00.png"
+            },
+            {
+              "column": 1,
+              "row": 1,
+              "x": 64,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/esquerda-01.png"
+            },
+            {
+              "column": 2,
+              "row": 1,
+              "x": 128,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/esquerda-02.png"
+            },
+            {
+              "column": 3,
+              "row": 1,
+              "x": 192,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/esquerda-03.png"
+            },
+            {
+              "column": 4,
+              "row": 1,
+              "x": 256,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/esquerda-04.png"
+            },
+            {
+              "column": 5,
+              "row": 1,
+              "x": 320,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/esquerda-05.png"
+            },
+            {
+              "column": 6,
+              "row": 1,
+              "x": 384,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/esquerda-06.png"
+            },
+            {
+              "column": 7,
+              "row": 1,
+              "x": 448,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/esquerda-07.png"
+            },
+            {
+              "column": 8,
+              "row": 1,
+              "x": 512,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/esquerda-08.png"
+            }
+          ]
+        },
+        {
+          "row": 2,
+          "direcao": "frente",
+          "frames": [
+            {
+              "column": 0,
+              "row": 2,
+              "x": 0,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/frente-00.png"
+            },
+            {
+              "column": 1,
+              "row": 2,
+              "x": 64,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/frente-01.png"
+            },
+            {
+              "column": 2,
+              "row": 2,
+              "x": 128,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/frente-02.png"
+            },
+            {
+              "column": 3,
+              "row": 2,
+              "x": 192,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/frente-03.png"
+            },
+            {
+              "column": 4,
+              "row": 2,
+              "x": 256,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/frente-04.png"
+            },
+            {
+              "column": 5,
+              "row": 2,
+              "x": 320,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/frente-05.png"
+            },
+            {
+              "column": 6,
+              "row": 2,
+              "x": 384,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/frente-06.png"
+            },
+            {
+              "column": 7,
+              "row": 2,
+              "x": 448,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/frente-07.png"
+            },
+            {
+              "column": 8,
+              "row": 2,
+              "x": 512,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/frente-08.png"
+            }
+          ]
+        },
+        {
+          "row": 3,
+          "direcao": "direita",
+          "frames": [
+            {
+              "column": 0,
+              "row": 3,
+              "x": 0,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/direita-00.png"
+            },
+            {
+              "column": 1,
+              "row": 3,
+              "x": 64,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/direita-01.png"
+            },
+            {
+              "column": 2,
+              "row": 3,
+              "x": 128,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/direita-02.png"
+            },
+            {
+              "column": 3,
+              "row": 3,
+              "x": 192,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/direita-03.png"
+            },
+            {
+              "column": 4,
+              "row": 3,
+              "x": 256,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/direita-04.png"
+            },
+            {
+              "column": 5,
+              "row": 3,
+              "x": 320,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/direita-05.png"
+            },
+            {
+              "column": 6,
+              "row": 3,
+              "x": 384,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/direita-06.png"
+            },
+            {
+              "column": 7,
+              "row": 3,
+              "x": 448,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/direita-07.png"
+            },
+            {
+              "column": 8,
+              "row": 3,
+              "x": 512,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/walk/direita-08.png"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "slash",
+      "nome": "Corte",
+      "png": "animacoes/slash.png",
+      "width": 832,
+      "height": 256,
+      "total": 24,
+      "sequences": [
+        {
+          "row": 0,
+          "direcao": "costas",
+          "frames": [
+            {
+              "column": 0,
+              "row": 0,
+              "x": 0,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/slash/costas-00.png"
+            },
+            {
+              "column": 1,
+              "row": 0,
+              "x": 64,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/slash/costas-01.png"
+            },
+            {
+              "column": 2,
+              "row": 0,
+              "x": 128,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/slash/costas-02.png"
+            },
+            {
+              "column": 3,
+              "row": 0,
+              "x": 192,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/slash/costas-03.png"
+            },
+            {
+              "column": 4,
+              "row": 0,
+              "x": 256,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/slash/costas-04.png"
+            },
+            {
+              "column": 5,
+              "row": 0,
+              "x": 320,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/slash/costas-05.png"
+            }
+          ]
+        },
+        {
+          "row": 1,
+          "direcao": "esquerda",
+          "frames": [
+            {
+              "column": 0,
+              "row": 1,
+              "x": 0,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/slash/esquerda-00.png"
+            },
+            {
+              "column": 1,
+              "row": 1,
+              "x": 64,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/slash/esquerda-01.png"
+            },
+            {
+              "column": 2,
+              "row": 1,
+              "x": 128,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/slash/esquerda-02.png"
+            },
+            {
+              "column": 3,
+              "row": 1,
+              "x": 192,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/slash/esquerda-03.png"
+            },
+            {
+              "column": 4,
+              "row": 1,
+              "x": 256,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/slash/esquerda-04.png"
+            },
+            {
+              "column": 5,
+              "row": 1,
+              "x": 320,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/slash/esquerda-05.png"
+            }
+          ]
+        },
+        {
+          "row": 2,
+          "direcao": "frente",
+          "frames": [
+            {
+              "column": 0,
+              "row": 2,
+              "x": 0,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/slash/frente-00.png"
+            },
+            {
+              "column": 1,
+              "row": 2,
+              "x": 64,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/slash/frente-01.png"
+            },
+            {
+              "column": 2,
+              "row": 2,
+              "x": 128,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/slash/frente-02.png"
+            },
+            {
+              "column": 3,
+              "row": 2,
+              "x": 192,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/slash/frente-03.png"
+            },
+            {
+              "column": 4,
+              "row": 2,
+              "x": 256,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/slash/frente-04.png"
+            },
+            {
+              "column": 5,
+              "row": 2,
+              "x": 320,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/slash/frente-05.png"
+            }
+          ]
+        },
+        {
+          "row": 3,
+          "direcao": "direita",
+          "frames": [
+            {
+              "column": 0,
+              "row": 3,
+              "x": 0,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/slash/direita-00.png"
+            },
+            {
+              "column": 1,
+              "row": 3,
+              "x": 64,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/slash/direita-01.png"
+            },
+            {
+              "column": 2,
+              "row": 3,
+              "x": 128,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/slash/direita-02.png"
+            },
+            {
+              "column": 3,
+              "row": 3,
+              "x": 192,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/slash/direita-03.png"
+            },
+            {
+              "column": 4,
+              "row": 3,
+              "x": 256,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/slash/direita-04.png"
+            },
+            {
+              "column": 5,
+              "row": 3,
+              "x": 320,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/slash/direita-05.png"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "shoot",
+      "nome": "Disparo",
+      "png": "animacoes/shoot.png",
+      "width": 832,
+      "height": 256,
+      "total": 52,
+      "sequences": [
+        {
+          "row": 0,
+          "direcao": "costas",
+          "frames": [
+            {
+              "column": 0,
+              "row": 0,
+              "x": 0,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/costas-00.png"
+            },
+            {
+              "column": 1,
+              "row": 0,
+              "x": 64,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/costas-01.png"
+            },
+            {
+              "column": 2,
+              "row": 0,
+              "x": 128,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/costas-02.png"
+            },
+            {
+              "column": 3,
+              "row": 0,
+              "x": 192,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/costas-03.png"
+            },
+            {
+              "column": 4,
+              "row": 0,
+              "x": 256,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/costas-04.png"
+            },
+            {
+              "column": 5,
+              "row": 0,
+              "x": 320,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/costas-05.png"
+            },
+            {
+              "column": 6,
+              "row": 0,
+              "x": 384,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/costas-06.png"
+            },
+            {
+              "column": 7,
+              "row": 0,
+              "x": 448,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/costas-07.png"
+            },
+            {
+              "column": 8,
+              "row": 0,
+              "x": 512,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/costas-08.png"
+            },
+            {
+              "column": 9,
+              "row": 0,
+              "x": 576,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/costas-09.png"
+            },
+            {
+              "column": 10,
+              "row": 0,
+              "x": 640,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/costas-10.png"
+            },
+            {
+              "column": 11,
+              "row": 0,
+              "x": 704,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/costas-11.png"
+            },
+            {
+              "column": 12,
+              "row": 0,
+              "x": 768,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/costas-12.png"
+            }
+          ]
+        },
+        {
+          "row": 1,
+          "direcao": "esquerda",
+          "frames": [
+            {
+              "column": 0,
+              "row": 1,
+              "x": 0,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/esquerda-00.png"
+            },
+            {
+              "column": 1,
+              "row": 1,
+              "x": 64,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/esquerda-01.png"
+            },
+            {
+              "column": 2,
+              "row": 1,
+              "x": 128,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/esquerda-02.png"
+            },
+            {
+              "column": 3,
+              "row": 1,
+              "x": 192,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/esquerda-03.png"
+            },
+            {
+              "column": 4,
+              "row": 1,
+              "x": 256,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/esquerda-04.png"
+            },
+            {
+              "column": 5,
+              "row": 1,
+              "x": 320,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/esquerda-05.png"
+            },
+            {
+              "column": 6,
+              "row": 1,
+              "x": 384,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/esquerda-06.png"
+            },
+            {
+              "column": 7,
+              "row": 1,
+              "x": 448,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/esquerda-07.png"
+            },
+            {
+              "column": 8,
+              "row": 1,
+              "x": 512,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/esquerda-08.png"
+            },
+            {
+              "column": 9,
+              "row": 1,
+              "x": 576,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/esquerda-09.png"
+            },
+            {
+              "column": 10,
+              "row": 1,
+              "x": 640,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/esquerda-10.png"
+            },
+            {
+              "column": 11,
+              "row": 1,
+              "x": 704,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/esquerda-11.png"
+            },
+            {
+              "column": 12,
+              "row": 1,
+              "x": 768,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/esquerda-12.png"
+            }
+          ]
+        },
+        {
+          "row": 2,
+          "direcao": "frente",
+          "frames": [
+            {
+              "column": 0,
+              "row": 2,
+              "x": 0,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/frente-00.png"
+            },
+            {
+              "column": 1,
+              "row": 2,
+              "x": 64,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/frente-01.png"
+            },
+            {
+              "column": 2,
+              "row": 2,
+              "x": 128,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/frente-02.png"
+            },
+            {
+              "column": 3,
+              "row": 2,
+              "x": 192,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/frente-03.png"
+            },
+            {
+              "column": 4,
+              "row": 2,
+              "x": 256,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/frente-04.png"
+            },
+            {
+              "column": 5,
+              "row": 2,
+              "x": 320,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/frente-05.png"
+            },
+            {
+              "column": 6,
+              "row": 2,
+              "x": 384,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/frente-06.png"
+            },
+            {
+              "column": 7,
+              "row": 2,
+              "x": 448,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/frente-07.png"
+            },
+            {
+              "column": 8,
+              "row": 2,
+              "x": 512,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/frente-08.png"
+            },
+            {
+              "column": 9,
+              "row": 2,
+              "x": 576,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/frente-09.png"
+            },
+            {
+              "column": 10,
+              "row": 2,
+              "x": 640,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/frente-10.png"
+            },
+            {
+              "column": 11,
+              "row": 2,
+              "x": 704,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/frente-11.png"
+            },
+            {
+              "column": 12,
+              "row": 2,
+              "x": 768,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/frente-12.png"
+            }
+          ]
+        },
+        {
+          "row": 3,
+          "direcao": "direita",
+          "frames": [
+            {
+              "column": 0,
+              "row": 3,
+              "x": 0,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/direita-00.png"
+            },
+            {
+              "column": 1,
+              "row": 3,
+              "x": 64,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/direita-01.png"
+            },
+            {
+              "column": 2,
+              "row": 3,
+              "x": 128,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/direita-02.png"
+            },
+            {
+              "column": 3,
+              "row": 3,
+              "x": 192,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/direita-03.png"
+            },
+            {
+              "column": 4,
+              "row": 3,
+              "x": 256,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/direita-04.png"
+            },
+            {
+              "column": 5,
+              "row": 3,
+              "x": 320,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/direita-05.png"
+            },
+            {
+              "column": 6,
+              "row": 3,
+              "x": 384,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/direita-06.png"
+            },
+            {
+              "column": 7,
+              "row": 3,
+              "x": 448,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/direita-07.png"
+            },
+            {
+              "column": 8,
+              "row": 3,
+              "x": 512,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/direita-08.png"
+            },
+            {
+              "column": 9,
+              "row": 3,
+              "x": 576,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/direita-09.png"
+            },
+            {
+              "column": 10,
+              "row": 3,
+              "x": 640,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/direita-10.png"
+            },
+            {
+              "column": 11,
+              "row": 3,
+              "x": 704,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/direita-11.png"
+            },
+            {
+              "column": 12,
+              "row": 3,
+              "x": 768,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/shoot/direita-12.png"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hurt",
+      "nome": "Dano e queda",
+      "png": "animacoes/hurt.png",
+      "width": 832,
+      "height": 64,
+      "total": 6,
+      "sequences": [
+        {
+          "row": 0,
+          "direcao": "queda",
+          "frames": [
+            {
+              "column": 0,
+              "row": 0,
+              "x": 0,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/hurt/queda-00.png"
+            },
+            {
+              "column": 1,
+              "row": 0,
+              "x": 64,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/hurt/queda-01.png"
+            },
+            {
+              "column": 2,
+              "row": 0,
+              "x": 128,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/hurt/queda-02.png"
+            },
+            {
+              "column": 3,
+              "row": 0,
+              "x": 192,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/hurt/queda-03.png"
+            },
+            {
+              "column": 4,
+              "row": 0,
+              "x": 256,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/hurt/queda-04.png"
+            },
+            {
+              "column": 5,
+              "row": 0,
+              "x": 320,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/hurt/queda-05.png"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "climb",
+      "nome": "Escalar",
+      "png": "animacoes/climb.png",
+      "width": 832,
+      "height": 64,
+      "total": 6,
+      "sequences": [
+        {
+          "row": 0,
+          "direcao": "costas",
+          "frames": [
+            {
+              "column": 0,
+              "row": 0,
+              "x": 0,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/climb/costas-00.png"
+            },
+            {
+              "column": 1,
+              "row": 0,
+              "x": 64,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/climb/costas-01.png"
+            },
+            {
+              "column": 2,
+              "row": 0,
+              "x": 128,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/climb/costas-02.png"
+            },
+            {
+              "column": 3,
+              "row": 0,
+              "x": 192,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/climb/costas-03.png"
+            },
+            {
+              "column": 4,
+              "row": 0,
+              "x": 256,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/climb/costas-04.png"
+            },
+            {
+              "column": 5,
+              "row": 0,
+              "x": 320,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/climb/costas-05.png"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "idle",
+      "nome": "Repouso",
+      "png": "animacoes/idle.png",
+      "width": 832,
+      "height": 256,
+      "total": 8,
+      "sequences": [
+        {
+          "row": 0,
+          "direcao": "costas",
+          "frames": [
+            {
+              "column": 0,
+              "row": 0,
+              "x": 0,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/idle/costas-00.png"
+            },
+            {
+              "column": 1,
+              "row": 0,
+              "x": 64,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/idle/costas-01.png"
+            }
+          ]
+        },
+        {
+          "row": 1,
+          "direcao": "esquerda",
+          "frames": [
+            {
+              "column": 0,
+              "row": 1,
+              "x": 0,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/idle/esquerda-00.png"
+            },
+            {
+              "column": 1,
+              "row": 1,
+              "x": 64,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/idle/esquerda-01.png"
+            }
+          ]
+        },
+        {
+          "row": 2,
+          "direcao": "frente",
+          "frames": [
+            {
+              "column": 0,
+              "row": 2,
+              "x": 0,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/idle/frente-00.png"
+            },
+            {
+              "column": 1,
+              "row": 2,
+              "x": 64,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/idle/frente-01.png"
+            }
+          ]
+        },
+        {
+          "row": 3,
+          "direcao": "direita",
+          "frames": [
+            {
+              "column": 0,
+              "row": 3,
+              "x": 0,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/idle/direita-00.png"
+            },
+            {
+              "column": 1,
+              "row": 3,
+              "x": 64,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/idle/direita-01.png"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "jump",
+      "nome": "Pular",
+      "png": "animacoes/jump.png",
+      "width": 832,
+      "height": 256,
+      "total": 20,
+      "sequences": [
+        {
+          "row": 0,
+          "direcao": "costas",
+          "frames": [
+            {
+              "column": 0,
+              "row": 0,
+              "x": 0,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/jump/costas-00.png"
+            },
+            {
+              "column": 1,
+              "row": 0,
+              "x": 64,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/jump/costas-01.png"
+            },
+            {
+              "column": 2,
+              "row": 0,
+              "x": 128,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/jump/costas-02.png"
+            },
+            {
+              "column": 3,
+              "row": 0,
+              "x": 192,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/jump/costas-03.png"
+            },
+            {
+              "column": 4,
+              "row": 0,
+              "x": 256,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/jump/costas-04.png"
+            }
+          ]
+        },
+        {
+          "row": 1,
+          "direcao": "esquerda",
+          "frames": [
+            {
+              "column": 0,
+              "row": 1,
+              "x": 0,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/jump/esquerda-00.png"
+            },
+            {
+              "column": 1,
+              "row": 1,
+              "x": 64,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/jump/esquerda-01.png"
+            },
+            {
+              "column": 2,
+              "row": 1,
+              "x": 128,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/jump/esquerda-02.png"
+            },
+            {
+              "column": 3,
+              "row": 1,
+              "x": 192,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/jump/esquerda-03.png"
+            },
+            {
+              "column": 4,
+              "row": 1,
+              "x": 256,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/jump/esquerda-04.png"
+            }
+          ]
+        },
+        {
+          "row": 2,
+          "direcao": "frente",
+          "frames": [
+            {
+              "column": 0,
+              "row": 2,
+              "x": 0,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/jump/frente-00.png"
+            },
+            {
+              "column": 1,
+              "row": 2,
+              "x": 64,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/jump/frente-01.png"
+            },
+            {
+              "column": 2,
+              "row": 2,
+              "x": 128,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/jump/frente-02.png"
+            },
+            {
+              "column": 3,
+              "row": 2,
+              "x": 192,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/jump/frente-03.png"
+            },
+            {
+              "column": 4,
+              "row": 2,
+              "x": 256,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/jump/frente-04.png"
+            }
+          ]
+        },
+        {
+          "row": 3,
+          "direcao": "direita",
+          "frames": [
+            {
+              "column": 0,
+              "row": 3,
+              "x": 0,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/jump/direita-00.png"
+            },
+            {
+              "column": 1,
+              "row": 3,
+              "x": 64,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/jump/direita-01.png"
+            },
+            {
+              "column": 2,
+              "row": 3,
+              "x": 128,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/jump/direita-02.png"
+            },
+            {
+              "column": 3,
+              "row": 3,
+              "x": 192,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/jump/direita-03.png"
+            },
+            {
+              "column": 4,
+              "row": 3,
+              "x": 256,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/jump/direita-04.png"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sit",
+      "nome": "Sentar",
+      "png": "animacoes/sit.png",
+      "width": 832,
+      "height": 256,
+      "total": 12,
+      "sequences": [
+        {
+          "row": 0,
+          "direcao": "costas",
+          "frames": [
+            {
+              "column": 0,
+              "row": 0,
+              "x": 0,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/sit/costas-00.png"
+            },
+            {
+              "column": 1,
+              "row": 0,
+              "x": 64,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/sit/costas-01.png"
+            },
+            {
+              "column": 2,
+              "row": 0,
+              "x": 128,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/sit/costas-02.png"
+            }
+          ]
+        },
+        {
+          "row": 1,
+          "direcao": "esquerda",
+          "frames": [
+            {
+              "column": 0,
+              "row": 1,
+              "x": 0,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/sit/esquerda-00.png"
+            },
+            {
+              "column": 1,
+              "row": 1,
+              "x": 64,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/sit/esquerda-01.png"
+            },
+            {
+              "column": 2,
+              "row": 1,
+              "x": 128,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/sit/esquerda-02.png"
+            }
+          ]
+        },
+        {
+          "row": 2,
+          "direcao": "frente",
+          "frames": [
+            {
+              "column": 0,
+              "row": 2,
+              "x": 0,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/sit/frente-00.png"
+            },
+            {
+              "column": 1,
+              "row": 2,
+              "x": 64,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/sit/frente-01.png"
+            },
+            {
+              "column": 2,
+              "row": 2,
+              "x": 128,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/sit/frente-02.png"
+            }
+          ]
+        },
+        {
+          "row": 3,
+          "direcao": "direita",
+          "frames": [
+            {
+              "column": 0,
+              "row": 3,
+              "x": 0,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/sit/direita-00.png"
+            },
+            {
+              "column": 1,
+              "row": 3,
+              "x": 64,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/sit/direita-01.png"
+            },
+            {
+              "column": 2,
+              "row": 3,
+              "x": 128,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/sit/direita-02.png"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "emote",
+      "nome": "Expressão",
+      "png": "animacoes/emote.png",
+      "width": 832,
+      "height": 256,
+      "total": 12,
+      "sequences": [
+        {
+          "row": 0,
+          "direcao": "costas",
+          "frames": [
+            {
+              "column": 0,
+              "row": 0,
+              "x": 0,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/emote/costas-00.png"
+            },
+            {
+              "column": 1,
+              "row": 0,
+              "x": 64,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/emote/costas-01.png"
+            },
+            {
+              "column": 2,
+              "row": 0,
+              "x": 128,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/emote/costas-02.png"
+            }
+          ]
+        },
+        {
+          "row": 1,
+          "direcao": "esquerda",
+          "frames": [
+            {
+              "column": 0,
+              "row": 1,
+              "x": 0,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/emote/esquerda-00.png"
+            },
+            {
+              "column": 1,
+              "row": 1,
+              "x": 64,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/emote/esquerda-01.png"
+            },
+            {
+              "column": 2,
+              "row": 1,
+              "x": 128,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/emote/esquerda-02.png"
+            }
+          ]
+        },
+        {
+          "row": 2,
+          "direcao": "frente",
+          "frames": [
+            {
+              "column": 0,
+              "row": 2,
+              "x": 0,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/emote/frente-00.png"
+            },
+            {
+              "column": 1,
+              "row": 2,
+              "x": 64,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/emote/frente-01.png"
+            },
+            {
+              "column": 2,
+              "row": 2,
+              "x": 128,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/emote/frente-02.png"
+            }
+          ]
+        },
+        {
+          "row": 3,
+          "direcao": "direita",
+          "frames": [
+            {
+              "column": 0,
+              "row": 3,
+              "x": 0,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/emote/direita-00.png"
+            },
+            {
+              "column": 1,
+              "row": 3,
+              "x": 64,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/emote/direita-01.png"
+            },
+            {
+              "column": 2,
+              "row": 3,
+              "x": 128,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/emote/direita-02.png"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "run",
+      "nome": "Correr",
+      "png": "animacoes/run.png",
+      "width": 832,
+      "height": 256,
+      "total": 32,
+      "sequences": [
+        {
+          "row": 0,
+          "direcao": "costas",
+          "frames": [
+            {
+              "column": 0,
+              "row": 0,
+              "x": 0,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/run/costas-00.png"
+            },
+            {
+              "column": 1,
+              "row": 0,
+              "x": 64,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/run/costas-01.png"
+            },
+            {
+              "column": 2,
+              "row": 0,
+              "x": 128,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/run/costas-02.png"
+            },
+            {
+              "column": 3,
+              "row": 0,
+              "x": 192,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/run/costas-03.png"
+            },
+            {
+              "column": 4,
+              "row": 0,
+              "x": 256,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/run/costas-04.png"
+            },
+            {
+              "column": 5,
+              "row": 0,
+              "x": 320,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/run/costas-05.png"
+            },
+            {
+              "column": 6,
+              "row": 0,
+              "x": 384,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/run/costas-06.png"
+            },
+            {
+              "column": 7,
+              "row": 0,
+              "x": 448,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/run/costas-07.png"
+            }
+          ]
+        },
+        {
+          "row": 1,
+          "direcao": "esquerda",
+          "frames": [
+            {
+              "column": 0,
+              "row": 1,
+              "x": 0,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/run/esquerda-00.png"
+            },
+            {
+              "column": 1,
+              "row": 1,
+              "x": 64,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/run/esquerda-01.png"
+            },
+            {
+              "column": 2,
+              "row": 1,
+              "x": 128,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/run/esquerda-02.png"
+            },
+            {
+              "column": 3,
+              "row": 1,
+              "x": 192,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/run/esquerda-03.png"
+            },
+            {
+              "column": 4,
+              "row": 1,
+              "x": 256,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/run/esquerda-04.png"
+            },
+            {
+              "column": 5,
+              "row": 1,
+              "x": 320,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/run/esquerda-05.png"
+            },
+            {
+              "column": 6,
+              "row": 1,
+              "x": 384,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/run/esquerda-06.png"
+            },
+            {
+              "column": 7,
+              "row": 1,
+              "x": 448,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/run/esquerda-07.png"
+            }
+          ]
+        },
+        {
+          "row": 2,
+          "direcao": "frente",
+          "frames": [
+            {
+              "column": 0,
+              "row": 2,
+              "x": 0,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/run/frente-00.png"
+            },
+            {
+              "column": 1,
+              "row": 2,
+              "x": 64,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/run/frente-01.png"
+            },
+            {
+              "column": 2,
+              "row": 2,
+              "x": 128,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/run/frente-02.png"
+            },
+            {
+              "column": 3,
+              "row": 2,
+              "x": 192,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/run/frente-03.png"
+            },
+            {
+              "column": 4,
+              "row": 2,
+              "x": 256,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/run/frente-04.png"
+            },
+            {
+              "column": 5,
+              "row": 2,
+              "x": 320,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/run/frente-05.png"
+            },
+            {
+              "column": 6,
+              "row": 2,
+              "x": 384,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/run/frente-06.png"
+            },
+            {
+              "column": 7,
+              "row": 2,
+              "x": 448,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/run/frente-07.png"
+            }
+          ]
+        },
+        {
+          "row": 3,
+          "direcao": "direita",
+          "frames": [
+            {
+              "column": 0,
+              "row": 3,
+              "x": 0,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/run/direita-00.png"
+            },
+            {
+              "column": 1,
+              "row": 3,
+              "x": 64,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/run/direita-01.png"
+            },
+            {
+              "column": 2,
+              "row": 3,
+              "x": 128,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/run/direita-02.png"
+            },
+            {
+              "column": 3,
+              "row": 3,
+              "x": 192,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/run/direita-03.png"
+            },
+            {
+              "column": 4,
+              "row": 3,
+              "x": 256,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/run/direita-04.png"
+            },
+            {
+              "column": 5,
+              "row": 3,
+              "x": 320,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/run/direita-05.png"
+            },
+            {
+              "column": 6,
+              "row": 3,
+              "x": 384,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/run/direita-06.png"
+            },
+            {
+              "column": 7,
+              "row": 3,
+              "x": 448,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/run/direita-07.png"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "watering",
+      "nome": "Rega (nome do ZIP)",
+      "png": "animacoes/watering.png",
+      "width": 832,
+      "height": 256,
+      "total": 32,
+      "sequences": [
+        {
+          "row": 0,
+          "direcao": "costas",
+          "frames": [
+            {
+              "column": 0,
+              "row": 0,
+              "x": 0,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/watering/costas-00.png"
+            },
+            {
+              "column": 1,
+              "row": 0,
+              "x": 64,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/watering/costas-01.png"
+            },
+            {
+              "column": 2,
+              "row": 0,
+              "x": 128,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/watering/costas-02.png"
+            },
+            {
+              "column": 3,
+              "row": 0,
+              "x": 192,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/watering/costas-03.png"
+            },
+            {
+              "column": 4,
+              "row": 0,
+              "x": 256,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/watering/costas-04.png"
+            },
+            {
+              "column": 5,
+              "row": 0,
+              "x": 320,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/watering/costas-05.png"
+            },
+            {
+              "column": 6,
+              "row": 0,
+              "x": 384,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/watering/costas-06.png"
+            },
+            {
+              "column": 7,
+              "row": 0,
+              "x": 448,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/watering/costas-07.png"
+            }
+          ]
+        },
+        {
+          "row": 1,
+          "direcao": "esquerda",
+          "frames": [
+            {
+              "column": 0,
+              "row": 1,
+              "x": 0,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/watering/esquerda-00.png"
+            },
+            {
+              "column": 1,
+              "row": 1,
+              "x": 64,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/watering/esquerda-01.png"
+            },
+            {
+              "column": 2,
+              "row": 1,
+              "x": 128,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/watering/esquerda-02.png"
+            },
+            {
+              "column": 3,
+              "row": 1,
+              "x": 192,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/watering/esquerda-03.png"
+            },
+            {
+              "column": 4,
+              "row": 1,
+              "x": 256,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/watering/esquerda-04.png"
+            },
+            {
+              "column": 5,
+              "row": 1,
+              "x": 320,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/watering/esquerda-05.png"
+            },
+            {
+              "column": 6,
+              "row": 1,
+              "x": 384,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/watering/esquerda-06.png"
+            },
+            {
+              "column": 7,
+              "row": 1,
+              "x": 448,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/watering/esquerda-07.png"
+            }
+          ]
+        },
+        {
+          "row": 2,
+          "direcao": "frente",
+          "frames": [
+            {
+              "column": 0,
+              "row": 2,
+              "x": 0,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/watering/frente-00.png"
+            },
+            {
+              "column": 1,
+              "row": 2,
+              "x": 64,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/watering/frente-01.png"
+            },
+            {
+              "column": 2,
+              "row": 2,
+              "x": 128,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/watering/frente-02.png"
+            },
+            {
+              "column": 3,
+              "row": 2,
+              "x": 192,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/watering/frente-03.png"
+            },
+            {
+              "column": 4,
+              "row": 2,
+              "x": 256,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/watering/frente-04.png"
+            },
+            {
+              "column": 5,
+              "row": 2,
+              "x": 320,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/watering/frente-05.png"
+            },
+            {
+              "column": 6,
+              "row": 2,
+              "x": 384,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/watering/frente-06.png"
+            },
+            {
+              "column": 7,
+              "row": 2,
+              "x": 448,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/watering/frente-07.png"
+            }
+          ]
+        },
+        {
+          "row": 3,
+          "direcao": "direita",
+          "frames": [
+            {
+              "column": 0,
+              "row": 3,
+              "x": 0,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/watering/direita-00.png"
+            },
+            {
+              "column": 1,
+              "row": 3,
+              "x": 64,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/watering/direita-01.png"
+            },
+            {
+              "column": 2,
+              "row": 3,
+              "x": 128,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/watering/direita-02.png"
+            },
+            {
+              "column": 3,
+              "row": 3,
+              "x": 192,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/watering/direita-03.png"
+            },
+            {
+              "column": 4,
+              "row": 3,
+              "x": 256,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/watering/direita-04.png"
+            },
+            {
+              "column": 5,
+              "row": 3,
+              "x": 320,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/watering/direita-05.png"
+            },
+            {
+              "column": 6,
+              "row": 3,
+              "x": 384,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/watering/direita-06.png"
+            },
+            {
+              "column": 7,
+              "row": 3,
+              "x": 448,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/watering/direita-07.png"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "combat",
+      "nome": "Postura de combate",
+      "png": "animacoes/combat.png",
+      "width": 832,
+      "height": 256,
+      "total": 8,
+      "sequences": [
+        {
+          "row": 0,
+          "direcao": "costas",
+          "frames": [
+            {
+              "column": 0,
+              "row": 0,
+              "x": 0,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/combat/costas-00.png"
+            },
+            {
+              "column": 1,
+              "row": 0,
+              "x": 64,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/combat/costas-01.png"
+            }
+          ]
+        },
+        {
+          "row": 1,
+          "direcao": "esquerda",
+          "frames": [
+            {
+              "column": 0,
+              "row": 1,
+              "x": 0,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/combat/esquerda-00.png"
+            },
+            {
+              "column": 1,
+              "row": 1,
+              "x": 64,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/combat/esquerda-01.png"
+            }
+          ]
+        },
+        {
+          "row": 2,
+          "direcao": "frente",
+          "frames": [
+            {
+              "column": 0,
+              "row": 2,
+              "x": 0,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/combat/frente-00.png"
+            },
+            {
+              "column": 1,
+              "row": 2,
+              "x": 64,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/combat/frente-01.png"
+            }
+          ]
+        },
+        {
+          "row": 3,
+          "direcao": "direita",
+          "frames": [
+            {
+              "column": 0,
+              "row": 3,
+              "x": 0,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/combat/direita-00.png"
+            },
+            {
+              "column": 1,
+              "row": 3,
+              "x": 64,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/combat/direita-01.png"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "1h_slash",
+      "nome": "Corte de uma mão",
+      "png": "animacoes/1h_slash.png",
+      "width": 832,
+      "height": 256,
+      "total": 52,
+      "sequences": [
+        {
+          "row": 0,
+          "direcao": "costas",
+          "frames": [
+            {
+              "column": 0,
+              "row": 0,
+              "x": 0,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/costas-00.png"
+            },
+            {
+              "column": 1,
+              "row": 0,
+              "x": 64,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/costas-01.png"
+            },
+            {
+              "column": 2,
+              "row": 0,
+              "x": 128,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/costas-02.png"
+            },
+            {
+              "column": 3,
+              "row": 0,
+              "x": 192,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/costas-03.png"
+            },
+            {
+              "column": 4,
+              "row": 0,
+              "x": 256,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/costas-04.png"
+            },
+            {
+              "column": 5,
+              "row": 0,
+              "x": 320,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/costas-05.png"
+            },
+            {
+              "column": 6,
+              "row": 0,
+              "x": 384,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/costas-06.png"
+            },
+            {
+              "column": 7,
+              "row": 0,
+              "x": 448,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/costas-07.png"
+            },
+            {
+              "column": 8,
+              "row": 0,
+              "x": 512,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/costas-08.png"
+            },
+            {
+              "column": 9,
+              "row": 0,
+              "x": 576,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/costas-09.png"
+            },
+            {
+              "column": 10,
+              "row": 0,
+              "x": 640,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/costas-10.png"
+            },
+            {
+              "column": 11,
+              "row": 0,
+              "x": 704,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/costas-11.png"
+            },
+            {
+              "column": 12,
+              "row": 0,
+              "x": 768,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/costas-12.png"
+            }
+          ]
+        },
+        {
+          "row": 1,
+          "direcao": "esquerda",
+          "frames": [
+            {
+              "column": 0,
+              "row": 1,
+              "x": 0,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/esquerda-00.png"
+            },
+            {
+              "column": 1,
+              "row": 1,
+              "x": 64,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/esquerda-01.png"
+            },
+            {
+              "column": 2,
+              "row": 1,
+              "x": 128,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/esquerda-02.png"
+            },
+            {
+              "column": 3,
+              "row": 1,
+              "x": 192,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/esquerda-03.png"
+            },
+            {
+              "column": 4,
+              "row": 1,
+              "x": 256,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/esquerda-04.png"
+            },
+            {
+              "column": 5,
+              "row": 1,
+              "x": 320,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/esquerda-05.png"
+            },
+            {
+              "column": 6,
+              "row": 1,
+              "x": 384,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/esquerda-06.png"
+            },
+            {
+              "column": 7,
+              "row": 1,
+              "x": 448,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/esquerda-07.png"
+            },
+            {
+              "column": 8,
+              "row": 1,
+              "x": 512,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/esquerda-08.png"
+            },
+            {
+              "column": 9,
+              "row": 1,
+              "x": 576,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/esquerda-09.png"
+            },
+            {
+              "column": 10,
+              "row": 1,
+              "x": 640,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/esquerda-10.png"
+            },
+            {
+              "column": 11,
+              "row": 1,
+              "x": 704,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/esquerda-11.png"
+            },
+            {
+              "column": 12,
+              "row": 1,
+              "x": 768,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/esquerda-12.png"
+            }
+          ]
+        },
+        {
+          "row": 2,
+          "direcao": "frente",
+          "frames": [
+            {
+              "column": 0,
+              "row": 2,
+              "x": 0,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/frente-00.png"
+            },
+            {
+              "column": 1,
+              "row": 2,
+              "x": 64,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/frente-01.png"
+            },
+            {
+              "column": 2,
+              "row": 2,
+              "x": 128,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/frente-02.png"
+            },
+            {
+              "column": 3,
+              "row": 2,
+              "x": 192,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/frente-03.png"
+            },
+            {
+              "column": 4,
+              "row": 2,
+              "x": 256,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/frente-04.png"
+            },
+            {
+              "column": 5,
+              "row": 2,
+              "x": 320,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/frente-05.png"
+            },
+            {
+              "column": 6,
+              "row": 2,
+              "x": 384,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/frente-06.png"
+            },
+            {
+              "column": 7,
+              "row": 2,
+              "x": 448,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/frente-07.png"
+            },
+            {
+              "column": 8,
+              "row": 2,
+              "x": 512,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/frente-08.png"
+            },
+            {
+              "column": 9,
+              "row": 2,
+              "x": 576,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/frente-09.png"
+            },
+            {
+              "column": 10,
+              "row": 2,
+              "x": 640,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/frente-10.png"
+            },
+            {
+              "column": 11,
+              "row": 2,
+              "x": 704,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/frente-11.png"
+            },
+            {
+              "column": 12,
+              "row": 2,
+              "x": 768,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/frente-12.png"
+            }
+          ]
+        },
+        {
+          "row": 3,
+          "direcao": "direita",
+          "frames": [
+            {
+              "column": 0,
+              "row": 3,
+              "x": 0,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/direita-00.png"
+            },
+            {
+              "column": 1,
+              "row": 3,
+              "x": 64,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/direita-01.png"
+            },
+            {
+              "column": 2,
+              "row": 3,
+              "x": 128,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/direita-02.png"
+            },
+            {
+              "column": 3,
+              "row": 3,
+              "x": 192,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/direita-03.png"
+            },
+            {
+              "column": 4,
+              "row": 3,
+              "x": 256,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/direita-04.png"
+            },
+            {
+              "column": 5,
+              "row": 3,
+              "x": 320,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/direita-05.png"
+            },
+            {
+              "column": 6,
+              "row": 3,
+              "x": 384,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/direita-06.png"
+            },
+            {
+              "column": 7,
+              "row": 3,
+              "x": 448,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/direita-07.png"
+            },
+            {
+              "column": 8,
+              "row": 3,
+              "x": 512,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/direita-08.png"
+            },
+            {
+              "column": 9,
+              "row": 3,
+              "x": 576,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/direita-09.png"
+            },
+            {
+              "column": 10,
+              "row": 3,
+              "x": 640,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/direita-10.png"
+            },
+            {
+              "column": 11,
+              "row": 3,
+              "x": 704,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/direita-11.png"
+            },
+            {
+              "column": 12,
+              "row": 3,
+              "x": 768,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_slash/direita-12.png"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "1h_backslash",
+      "nome": "Corte reverso (nome do ZIP)",
+      "png": "animacoes/1h_backslash.png",
+      "width": 832,
+      "height": 256,
+      "total": 52,
+      "sequences": [
+        {
+          "row": 0,
+          "direcao": "costas",
+          "frames": [
+            {
+              "column": 0,
+              "row": 0,
+              "x": 0,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/costas-00.png"
+            },
+            {
+              "column": 1,
+              "row": 0,
+              "x": 64,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/costas-01.png"
+            },
+            {
+              "column": 2,
+              "row": 0,
+              "x": 128,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/costas-02.png"
+            },
+            {
+              "column": 3,
+              "row": 0,
+              "x": 192,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/costas-03.png"
+            },
+            {
+              "column": 4,
+              "row": 0,
+              "x": 256,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/costas-04.png"
+            },
+            {
+              "column": 5,
+              "row": 0,
+              "x": 320,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/costas-05.png"
+            },
+            {
+              "column": 6,
+              "row": 0,
+              "x": 384,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/costas-06.png"
+            },
+            {
+              "column": 7,
+              "row": 0,
+              "x": 448,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/costas-07.png"
+            },
+            {
+              "column": 8,
+              "row": 0,
+              "x": 512,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/costas-08.png"
+            },
+            {
+              "column": 9,
+              "row": 0,
+              "x": 576,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/costas-09.png"
+            },
+            {
+              "column": 10,
+              "row": 0,
+              "x": 640,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/costas-10.png"
+            },
+            {
+              "column": 11,
+              "row": 0,
+              "x": 704,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/costas-11.png"
+            },
+            {
+              "column": 12,
+              "row": 0,
+              "x": 768,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/costas-12.png"
+            }
+          ]
+        },
+        {
+          "row": 1,
+          "direcao": "esquerda",
+          "frames": [
+            {
+              "column": 0,
+              "row": 1,
+              "x": 0,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/esquerda-00.png"
+            },
+            {
+              "column": 1,
+              "row": 1,
+              "x": 64,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/esquerda-01.png"
+            },
+            {
+              "column": 2,
+              "row": 1,
+              "x": 128,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/esquerda-02.png"
+            },
+            {
+              "column": 3,
+              "row": 1,
+              "x": 192,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/esquerda-03.png"
+            },
+            {
+              "column": 4,
+              "row": 1,
+              "x": 256,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/esquerda-04.png"
+            },
+            {
+              "column": 5,
+              "row": 1,
+              "x": 320,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/esquerda-05.png"
+            },
+            {
+              "column": 6,
+              "row": 1,
+              "x": 384,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/esquerda-06.png"
+            },
+            {
+              "column": 7,
+              "row": 1,
+              "x": 448,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/esquerda-07.png"
+            },
+            {
+              "column": 8,
+              "row": 1,
+              "x": 512,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/esquerda-08.png"
+            },
+            {
+              "column": 9,
+              "row": 1,
+              "x": 576,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/esquerda-09.png"
+            },
+            {
+              "column": 10,
+              "row": 1,
+              "x": 640,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/esquerda-10.png"
+            },
+            {
+              "column": 11,
+              "row": 1,
+              "x": 704,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/esquerda-11.png"
+            },
+            {
+              "column": 12,
+              "row": 1,
+              "x": 768,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/esquerda-12.png"
+            }
+          ]
+        },
+        {
+          "row": 2,
+          "direcao": "frente",
+          "frames": [
+            {
+              "column": 0,
+              "row": 2,
+              "x": 0,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/frente-00.png"
+            },
+            {
+              "column": 1,
+              "row": 2,
+              "x": 64,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/frente-01.png"
+            },
+            {
+              "column": 2,
+              "row": 2,
+              "x": 128,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/frente-02.png"
+            },
+            {
+              "column": 3,
+              "row": 2,
+              "x": 192,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/frente-03.png"
+            },
+            {
+              "column": 4,
+              "row": 2,
+              "x": 256,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/frente-04.png"
+            },
+            {
+              "column": 5,
+              "row": 2,
+              "x": 320,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/frente-05.png"
+            },
+            {
+              "column": 6,
+              "row": 2,
+              "x": 384,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/frente-06.png"
+            },
+            {
+              "column": 7,
+              "row": 2,
+              "x": 448,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/frente-07.png"
+            },
+            {
+              "column": 8,
+              "row": 2,
+              "x": 512,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/frente-08.png"
+            },
+            {
+              "column": 9,
+              "row": 2,
+              "x": 576,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/frente-09.png"
+            },
+            {
+              "column": 10,
+              "row": 2,
+              "x": 640,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/frente-10.png"
+            },
+            {
+              "column": 11,
+              "row": 2,
+              "x": 704,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/frente-11.png"
+            },
+            {
+              "column": 12,
+              "row": 2,
+              "x": 768,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/frente-12.png"
+            }
+          ]
+        },
+        {
+          "row": 3,
+          "direcao": "direita",
+          "frames": [
+            {
+              "column": 0,
+              "row": 3,
+              "x": 0,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/direita-00.png"
+            },
+            {
+              "column": 1,
+              "row": 3,
+              "x": 64,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/direita-01.png"
+            },
+            {
+              "column": 2,
+              "row": 3,
+              "x": 128,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/direita-02.png"
+            },
+            {
+              "column": 3,
+              "row": 3,
+              "x": 192,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/direita-03.png"
+            },
+            {
+              "column": 4,
+              "row": 3,
+              "x": 256,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/direita-04.png"
+            },
+            {
+              "column": 5,
+              "row": 3,
+              "x": 320,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/direita-05.png"
+            },
+            {
+              "column": 6,
+              "row": 3,
+              "x": 384,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/direita-06.png"
+            },
+            {
+              "column": 7,
+              "row": 3,
+              "x": 448,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/direita-07.png"
+            },
+            {
+              "column": 8,
+              "row": 3,
+              "x": 512,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/direita-08.png"
+            },
+            {
+              "column": 9,
+              "row": 3,
+              "x": 576,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/direita-09.png"
+            },
+            {
+              "column": 10,
+              "row": 3,
+              "x": 640,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/direita-10.png"
+            },
+            {
+              "column": 11,
+              "row": 3,
+              "x": 704,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/direita-11.png"
+            },
+            {
+              "column": 12,
+              "row": 3,
+              "x": 768,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_backslash/direita-12.png"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "1h_halfslash",
+      "nome": "Meio corte",
+      "png": "animacoes/1h_halfslash.png",
+      "width": 832,
+      "height": 256,
+      "total": 24,
+      "sequences": [
+        {
+          "row": 0,
+          "direcao": "costas",
+          "frames": [
+            {
+              "column": 0,
+              "row": 0,
+              "x": 0,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_halfslash/costas-00.png"
+            },
+            {
+              "column": 1,
+              "row": 0,
+              "x": 64,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_halfslash/costas-01.png"
+            },
+            {
+              "column": 2,
+              "row": 0,
+              "x": 128,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_halfslash/costas-02.png"
+            },
+            {
+              "column": 3,
+              "row": 0,
+              "x": 192,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_halfslash/costas-03.png"
+            },
+            {
+              "column": 4,
+              "row": 0,
+              "x": 256,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_halfslash/costas-04.png"
+            },
+            {
+              "column": 5,
+              "row": 0,
+              "x": 320,
+              "y": 0,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_halfslash/costas-05.png"
+            }
+          ]
+        },
+        {
+          "row": 1,
+          "direcao": "esquerda",
+          "frames": [
+            {
+              "column": 0,
+              "row": 1,
+              "x": 0,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_halfslash/esquerda-00.png"
+            },
+            {
+              "column": 1,
+              "row": 1,
+              "x": 64,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_halfslash/esquerda-01.png"
+            },
+            {
+              "column": 2,
+              "row": 1,
+              "x": 128,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_halfslash/esquerda-02.png"
+            },
+            {
+              "column": 3,
+              "row": 1,
+              "x": 192,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_halfslash/esquerda-03.png"
+            },
+            {
+              "column": 4,
+              "row": 1,
+              "x": 256,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_halfslash/esquerda-04.png"
+            },
+            {
+              "column": 5,
+              "row": 1,
+              "x": 320,
+              "y": 64,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_halfslash/esquerda-05.png"
+            }
+          ]
+        },
+        {
+          "row": 2,
+          "direcao": "frente",
+          "frames": [
+            {
+              "column": 0,
+              "row": 2,
+              "x": 0,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_halfslash/frente-00.png"
+            },
+            {
+              "column": 1,
+              "row": 2,
+              "x": 64,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_halfslash/frente-01.png"
+            },
+            {
+              "column": 2,
+              "row": 2,
+              "x": 128,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_halfslash/frente-02.png"
+            },
+            {
+              "column": 3,
+              "row": 2,
+              "x": 192,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_halfslash/frente-03.png"
+            },
+            {
+              "column": 4,
+              "row": 2,
+              "x": 256,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_halfslash/frente-04.png"
+            },
+            {
+              "column": 5,
+              "row": 2,
+              "x": 320,
+              "y": 128,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_halfslash/frente-05.png"
+            }
+          ]
+        },
+        {
+          "row": 3,
+          "direcao": "direita",
+          "frames": [
+            {
+              "column": 0,
+              "row": 3,
+              "x": 0,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_halfslash/direita-00.png"
+            },
+            {
+              "column": 1,
+              "row": 3,
+              "x": 64,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_halfslash/direita-01.png"
+            },
+            {
+              "column": 2,
+              "row": 3,
+              "x": 128,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_halfslash/direita-02.png"
+            },
+            {
+              "column": 3,
+              "row": 3,
+              "x": 192,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_halfslash/direita-03.png"
+            },
+            {
+              "column": 4,
+              "row": 3,
+              "x": 256,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_halfslash/direita-04.png"
+            },
+            {
+              "column": 5,
+              "row": 3,
+              "x": 320,
+              "y": 192,
+              "w": 64,
+              "h": 64,
+              "file": "quadros/1h_halfslash/direita-05.png"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

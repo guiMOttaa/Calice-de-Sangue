@@ -31,6 +31,13 @@ import {
   getPlazaArrivalFrames,
   PlayerPoseCategory,
 } from './sprites';
+import {
+  BLACK_WORN_TAPE_PALETTE,
+  OFFICIAL_TAPE_01_ID,
+  RED_TAPE_PALETTE,
+  SECRET_TAPE_ID,
+  drawWorldCassetteProp,
+} from './tapeData';
 import { getEnvironmentPatterns } from './textures';
 import {
   DungeonCaptainCutsceneState,
@@ -183,6 +190,10 @@ export function renderScene(rc: RenderContext): void {
     plazaNpcs,
     introCutscene,
   } = rc;
+
+  if (width < 1 || height < 1) {
+    return;
+  }
 
   if (
     progress.currentZone === 'plaza' ||
@@ -361,6 +372,12 @@ export function renderScene(rc: RenderContext): void {
     if (light.zone === 'corridor' && !progress.doorUnlocked) continue;
     if (light.id === 'desk_lamp_light' && !progress.deskLampOn) continue;
     if (light.id === 'tv_screen_light' && !progress.tvOn) continue;
+    if (
+      light.id === 'secret_corridor_light' &&
+      (!progress.secretWallOpen || progress.secretWallOpenAmount < 0.05)
+    ) {
+      continue;
+    }
     const flickerMod =
       light.id === 'desk_lamp_light'
         ? surge.deskLampFactor
@@ -476,7 +493,9 @@ export function renderScene(rc: RenderContext): void {
     ctx.scale(1 / zoom, 1 / zoom);
     ctx.translate(-width / 2, -height / 2);
     ctx.filter = 'blur(7px)';
-    ctx.drawImage(shadowCanvas, 0, 0, width, height);
+    if (shadowCanvas.width > 0 && shadowCanvas.height > 0) {
+      ctx.drawImage(shadowCanvas, 0, 0, width, height);
+    }
     ctx.filter = 'none';
     ctx.restore();
   }
@@ -495,14 +514,16 @@ export function renderScene(rc: RenderContext): void {
   ctx.restore();
 
   // 2. Raycast Outer Wall & Locked Door Fog-of-War Darkness Mask
-  if (lightCanvas.width !== width || lightCanvas.height !== height) {
-    lightCanvas.width = width;
-    lightCanvas.height = height;
+  const lightW = Math.max(1, Math.ceil(width));
+  const lightH = Math.max(1, Math.ceil(height));
+  if (lightCanvas.width !== lightW || lightCanvas.height !== lightH) {
+    lightCanvas.width = lightW;
+    lightCanvas.height = lightH;
   }
 
-  lightCtx.clearRect(0, 0, width, height);
+  lightCtx.clearRect(0, 0, lightW, lightH);
   lightCtx.fillStyle = 'rgba(3, 4, 7, 0.99)';
-  lightCtx.fillRect(0, 0, width, height);
+  lightCtx.fillRect(0, 0, lightW, lightH);
 
   if (wallVisibilityPoly.length >= 3) {
     lightCtx.save();
@@ -590,7 +611,9 @@ export function renderScene(rc: RenderContext): void {
     lightCtx.restore();
   }
 
-  ctx.drawImage(lightCanvas, 0, 0);
+  if (lightCanvas.width > 0 && lightCanvas.height > 0) {
+    ctx.drawImage(lightCanvas, 0, 0);
+  }
 
   // 2b. Soft smoky dream-mist clouds outside the corridor only after exiting the study
   drawDreamVoidClouds(ctx, width, height, cameraX, cameraY, zoom, time, player, progress);
@@ -803,6 +826,45 @@ function drawFloor(ctx: CanvasRenderingContext2D, floor: FloorRegion): void {
     leftShadow.addColorStop(1, 'rgba(4, 5, 9, 0)');
     ctx.fillStyle = leftShadow;
     ctx.fillRect(floor.x, floor.y, 16, floor.h);
+
+    if (floor.id === 'secret_corridor_floor') {
+      // Eerie desaturated veil, damp wall shadows, and jagged stone cracks
+      ctx.fillStyle = 'rgba(18, 13, 22, 0.46)';
+      ctx.fillRect(floor.x, floor.y, floor.w, floor.h);
+
+      const rightShadow = ctx.createLinearGradient(floor.x + floor.w - 16, 0, floor.x + floor.w, 0);
+      rightShadow.addColorStop(0, 'rgba(4, 3, 7, 0)');
+      rightShadow.addColorStop(1, 'rgba(4, 3, 7, 0.62)');
+      ctx.fillStyle = rightShadow;
+      ctx.fillRect(floor.x + floor.w - 16, floor.y, 16, floor.h);
+
+      // Jagged cracks and faint ash smears across the narrow floor
+      ctx.strokeStyle = 'rgba(6, 5, 10, 0.78)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(floor.x + 14, floor.y + 34);
+      ctx.lineTo(floor.x + 25, floor.y + 42);
+      ctx.lineTo(floor.x + 22, floor.y + 53);
+      ctx.moveTo(floor.x + 48, floor.y + 72);
+      ctx.lineTo(floor.x + 39, floor.y + 84);
+      ctx.lineTo(floor.x + 46, floor.y + 98);
+      ctx.moveTo(floor.x + 20, floor.y + 118);
+      ctx.lineTo(floor.x + 33, floor.y + 129);
+      ctx.lineTo(floor.x + 29, floor.y + 145);
+      ctx.stroke();
+
+      // Faint pale dusty pebbles & unsettling floor stain near the headstone
+      ctx.fillStyle = 'rgba(64, 38, 44, 0.24)';
+      ctx.beginPath();
+      ctx.ellipse(floor.x + floor.w / 2, floor.y + 42, 18, 12, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(130, 126, 138, 0.16)';
+      ctx.fillRect(floor.x + 16, floor.y + 24, 2, 2);
+      ctx.fillRect(floor.x + 47, floor.y + 58, 2, 1);
+      ctx.fillRect(floor.x + 29, floor.y + 96, 1, 2);
+      ctx.fillRect(floor.x + 18, floor.y + 132, 2, 1);
+      ctx.fillRect(floor.x + 45, floor.y + 148, 2, 2);
+    }
   }
 }
 
@@ -1388,16 +1450,21 @@ function drawProp(
       // Ceramic mug & folded scrap paper on side table
       ctx.fillStyle = '#8b8a82';
       ctx.beginPath();
-      ctx.arc(prop.x + 15, prop.y + 12, 4, 0, Math.PI * 2);
+      ctx.arc(prop.x + 11.5, prop.y + 11, 4, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#241a15';
       ctx.beginPath();
-      ctx.arc(prop.x + 15, prop.y + 12, 2.2, 0, Math.PI * 2);
+      ctx.arc(prop.x + 11.5, prop.y + 11, 2.2, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#aba18c';
-      ctx.fillRect(prop.x + 23, prop.y + 12, 6, 7);
+      ctx.fillRect(prop.x + 21, prop.y + 6, 5, 5);
       ctx.fillStyle = 'rgba(40, 34, 28, 0.5)';
-      ctx.fillRect(prop.x + 24, prop.y + 14, 4, 1);
+      ctx.fillRect(prop.x + 22, prop.y + 8, 3, 1);
+
+      // Official Tape 01 (reddish recolor of the abandoned house cassette model) until collected
+      if (!progress.collectedTapes.includes(OFFICIAL_TAPE_01_ID)) {
+        drawWorldCassetteProp(ctx, prop.x + 23, prop.y + 16, time, RED_TAPE_PALETTE, 0.78, -0.16);
+      }
       break;
     }
 
@@ -1521,6 +1588,212 @@ function drawProp(
       const sprite = npcFrames[frame];
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(sprite, Math.round(prop.x - 3), Math.round(prop.y - 6), 40, 50);
+      break;
+    }
+
+    case 'secret_wall_panel': {
+      const patterns = getEnvironmentPatterns(ctx);
+      const t = Math.max(0, Math.min(1, progress.secretWallOpenAmount));
+      const ease = t * t * (3 - 2 * t);
+      const slideX = ease * prop.w;
+      const faceH = Math.min(32, prop.h * 0.65);
+      const capH = prop.h - faceH;
+      const upperH = Math.floor(faceH * 0.48);
+      const wainsY = prop.y + capH + upperH;
+      const wainsH = faceH - upperH;
+
+      // Dark opening gap behind the sliding panel once it moves aside
+      if (t > 0.01) {
+        ctx.fillStyle = '#06050a';
+        ctx.fillRect(prop.x, prop.y, prop.w, capH);
+        const depthFade = ctx.createLinearGradient(prop.x, prop.y + capH, prop.x, prop.y + prop.h);
+        depthFade.addColorStop(0, 'rgba(8, 6, 14, 0.68)');
+        depthFade.addColorStop(1, 'rgba(8, 6, 14, 0)');
+        ctx.fillStyle = depthFade;
+        ctx.fillRect(prop.x, prop.y + capH, prop.w, faceH);
+      }
+
+      // Clip sliding slab cleanly inside the doorway recess so it slides behind the right wall
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(prop.x, prop.y, prop.w, prop.h);
+      ctx.clip();
+      ctx.translate(slideX, 0);
+
+      // Matching study north wall cap, cornice, slate plaster & wainscot paneling
+      ctx.fillStyle = '#06080c';
+      ctx.fillRect(prop.x, prop.y, prop.w, capH);
+      ctx.fillStyle = '#2c3543';
+      ctx.fillRect(prop.x, prop.y + capH - 3, prop.w, 2);
+      ctx.fillStyle = '#11151d';
+      ctx.fillRect(prop.x, prop.y + capH - 1, prop.w, 1);
+
+      ctx.fillStyle = patterns.plasterPattern ?? '#1b222e';
+      ctx.fillRect(prop.x, prop.y + capH, prop.w, upperH);
+
+      ctx.fillStyle = '#261a12';
+      ctx.fillRect(prop.x, wainsY, prop.w, wainsH);
+      ctx.fillStyle = '#3d2b1e';
+      ctx.fillRect(prop.x, wainsY, prop.w, 2);
+      ctx.fillStyle = '#120c08';
+      ctx.fillRect(prop.x, wainsY + wainsH - 2, prop.w, 2);
+
+      // Recessed center wainscot panel
+      ctx.fillStyle = '#1a110c';
+      ctx.fillRect(prop.x + 7, wainsY + 4, prop.w - 14, wainsH - 8);
+      ctx.fillStyle = '#332419';
+      ctx.fillRect(prop.x + 8, wainsY + 5, prop.w - 16, Math.max(1, wainsH - 10));
+      ctx.fillStyle = '#221710';
+      ctx.fillRect(prop.x + 9, wainsY + 6, prop.w - 18, Math.max(1, wainsH - 12));
+
+      // Ultra-subtle hairline seam on left & right edge of the hidden door slab
+      ctx.fillStyle = 'rgba(5, 4, 8, 0.72)';
+      ctx.fillRect(prop.x, prop.y + capH, 1.5, faceH);
+      ctx.fillRect(prop.x + prop.w - 1.5, prop.y + capH, 1.5, faceH);
+      ctx.restore();
+
+      // Swirl of falling plaster dust while sliding open
+      if (t > 0.02 && t < 0.96) {
+        const dustAlpha = Math.sin(t * Math.PI) * 0.55;
+        ctx.fillStyle = `rgba(176, 168, 158, ${dustAlpha})`;
+        for (let i = 0; i < 6; i++) {
+          const px = prop.x + 4 + ((i * 7 + time * 26) % (prop.w - 6));
+          const py = prop.y + prop.h - 2 + Math.sin(time * 8 + i * 1.9) * 3;
+          ctx.fillRect(px, py, 3, 2);
+        }
+      }
+      break;
+    }
+
+    case 'secret_headstone': {
+      const cx = prop.x + prop.w / 2;
+      const baseY = prop.y + prop.h;
+      const breakT = progress.secretHeadstoneBreakTimer;
+
+      // Ground contact shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.62)';
+      ctx.beginPath();
+      ctx.ellipse(cx, baseY - 2, 18, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Low moss/ash base plinth
+      ctx.fillStyle = '#1b1b22';
+      ctx.fillRect(cx - 15, baseY - 8, 30, 8);
+      ctx.fillStyle = '#2d2d37';
+      ctx.fillRect(cx - 14, baseY - 7, 28, 3);
+
+      if (!progress.secretHeadstoneBroken) {
+        // Intact weathered gothic headstone silhouette
+        ctx.fillStyle = '#0e0e13';
+        ctx.beginPath();
+        ctx.moveTo(cx - 13, baseY - 6);
+        ctx.lineTo(cx - 13, baseY - 28);
+        ctx.arc(cx, baseY - 28, 13, Math.PI, 0, false);
+        ctx.lineTo(cx + 13, baseY - 6);
+        ctx.closePath();
+        ctx.fill();
+
+        // Main carved granite face
+        ctx.fillStyle = '#33333d';
+        ctx.beginPath();
+        ctx.moveTo(cx - 11, baseY - 7);
+        ctx.lineTo(cx - 11, baseY - 28);
+        ctx.arc(cx, baseY - 28, 11, Math.PI, 0, false);
+        ctx.lineTo(cx + 11, baseY - 7);
+        ctx.closePath();
+        ctx.fill();
+
+        // Top-left rim light
+        ctx.strokeStyle = highlighted ? 'rgba(220, 210, 232, 0.65)' : 'rgba(130, 128, 145, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(cx, baseY - 28, 10.5, Math.PI * 1.05, Math.PI * 1.85, false);
+        ctx.stroke();
+
+        // Subtle engraved cross/sigil + ominous vertical fracture line
+        ctx.fillStyle = '#1c1c24';
+        ctx.fillRect(cx - 1, baseY - 31, 2, 13);
+        ctx.fillRect(cx - 5, baseY - 27, 10, 2);
+
+        ctx.strokeStyle = '#141118';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(cx + 2, baseY - 36);
+        ctx.lineTo(cx - 2, baseY - 24);
+        ctx.lineTo(cx + 3, baseY - 14);
+        ctx.lineTo(cx - 1, baseY - 7);
+        ctx.stroke();
+      } else {
+        // Shattered headstone halves fallen outward + scattered stone rubble
+        ctx.fillStyle = '#25252e';
+        ctx.beginPath();
+        ctx.moveTo(cx - 17, baseY - 3);
+        ctx.lineTo(cx - 16, baseY - 16);
+        ctx.lineTo(cx - 9, baseY - 13);
+        ctx.lineTo(cx - 6, baseY - 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#0d0d12';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.fillStyle = '#2b2b34';
+        ctx.beginPath();
+        ctx.moveTo(cx + 16, baseY - 3);
+        ctx.lineTo(cx + 15, baseY - 18);
+        ctx.lineTo(cx + 8, baseY - 12);
+        ctx.lineTo(cx + 6, baseY - 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#0d0d12';
+        ctx.stroke();
+
+        // Rubble fragments around plinth
+        ctx.fillStyle = '#3a3a45';
+        ctx.fillRect(cx - 19, baseY + 1, 4, 3);
+        ctx.fillRect(cx + 12, baseY + 2, 5, 3);
+        ctx.fillRect(cx - 7, baseY + 4, 4, 2);
+        ctx.fillRect(cx + 3, baseY + 3, 3, 2);
+
+        // Expanding dust puff right after shattering
+        if (breakT > 0 && breakT < 0.85) {
+          const p = breakT / 0.85;
+          const alpha = (1 - p) * 0.45;
+          ctx.fillStyle = `rgba(170, 166, 178, ${alpha})`;
+          for (let i = 0; i < 8; i++) {
+            const ang = (i / 8) * Math.PI * 2;
+            const dist = 6 + p * 26;
+            const sz = 6 - p * 3;
+            ctx.beginPath();
+            ctx.arc(
+              cx + Math.cos(ang) * dist,
+              baseY - 14 + Math.sin(ang) * dist * 0.55,
+              Math.max(1, sz),
+              0,
+              Math.PI * 2
+            );
+            ctx.fill();
+          }
+        }
+
+        // Worn all-black secret cassette tape resting inside the broken headstone until collected
+        if (!progress.collectedTapes.includes(SECRET_TAPE_ID)) {
+          drawWorldCassetteProp(
+            ctx,
+            cx,
+            baseY - 11,
+            time,
+            BLACK_WORN_TAPE_PALETTE,
+            0.9,
+            0.12
+          );
+          // Occasional faint static flicker spark over the cursed black tape
+          if (Math.sin(time * 23) * Math.sin(time * 7.3) > 0.72) {
+            ctx.fillStyle = 'rgba(230, 232, 240, 0.78)';
+            ctx.fillRect(cx - 7 + Math.sin(time * 41) * 4, baseY - 15, 6, 1);
+          }
+        }
+      }
       break;
     }
 

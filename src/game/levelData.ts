@@ -3,6 +3,7 @@ import {
   createPlazaProps,
   createWestStreetInteractables,
 } from './plazaData';
+import { OFFICIAL_TAPE_01_ID, SECRET_TAPE_ID } from './tapeData';
 import {
   FloorRegion,
   Interactable,
@@ -35,6 +36,7 @@ export interface LevelDefinition {
   wallSightSegments: Segment[];
   propSightSegments: Segment[];
   doorSightSegment: Segment;
+  secretWallSightSegment: Segment;
   plazaProps: PropEntity[];
   plazaInteractables: Interactable[];
   westStreetInteractables: Interactable[];
@@ -78,10 +80,23 @@ export function createLevelOne(): LevelDefinition {
       h: 524,
       material: 'stone',
     },
+    {
+      id: 'secret_corridor_floor',
+      zone: 'study',
+      x: 358,
+      y: -116,
+      w: 66,
+      h: 176,
+      material: 'stone',
+    },
   ];
 
   const walls: WallBlock[] = [
-    { id: 'w_study_north', x: 12, y: 12, w: 696, h: 48, showSouthFace: true, style: 'study_slate' },
+    { id: 'w_study_north_left', x: 12, y: 12, w: 360, h: 48, showSouthFace: true, style: 'study_slate' },
+    { id: 'w_study_north_right', x: 410, y: 12, w: 298, h: 48, showSouthFace: true, style: 'study_slate' },
+    { id: 'w_secret_west', x: 310, y: -164, w: 48, h: 176, showSouthFace: false, style: 'corridor_stone' },
+    { id: 'w_secret_east', x: 424, y: -164, w: 48, h: 176, showSouthFace: false, style: 'corridor_stone' },
+    { id: 'w_secret_north', x: 310, y: -164, w: 162, h: 48, showSouthFace: true, style: 'corridor_stone' },
     { id: 'w_study_south', x: 12, y: 500, w: 696, h: 48, showSouthFace: false, style: 'study_slate' },
     { id: 'w_study_west', x: 12, y: 60, w: 48, h: 440, showSouthFace: false, style: 'study_slate' },
     { id: 'w_study_east_top', x: 660, y: 60, w: 48, h: 160, showSouthFace: true, style: 'study_slate' },
@@ -160,7 +175,7 @@ export function createLevelOne(): LevelDefinition {
       h: 48,
       sortY: 92,
       solid: true,
-      collider: { x: 258, y: 58, w: 118, h: 34 },
+      collider: { x: 258, y: 58, w: 114, h: 34 },
       interactableId: 'examine_north_shelf_left',
       blocksSight: true,
     },
@@ -173,9 +188,31 @@ export function createLevelOne(): LevelDefinition {
       h: 48,
       sortY: 92,
       solid: true,
-      collider: { x: 406, y: 58, w: 118, h: 34 },
+      collider: { x: 410, y: 58, w: 114, h: 34 },
       interactableId: 'examine_north_shelf_right',
       blocksSight: true,
+    },
+    {
+      id: 'secret_wall_panel',
+      kind: 'secret_wall_panel',
+      x: 372,
+      y: 12,
+      w: 38,
+      h: 48,
+      sortY: 60,
+      solid: false,
+    },
+    {
+      id: 'secret_headstone',
+      kind: 'secret_headstone',
+      x: 375,
+      y: -120,
+      w: 32,
+      h: 42,
+      sortY: -80,
+      solid: true,
+      collider: { x: 376, y: -104, w: 30, h: 22 },
+      interactableId: 'secret_headstone_interact',
     },
     {
       id: 'shelf_west_1',
@@ -225,6 +262,7 @@ export function createLevelOne(): LevelDefinition {
       sortY: 440,
       solid: true,
       collider: { x: 292, y: 410, w: 30, h: 28 },
+      interactableId: 'study_tape_01',
     },
     {
       id: 'books_sw_1',
@@ -586,6 +624,41 @@ export function createLevelOne(): LevelDefinition {
       examineText:
         'Você se abaixa para olhar debaixo da televisão. Apenas poeira antiga e fios arrebentados sob o móvel.',
     },
+    {
+      id: 'study_tape_01',
+      label: 'Fita 01 — História',
+      x: 307,
+      y: 418,
+      cueX: 307,
+      cueY: 392,
+      radius: 62,
+      hitBox: { x: 286, y: 400, w: 42, h: 36 },
+      kind: 'tape_pickup',
+      tapeId: OFFICIAL_TAPE_01_ID,
+    },
+    {
+      id: 'secret_headstone_interact',
+      label: 'Examinar Lápide',
+      x: 391,
+      y: -86,
+      cueX: 391,
+      cueY: -126,
+      radius: 62,
+      hitBox: { x: 369, y: -122, w: 44, h: 48 },
+      kind: 'secret_headstone',
+    },
+    {
+      id: 'secret_tape_pickup',
+      label: 'Fita Desgastada',
+      x: 391,
+      y: -86,
+      cueX: 391,
+      cueY: -120,
+      radius: 64,
+      hitBox: { x: 369, y: -120, w: 44, h: 48 },
+      kind: 'tape_pickup',
+      tapeId: SECRET_TAPE_ID,
+    },
   ];
 
   const lights: LightSource[] = [
@@ -616,6 +689,16 @@ export function createLevelOne(): LevelDefinition {
       radius: 200,
       color: '115, 138, 170',
       intensity: 0.24,
+      zone: 'study',
+    },
+    {
+      id: 'secret_corridor_light',
+      x: 391,
+      y: -86,
+      radius: 138,
+      color: '146, 134, 158',
+      intensity: 0.44,
+      flicker: true,
       zone: 'study',
     },
     {
@@ -661,7 +744,15 @@ export function createLevelOne(): LevelDefinition {
   ];
 
   const wallSightSegments: Segment[] = [
-    { x1: 36, y1: 24, x2: 684, y2: 24 },
+    { x1: 36, y1: 24, x2: 372, y2: 24 },
+    { x1: 372, y1: 24, x2: 372, y2: 12 },
+    { x1: 372, y1: 12, x2: 358, y2: 12 },
+    { x1: 358, y1: 12, x2: 358, y2: -132 },
+    { x1: 358, y1: -132, x2: 424, y2: -132 },
+    { x1: 424, y1: -132, x2: 424, y2: 12 },
+    { x1: 424, y1: 12, x2: 410, y2: 12 },
+    { x1: 410, y1: 12, x2: 410, y2: 24 },
+    { x1: 410, y1: 24, x2: 684, y2: 24 },
     { x1: 36, y1: 24, x2: 36, y2: 520 },
     { x1: 36, y1: 520, x2: 684, y2: 520 },
     { x1: 684, y1: 24, x2: 684, y2: 218 },
@@ -675,8 +766,8 @@ export function createLevelOne(): LevelDefinition {
 
   const propSightSegments: Segment[] = [
     ...rectToSightSegments(392, 350, 106, 10, 'shelf_divider'),
-    ...rectToSightSegments(258, 56, 118, 14, 'shelf_north_1'),
-    ...rectToSightSegments(406, 56, 118, 14, 'shelf_north_2'),
+    ...rectToSightSegments(258, 56, 112, 14, 'shelf_north_1'),
+    ...rectToSightSegments(412, 56, 112, 14, 'shelf_north_2'),
   ];
 
   const doorSightSegment: Segment = {
@@ -685,6 +776,14 @@ export function createLevelOne(): LevelDefinition {
     y1: 216,
     x2: 684,
     y2: 324,
+  };
+
+  const secretWallSightSegment: Segment = {
+    id: 'secret_wall_occluder',
+    x1: 372,
+    y1: 24,
+    x2: 410,
+    y2: 24,
   };
 
   return {
@@ -699,6 +798,7 @@ export function createLevelOne(): LevelDefinition {
     wallSightSegments,
     propSightSegments,
     doorSightSegment,
+    secretWallSightSegment,
     plazaProps: createPlazaProps(),
     plazaInteractables: createPlazaInteractables(),
     westStreetInteractables: createWestStreetInteractables(),

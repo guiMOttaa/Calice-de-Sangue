@@ -15,6 +15,7 @@ import studyDeskClusterUrl from '../assets/images/basement_study_desk_cluster.pn
 import studyNorthShelvesUrl from '../assets/images/basement_study_north_shelves.png';
 import studyWestCabinetUrl from '../assets/images/basement_study_west_cabinet.png';
 import { HOUSE_WORLD_SCALE } from './houseData';
+import { PURPLE_TAPE_PALETTE, drawWorldCassetteProp } from './tapeData';
 
 const RUNE_CHART_URL = '/assets/aistudio/image_8a5d2600.png';
 
@@ -457,68 +458,7 @@ export function drawBasementCassetteProp(
 ): void {
   const x = mapX + BASEMENT_TAPE_PROP_LOCAL_X * HOUSE_WORLD_SCALE;
   const y = mapY + BASEMENT_TAPE_PROP_LOCAL_Y * HOUSE_WORLD_SCALE;
-  const glint = 0.5 + 0.5 * Math.sin(time * 2.6 + 0.8);
-
-  ctx.save();
-  ctx.translate(Math.round(x), Math.round(y));
-  ctx.rotate(-0.18);
-  ctx.imageSmoothingEnabled = false;
-
-  // Tight wood-surface contact shadow beneath the cassette shell
-  ctx.fillStyle = 'rgba(10, 7, 12, 0.54)';
-  ctx.beginPath();
-  ctx.ellipse(1, 4.5, 11.5, 5.2, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Subtle ambient violet dust glint so attentive players spot it on the desk
-  const halo = ctx.createRadialGradient(0, 0, 1.5, 0, 0, 17);
-  halo.addColorStop(0, `rgba(188, 138, 255, ${0.15 + glint * 0.1})`);
-  halo.addColorStop(1, 'rgba(120, 72, 200, 0)');
-  ctx.fillStyle = halo;
-  ctx.beginPath();
-  ctx.arc(0, 0, 17, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Crisp compact pixel-art cassette shell (20x12 px — scaled cleanly to the desk books)
-  ctx.fillStyle = '#0e0c14';
-  ctx.fillRect(-10, -6, 20, 12);
-
-  // Dark charcoal-slate plastic casing body
-  ctx.fillStyle = '#2b2836';
-  ctx.fillRect(-9, -5, 18, 10);
-
-  // Top bevel highlight
-  ctx.fillStyle = '#4a455c';
-  ctx.fillRect(-9, -5, 18, 1);
-
-  // Aged cream paper archival label
-  ctx.fillStyle = '#d8ceb8';
-  ctx.fillRect(-7, -3, 14, 5);
-
-  // Purple ink stripe across the top of the cassette label
-  ctx.fillStyle = '#9248e8';
-  ctx.fillRect(-7, -3, 14, 2);
-
-  // Central dark glass tape window + twin reels
-  ctx.fillStyle = '#181620';
-  ctx.fillRect(-5, -1, 10, 3);
-  ctx.fillStyle = '#b4aac4';
-  ctx.fillRect(-4, 0, 2, 2);
-  ctx.fillRect(2, 0, 2, 2);
-
-  // Bottom tape-head ridge
-  ctx.fillStyle = '#1e1b28';
-  ctx.fillRect(-5, 2, 10, 3);
-  ctx.fillStyle = '#3f3950';
-  ctx.fillRect(-4, 3, 2, 1);
-  ctx.fillRect(2, 3, 2, 1);
-
-  if (glint > 0.65) {
-    ctx.fillStyle = `rgba(238, 224, 255, ${(glint - 0.65) * 1.9})`;
-    ctx.fillRect(6, -4, 2, 1);
-  }
-
-  ctx.restore();
+  drawWorldCassetteProp(ctx, x, y, time, PURPLE_TAPE_PALETTE, 1, -0.18);
 }
 
 /**

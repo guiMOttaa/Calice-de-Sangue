@@ -1203,5 +1203,3 @@ export function getPlazaArrivalFrames(): PlazaArrivalFrames {
   };
   return cachedPlazaArrivalFrames;
 }
-
-

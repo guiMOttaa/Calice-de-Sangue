@@ -3,12 +3,14 @@ import { motion } from 'motion/react';
 import { soundEngine } from '../game/audio';
 import { GAMEPAD_PRIORITY, useGamepadLayer, useInputPromptContext } from '../game/gamepad';
 import {
+  getKingPortraitFrames,
   getKnightCaptainPortraitFrames,
   getKnightYoungPortraitFrames,
   getMerchantPortraits,
   getNpcWatcherPortraits,
   getProtagonistDialogueFrames,
   getRoyalCommanderPortraitFrames,
+  loadKingPortraitFrames,
   loadKnightCaptainPortraitFrames,
   loadKnightYoungPortraitFrames,
   loadRoyalCommanderPortraitFrames,
@@ -47,6 +49,119 @@ function stepMouthFrame(current: MouthFrame, target: MouthFrame): MouthFrame {
   return target;
 }
 
+interface DialoguePage {
+  text: string;
+  start: number;
+  end: number;
+}
+
+/**
+ * Splits long dialogue speeches into pages of at most `maxLines` (default 3)
+ * using word-boundary wrapping and preferring clean sentence breaks.
+ */
+function paginateDialogueText(
+  text: string,
+  maxCharsPerLine: number,
+  maxLines = 3
+): DialoguePage[] {
+  const clean = text.trim();
+  if (!clean) {
+    return [{ text: '', start: 0, end: 0 }];
+  }
+
+  // Build wrapped lines keeping exact character offsets into `clean`
+  const tokens: Array<{ word: string; start: number; end: number }> = [];
+  const wordRe = /\S+/g;
+  let m: RegExpExecArray | null;
+  while ((m = wordRe.exec(clean)) !== null) {
+    tokens.push({ word: m[0], start: m.index, end: m.index + m[0].length });
+  }
+  if (tokens.length === 0) {
+    return [{ text: clean, start: 0, end: clean.length }];
+  }
+
+  const lines: Array<{ start: number; end: number; lineText: string }> = [];
+  let lineStart = tokens[0].start;
+  let lineEnd = tokens[0].end;
+  for (let i = 1; i < tokens.length; i++) {
+    const tok = tokens[i];
+    const nextLen = tok.end - lineStart;
+    if (nextLen <= maxCharsPerLine) {
+      lineEnd = tok.end;
+    } else {
+      lines.push({ start: lineStart, end: lineEnd, lineText: clean.slice(lineStart, lineEnd) });
+      lineStart = tok.start;
+      lineEnd = tok.end;
+    }
+  }
+  lines.push({ start: lineStart, end: lineEnd, lineText: clean.slice(lineStart, lineEnd) });
+
+  if (lines.length <= maxLines) {
+    return [{ text: clean, start: 0, end: clean.length }];
+  }
+
+  const pages: DialoguePage[] = [];
+  let cursor = 0;
+
+  while (cursor < clean.length) {
+    while (cursor < clean.length && /\s/.test(clean[cursor])) cursor++;
+    if (cursor >= clean.length) break;
+
+    const remaining = clean.slice(cursor);
+    const remTokens: Array<{ start: number; end: number }> = [];
+    const rRe = /\S+/g;
+    let rm: RegExpExecArray | null;
+    while ((rm = rRe.exec(remaining)) !== null) {
+      remTokens.push({ start: cursor + rm.index, end: cursor + rm.index + rm[0].length });
+    }
+    if (remTokens.length === 0) break;
+
+    const remLines: Array<{ start: number; end: number }> = [];
+    let ls = remTokens[0].start;
+    let le = remTokens[0].end;
+    for (let i = 1; i < remTokens.length; i++) {
+      const tok = remTokens[i];
+      if (tok.end - ls <= maxCharsPerLine) {
+        le = tok.end;
+      } else {
+        remLines.push({ start: ls, end: le });
+        ls = tok.start;
+        le = tok.end;
+      }
+    }
+    remLines.push({ start: ls, end: le });
+
+    if (remLines.length <= maxLines) {
+      const pageEnd = remLines[remLines.length - 1].end;
+      pages.push({ text: clean.slice(cursor, pageEnd), start: cursor, end: pageEnd });
+      break;
+    }
+
+    const rawEnd = remLines[maxLines - 1].end;
+    // Prefer ending the page right after a sentence mark within the 2nd or 3rd line
+    const preferAfter = remLines[Math.min(1, maxLines - 1)].start;
+    const candidate = clean.slice(cursor, rawEnd);
+    let chosenEnd = rawEnd;
+    for (let i = candidate.length - 1; i >= 0; i--) {
+      const absIdx = cursor + i;
+      if (absIdx < preferAfter) break;
+      const ch = candidate[i];
+      if (ch === '.' || ch === '!' || ch === '?' || ch === '…') {
+        // Avoid breaking inside closing quote/ellipsis clusters
+        let stop = absIdx + 1;
+        while (stop < rawEnd && /["”’…!?.]/.test(clean[stop])) stop++;
+        chosenEnd = stop;
+        break;
+      }
+    }
+
+    pages.push({ text: clean.slice(cursor, chosenEnd).trimEnd(), start: cursor, end: chosenEnd });
+    cursor = chosenEnd;
+  }
+
+  return pages.length > 0 ? pages : [{ text: clean, start: 0, end: clean.length }];
+}
+
 export function DialogueOverlay({
   dialogue,
   subtitleSize = 'medium',
@@ -76,6 +191,34 @@ export function DialogueOverlay({
   const autoControlled = Boolean(dialogue.autoControlled);
   const activeChoices = dialogue.choices && dialogue.choices.length > 0 ? dialogue.choices : null;
   const choiceCount = activeChoices ? activeChoices.length : 0;
+
+  const maxCharsPerLine = compact ? 34 : subtitleSize === 'large' ? 35 : subtitleSize === 'small' ? 54 : 44;
+  const pages = useMemo(
+    () => paginateDialogueText(dialogue.text, maxCharsPerLine, 3),
+    [dialogue.text, maxCharsPerLine]
+  );
+
+  const activePageIdx = useMemo(() => {
+    if (pages.length <= 1) return 0;
+    const probe = Math.max(0, revealedChars - 1);
+    for (let i = pages.length - 1; i >= 0; i--) {
+      if (pages[i].start <= probe) return i;
+    }
+    return 0;
+  }, [pages, revealedChars]);
+
+  const activePage = pages[activePageIdx] ?? pages[0];
+  const hasNextPage = activePageIdx < pages.length - 1;
+
+  const handleInteractiveAdvance = () => {
+    if (autoControlled || activeChoices) return;
+    if (hasNextPage) {
+      const nextPage = pages[activePageIdx + 1];
+      setRevealedChars(Math.min(dialogue.text.length, nextPage.start + 1));
+      return;
+    }
+    onAdvance();
+  };
 
   useEffect(() => {
     setSelectedChoiceIdx(0);
@@ -161,7 +304,7 @@ export function DialogueOverlay({
     if (autoControlled) return true;
     if (ev.type === 'button') {
       if (ev.action === 'confirm') {
-        onAdvance();
+        handleInteractiveAdvance();
         return true;
       }
       if (ev.action === 'cancel' || ev.action === 'pause') {
@@ -195,6 +338,11 @@ export function DialogueOverlay({
         setKnightArtVersion((v) => v + 1);
       }
     });
+    void loadKingPortraitFrames().then((frames) => {
+      if (mounted && frames) {
+        setKnightArtVersion((v) => v + 1);
+      }
+    });
     return () => {
       mounted = false;
     };
@@ -202,19 +350,27 @@ export function DialogueOverlay({
 
   const hasCommanderPartner =
     dialogue.speakerId === 'protagonist' && dialogue.partnerSpeakerId === 'royal_commander';
-  const isSoloProtagonist = dialogue.speakerId === 'protagonist' && !hasCommanderPartner;
-  const isRightProtagonistSpeaking = hasCommanderPartner;
+  const hasKingPartner =
+    dialogue.speakerId === 'protagonist' && dialogue.partnerSpeakerId === 'king';
+  const hasLeftPartner = hasCommanderPartner || hasKingPartner;
+  const isSoloProtagonist = dialogue.speakerId === 'protagonist' && !hasLeftPartner;
+  const isRightProtagonistSpeaking = hasLeftPartner;
   const isKnightSpeaker =
     dialogue.speakerId === 'knight_captain' ||
     dialogue.speakerId === 'knight_young' ||
-    dialogue.speakerId === 'royal_commander';
+    dialogue.speakerId === 'royal_commander' ||
+    dialogue.speakerId === 'king';
   const leftIsRoyalCommander =
     dialogue.speakerId === 'royal_commander' || hasCommanderPartner;
-  const leftIsKnight = isKnightSpeaker || hasCommanderPartner;
+  const leftIsKing = dialogue.speakerId === 'king' || hasKingPartner;
+  const leftIsKnight = isKnightSpeaker || hasLeftPartner;
   const hideRightProtagonist = isSoloProtagonist || Boolean(dialogue.hideProtagonist);
-  const useStackedSmoothLipSync = isSoloProtagonist || isKnightSpeaker || hasCommanderPartner;
+  const useStackedSmoothLipSync = isSoloProtagonist || isKnightSpeaker || hasLeftPartner;
 
   const speakerPortrait = useMemo(() => {
+    if (leftIsKing) {
+      return { frames: getKingPortraitFrames(), isPixelArt: false };
+    }
     if (leftIsRoyalCommander) {
       return { frames: getRoyalCommanderPortraitFrames(), isPixelArt: false };
     }
@@ -229,7 +385,7 @@ export function DialogueOverlay({
     }
     return { frames: getNpcWatcherPortraits(), isPixelArt: true };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dialogue.speakerId, leftIsRoyalCommander, scribeArtReady, knightArtVersion]);
+  }, [dialogue.speakerId, leftIsKing, leftIsRoyalCommander, scribeArtReady, knightArtVersion]);
 
   const isCharTyping =
     (dialogue.speakerId === 'protagonist' || isKnightSpeaker) &&
@@ -331,8 +487,11 @@ export function DialogueOverlay({
   const leftSmoothMouth: MouthFrame = isRightProtagonistSpeaking ? 'closed' : activeSmoothMouth;
   const rightSmoothMouth: MouthFrame = isRightProtagonistSpeaking ? activeSmoothMouth : 'closed';
 
-  const isLastLine = dialogue.clipIndex + 1 >= dialogue.totalClips;
-  const visibleText = dialogue.text.slice(0, revealedChars);
+  const isLastLine = dialogue.clipIndex + 1 >= dialogue.totalClips && !hasNextPage;
+  const pageRevealedCount = activePage
+    ? Math.max(0, Math.min(activePage.text.length, revealedChars - activePage.start))
+    : 0;
+  const visibleText = activePage ? activePage.text.slice(0, pageRevealedCount) : '';
   const protagBustSizeClass = compact ? 'h-36 w-36' : 'h-48 w-48 sm:h-64 sm:w-64';
   const knightBustSizeClass = compact ? 'h-40 w-40' : 'h-52 w-52 sm:h-68 sm:w-68';
   const stackedLeftFrames = isSoloProtagonist ? protagFrames : speakerPortrait.frames;
@@ -341,7 +500,7 @@ export function DialogueOverlay({
     <div className="fixed inset-0 z-30 flex flex-col justify-end pointer-events-auto">
       {/* Clicking open backdrop advances only when dialogue is interactive and no choice is pending */}
       <div
-        onClick={autoControlled || activeChoices ? undefined : onAdvance}
+        onClick={autoControlled || activeChoices ? undefined : handleInteractiveAdvance}
         aria-hidden="true"
         className="absolute inset-0 bg-gradient-to-t from-[#05070b]/92 via-[#05070b]/35 to-transparent"
       />
@@ -354,11 +513,13 @@ export function DialogueOverlay({
         {/* LEFT SIDE: Speaker or Commander Bust Portrait (body completely still for protagonist & knights; only mouth moves) */}
         <motion.div
           key={
-            leftIsRoyalCommander
-              ? 'royal_commander'
-              : isKnightSpeaker
-                ? dialogue.speakerId
-                : 'speaker'
+            leftIsKing
+              ? 'king'
+              : leftIsRoyalCommander
+                ? 'royal_commander'
+                : isKnightSpeaker
+                  ? dialogue.speakerId
+                  : 'speaker'
           }
           initial={{ x: -24, opacity: 0 }}
           animate={{
@@ -380,7 +541,13 @@ export function DialogueOverlay({
               {/* Pre-stacked pixel-aligned mouth frames for zero-flicker, silky lip transitions with stationary body */}
               <img
                 src={stackedLeftFrames.closed}
-                alt={leftIsRoyalCommander ? 'Comandante da Guarda Real' : dialogue.speakerName}
+                alt={
+                  leftIsKing
+                    ? 'Rei de Whitmore'
+                    : leftIsRoyalCommander
+                      ? 'Comandante da Guarda Real'
+                      : dialogue.speakerName
+                }
                 draggable={false}
                 style={{ imageRendering: 'auto' }}
                 className="absolute inset-0 h-full w-full object-contain object-bottom drop-shadow-[0_12px_20px_rgba(0,0,0,0.88)]"
@@ -534,7 +701,7 @@ export function DialogueOverlay({
 
               {/* Main Dialogue Box */}
               <div
-                onClick={autoControlled || activeChoices ? undefined : onAdvance}
+                onClick={autoControlled || activeChoices ? undefined : handleInteractiveAdvance}
                 style={{ backgroundColor: `rgba(9, 12, 18, ${subtitleBgOpacity})` }}
                 className={`relative border text-[#ece4d6] shadow-[0_14px_32px_rgba(0,0,0,0.65)] ${
                   autoControlled || activeChoices ? 'cursor-default' : 'cursor-pointer'
@@ -543,7 +710,7 @@ export function DialogueOverlay({
                 } ${compact ? 'px-3 py-2' : 'px-4 py-3 sm:px-5 sm:py-3.5'}`}
               >
                 <p
-                  className={`${
+                  className={`line-clamp-3 ${
                     compact ? 'min-h-[2.2em]' : 'min-h-[2.8em]'
                   } ${getDialogueTextClass(subtitleSize)}`}
                 >
@@ -585,7 +752,7 @@ export function DialogueOverlay({
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        onAdvance();
+                        handleInteractiveAdvance();
                       }}
                       className="inline-flex cursor-pointer items-center gap-1.5 font-mono text-xs font-medium text-[#e6b665] transition-colors hover:text-[#f7d899]"
                     >
