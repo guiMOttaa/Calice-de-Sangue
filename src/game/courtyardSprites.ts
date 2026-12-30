@@ -1183,48 +1183,105 @@ export function drawDetailedStairSentinelGuard(
   officer: boolean,
   alertAmount: number,
   isSpeaking: boolean,
-  time: number
+  time: number,
+  kneelAmount = 0
 ): void {
   const p = officer ? OFFICER_GUARD_PALETTE : ROYAL_GUARD_PALETTE;
   const dir = facing === 'right' ? 1 : -1;
   const alert = Math.max(0, Math.min(1, alertAmount));
-  const breath = Math.sin(time * 2.2 + (officer ? 1.4 : 0)) * 0.45;
-  const leanX = alert * 1.8;
-  const bobY = breath + alert * 0.7;
-  const nod = isSpeaking ? Math.sin(time * 6.8) * 0.06 : alert * 0.04;
+  const kneel = Math.max(0, Math.min(1, kneelAmount));
+  const breath = Math.sin(time * 2.2 + (officer ? 1.4 : 0)) * 0.45 * (1 - kneel * 0.7);
+  const leanX = alert * 1.8 + kneel * 2.4;
+  const bobY = breath + alert * 0.7 + kneel * 6.8;
+  const nod = (isSpeaking ? Math.sin(time * 6.8) * 0.06 : alert * 0.04) + kneel * 0.34;
 
-  drawGroundedGuardShadow(ctx, footX + dir * alert * 1.2, footY, 1.02 + alert * 0.12);
+  drawGroundedGuardShadow(ctx, footX + dir * (alert * 1.2 + kneel * 1.4), footY, 1.02 + alert * 0.12 + kneel * 0.22);
 
   ctx.save();
   ctx.translate(Math.round(footX), Math.round(footY));
   if (dir === -1) ctx.scale(-1, 1);
 
-  // 1. Royal cape draped calmly behind armor (no indoor wind sway)
-  drawRoyalCape(ctx, p, 0.04 + alert * 0.14, leanX, bobY, officer);
+  // 1. Royal cape draped calmly behind armor (falls slightly closer to floor while kneeling)
+  drawRoyalCape(ctx, p, 0.04 + alert * 0.14 + kneel * 0.18, leanX, bobY, officer);
 
-  // 2. Planted ceremonial armored legs (wider brace when halting the hero!)
-  drawArmoredLegs(ctx, p, 0.18 + alert * 0.42, bobY * 0.6, officer);
+  // 2. Planted ceremonial armored legs OR classic one-knee royal kneel!
+  if (kneel > 0.15) {
+    const hipY = -13 + bobY;
+    // Rear thigh going down to knee planted on stone floor + shin trailing behind
+    const backKneeX = -2.2 - kneel * 2.8;
+    const backKneeY = -1.8;
+    drawPixelLine(ctx, -1.5, hipY, backKneeX, backKneeY, 4.4, p.steelDeep, p.outline);
+    drawPixelLine(ctx, backKneeX, backKneeY, backKneeX - 6.8 * kneel, -2.0, 3.8, p.steelDark, p.outline);
+    pxRect(ctx, backKneeX - 7.8 * kneel - 2, -4.0, 5.2, 4.2, p.outline);
+    pxRect(ctx, backKneeX - 7.8 * kneel - 1, -3.0, 3.4, 2.4, officer ? p.steelDark : p.leatherMid);
+
+    // Forward upright bent knee supporting the knight's bow
+    const frontKneeX = 5.4 + kneel * 2.1;
+    const frontKneeY = hipY + 0.5;
+    drawPixelLine(ctx, 1.8, hipY, frontKneeX, frontKneeY, 4.6, p.steelDark, p.outline);
+    drawPixelLine(
+      ctx,
+      frontKneeX,
+      frontKneeY,
+      frontKneeX - 0.8,
+      -2.2,
+      4.2,
+      p.steelMid,
+      p.outline,
+      officer ? p.goldHi : p.steelHi
+    );
+    // Knee cop on bent front knee
+    pxRect(ctx, frontKneeX - 1.9, frontKneeY - 1.6, 3.8, 3.0, p.outline);
+    pxRect(
+      ctx,
+      frontKneeX - 1.2,
+      frontKneeY - 0.9,
+      2.4,
+      1.8,
+      officer ? p.goldHi : p.steelHi
+    );
+    // Forward boot planted flat on floor
+    pxRect(ctx, frontKneeX - 3.2, -3.6, 6.8, 4.4, p.outline);
+    pxRect(
+      ctx,
+      frontKneeX - 2.2,
+      -2.6,
+      4.8,
+      2.4,
+      officer ? p.steelDark : p.leatherHi
+    );
+    pxRect(
+      ctx,
+      frontKneeX + 0.2,
+      -2.6,
+      2.4,
+      1.3,
+      officer ? p.goldHi : p.steelMid
+    );
+  } else {
+    drawArmoredLegs(ctx, p, 0.18 + alert * 0.42, bobY * 0.6, officer);
+  }
 
   // 3. Sculpted Torso, Cuirass, Royal Surcoat & Sheathed Sword
   drawKnightTorso(ctx, p, leanX, bobY, false, officer);
   drawPixelLine(ctx, -4 + leanX, -14 + bobY, -10.5 + leanX, -6 + bobY, 2.4, p.leatherDark, p.outline);
   pxRect(ctx, -4.5 + leanX, -16 + bobY, 3, 2, officer ? p.goldHi : p.goldMid);
 
-  // 4. Crested Bassinet Helmet
-  drawKnightHelmet(ctx, p, leanX, bobY, nod, false, officer);
+  // 4. Crested Bassinet Helmet (bows reverently forward when kneeling)
+  drawKnightHelmet(ctx, p, leanX + kneel * 1.1, bobY + kneel * 0.8, nod, false, officer);
 
-  // 5. Tall Medieval Winged Royal Spear: upright at attention, pennant completely still indoors!
+  // 5. Tall Medieval Winged Royal Spear: upright at attention, dipped slightly forward when kneeling
   const flutter = 0;
-  const botX = 7.5 - alert * 10.5 + leanX;
+  const botX = 7.5 - alert * 10.5 + leanX + kneel * 0.6;
   const botY = 1 - alert * 11;
-  const topX = 8.5 + alert * 22 + leanX;
-  const topY = -44 + alert * 17 + breath * 0.2;
+  const topX = 8.5 + alert * 22 + leanX + kneel * 4.5;
+  const topY = -44 + alert * 17 + breath * 0.2 + kneel * 5.2;
   drawRoyalHalberd(ctx, p, officer, botX, botY, topX, topY, flutter);
 
-  // 6. Front Armored Arm gripping spear firmly or gesturing halt while speaking
+  // 6. Front Armored Arm gripping spear firmly (or resting respectfully on knee/shaft while kneeling)
   const speakLift = isSpeaking ? (Math.sin(time * 6.2) + 1) * 1.5 : 0;
-  const handX = 6.8 + leanX + alert * 3.2;
-  const handY = -20.5 + bobY - alert * 2.4 - speakLift * 0.5;
+  const handX = 6.8 + leanX + alert * 3.2 + kneel * 1.4;
+  const handY = -20.5 + bobY - alert * 2.4 - speakLift * 0.5 + kneel * 1.8;
   drawSwordArm(ctx, p, -1.2 + leanX, -25.5 + bobY, handX, handY, officer);
 
   ctx.restore();

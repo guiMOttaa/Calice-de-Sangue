@@ -8,11 +8,13 @@ import {
   getKnightYoungPortraitFrames,
   getMerchantPortraits,
   getNpcWatcherPortraits,
+  getPrinceArthurPortraitFrames,
   getProtagonistDialogueFrames,
   getRoyalCommanderPortraitFrames,
   loadKingPortraitFrames,
   loadKnightCaptainPortraitFrames,
   loadKnightYoungPortraitFrames,
+  loadPrinceArthurPortraitFrames,
   loadRoyalCommanderPortraitFrames,
   loadScribePortraitFrames,
   preloadProtagonistEmotionPortraits,
@@ -343,6 +345,11 @@ export function DialogueOverlay({
         setKnightArtVersion((v) => v + 1);
       }
     });
+    void loadPrinceArthurPortraitFrames().then((frames) => {
+      if (mounted && frames) {
+        setKnightArtVersion((v) => v + 1);
+      }
+    });
     return () => {
       mounted = false;
     };
@@ -352,22 +359,30 @@ export function DialogueOverlay({
     dialogue.speakerId === 'protagonist' && dialogue.partnerSpeakerId === 'royal_commander';
   const hasKingPartner =
     dialogue.speakerId === 'protagonist' && dialogue.partnerSpeakerId === 'king';
-  const hasLeftPartner = hasCommanderPartner || hasKingPartner;
+  const hasPrinceArthurPartner =
+    dialogue.speakerId === 'protagonist' && dialogue.partnerSpeakerId === 'prince_arthur';
+  const hasLeftPartner = hasCommanderPartner || hasKingPartner || hasPrinceArthurPartner;
   const isSoloProtagonist = dialogue.speakerId === 'protagonist' && !hasLeftPartner;
   const isRightProtagonistSpeaking = hasLeftPartner;
   const isKnightSpeaker =
     dialogue.speakerId === 'knight_captain' ||
     dialogue.speakerId === 'knight_young' ||
     dialogue.speakerId === 'royal_commander' ||
-    dialogue.speakerId === 'king';
+    dialogue.speakerId === 'king' ||
+    dialogue.speakerId === 'prince_arthur';
   const leftIsRoyalCommander =
     dialogue.speakerId === 'royal_commander' || hasCommanderPartner;
   const leftIsKing = dialogue.speakerId === 'king' || hasKingPartner;
+  const leftIsPrinceArthur =
+    dialogue.speakerId === 'prince_arthur' || hasPrinceArthurPartner;
   const leftIsKnight = isKnightSpeaker || hasLeftPartner;
   const hideRightProtagonist = isSoloProtagonist || Boolean(dialogue.hideProtagonist);
   const useStackedSmoothLipSync = isSoloProtagonist || isKnightSpeaker || hasLeftPartner;
 
   const speakerPortrait = useMemo(() => {
+    if (leftIsPrinceArthur) {
+      return { frames: getPrinceArthurPortraitFrames(), isPixelArt: false };
+    }
     if (leftIsKing) {
       return { frames: getKingPortraitFrames(), isPixelArt: false };
     }
@@ -385,7 +400,14 @@ export function DialogueOverlay({
     }
     return { frames: getNpcWatcherPortraits(), isPixelArt: true };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dialogue.speakerId, leftIsKing, leftIsRoyalCommander, scribeArtReady, knightArtVersion]);
+  }, [
+    dialogue.speakerId,
+    leftIsPrinceArthur,
+    leftIsKing,
+    leftIsRoyalCommander,
+    scribeArtReady,
+    knightArtVersion,
+  ]);
 
   const isCharTyping =
     (dialogue.speakerId === 'protagonist' || isKnightSpeaker) &&
@@ -513,13 +535,15 @@ export function DialogueOverlay({
         {/* LEFT SIDE: Speaker or Commander Bust Portrait (body completely still for protagonist & knights; only mouth moves) */}
         <motion.div
           key={
-            leftIsKing
-              ? 'king'
-              : leftIsRoyalCommander
-                ? 'royal_commander'
-                : isKnightSpeaker
-                  ? dialogue.speakerId
-                  : 'speaker'
+            leftIsPrinceArthur
+              ? 'prince_arthur'
+              : leftIsKing
+                ? 'king'
+                : leftIsRoyalCommander
+                  ? 'royal_commander'
+                  : isKnightSpeaker
+                    ? dialogue.speakerId
+                    : 'speaker'
           }
           initial={{ x: -24, opacity: 0 }}
           animate={{
@@ -542,11 +566,13 @@ export function DialogueOverlay({
               <img
                 src={stackedLeftFrames.closed}
                 alt={
-                  leftIsKing
-                    ? 'Rei de Whitmore'
-                    : leftIsRoyalCommander
-                      ? 'Comandante da Guarda Real'
-                      : dialogue.speakerName
+                  leftIsPrinceArthur
+                    ? 'Príncipe Arthur'
+                    : leftIsKing
+                      ? 'Rei de Whitmore'
+                      : leftIsRoyalCommander
+                        ? 'Comandante da Guarda Real'
+                        : dialogue.speakerName
                 }
                 draggable={false}
                 style={{ imageRendering: 'auto' }}

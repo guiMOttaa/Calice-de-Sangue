@@ -181,6 +181,7 @@ export interface Interactable {
     | 'west_corridor_exit'
     | 'throne_king'
     | 'throne_champion'
+    | 'throne_prince'
     | 'throne_guard'
     | 'throne_room_exit'
     | 'tape_player_pickup'
@@ -608,7 +609,8 @@ export interface DialogueState {
     | 'knight_captain'
     | 'knight_young'
     | 'royal_commander'
-    | 'king';
+    | 'king'
+    | 'prince_arthur';
   speakerName: string;
   clipIndex: number;
   totalClips: number;
@@ -623,7 +625,7 @@ export interface DialogueState {
   /** Exact clip duration in seconds for accurate typewriter pacing */
   durationSec?: number;
   /** Keeps the left-side conversation partner visible (listening, mouth closed) while protagonist speaks on the right */
-  partnerSpeakerId?: 'royal_commander' | 'king';
+  partnerSpeakerId?: 'royal_commander' | 'king' | 'prince_arthur';
   /** Selectable player choices displayed cleanly at the top of the dialogue box */
   choices?: DialogueChoiceOption[];
 }

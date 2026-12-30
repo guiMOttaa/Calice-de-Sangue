@@ -272,13 +272,20 @@ export const DUNGEON_CAPTAIN_CLIPS: Record<DungeonDialogueClipKey, DungeonDialog
   },
 };
 
-export type KingDialogueClipKey = 'king_intro_1';
+export type KingDialogueClipKey =
+  | 'king_intro_1'
+  | 'lucas_king_reply_1'
+  | 'king_speech_2'
+  | 'arthur_speech_3'
+  | 'king_speech_4'
+  | 'arthur_speech_5'
+  | 'king_speech_6';
 
 export interface KingDialogueClip {
   key: KingDialogueClipKey;
   url: string;
   duration: number;
-  speakerId: 'king' | 'protagonist';
+  speakerId: 'king' | 'protagonist' | 'prince_arthur';
   speakerName: string;
   text: string;
 }
@@ -292,9 +299,65 @@ export const KING_DIALOGUE_CLIPS: Record<KingDialogueClipKey, KingDialogueClip> 
     speakerName: 'Rei de Whitmore',
     text: 'Então é você o forasteiro de quem meu capitão tanto falou. Diga-me, jovem: o que o trouxe às terras de Whitmore?',
   },
+  lucas_king_reply_1: {
+    key: 'lucas_king_reply_1',
+    url: '/assets/aistudio/Resposta_do_lucas_para_o_rei_ddc4633a.m4a',
+    duration: 10.41,
+    speakerId: 'protagonist',
+    speakerName: 'Lucas',
+    text: 'Então, eu tava no meu quarto... Do nada apareceu um corredor estranho, uma porta, um portão esquisito... E aí eu caí aqui.',
+  },
+  king_speech_2: {
+    key: 'king_speech_2',
+    url: '/assets/aistudio/rei_fala_2_849dac40.mp3',
+    duration: 12.04,
+    speakerId: 'king',
+    speakerName: 'Rei de Whitmore',
+    text: 'Um portal, diz você? E espera que eu acredite que surgiu em minhas terras por obra do acaso? Se pensa que pode enganar a coroa com semelhantes histórias, então...',
+  },
+  arthur_speech_3: {
+    key: 'arthur_speech_3',
+    url: '/assets/aistudio/fala_3_principe_artur_b3ba364f.mp3',
+    duration: 2.59,
+    speakerId: 'prince_arthur',
+    speakerName: 'Príncipe Arthur',
+    text: 'Meu pai... o que está acontecendo aqui?',
+  },
+  king_speech_4: {
+    key: 'king_speech_4',
+    url: '/assets/aistudio/fala4_do_rei_fdf4f1ec.mp3',
+    duration: 27.64,
+    speakerId: 'king',
+    speakerName: 'Rei de Whitmore',
+    text: 'Ah, Arthur! Que bom que veio. Forasteiro, este é meu filho, o Príncipe Arthur, um jovem de grande coragem e honra, cujo nome está escrito nas antigas profecias. Um dia, será ele quem salvará estas terras. Arthur, este homem afirma ter chegado às terras de Whitmore através de um misterioso portal. Meu capitão o trouxe até mim para que eu julgue suas palavras.',
+  },
+  arthur_speech_5: {
+    key: 'arthur_speech_5',
+    url: '/assets/aistudio/fala5_arthur_d97c2a5b.mp3',
+    duration: 6.35,
+    speakerId: 'prince_arthur',
+    speakerName: 'Príncipe Arthur',
+    text: 'Meu pai! Repare em suas vestes e em seu modo de falar. Não lhe fazem lembrar os irmãos Valdrek?',
+  },
+  king_speech_6: {
+    key: 'king_speech_6',
+    url: '/assets/aistudio/fala6_do_rei_46d6e719.mp3',
+    duration: 9.64,
+    speakerId: 'king',
+    speakerName: 'Rei de Whitmore',
+    text: 'Este não é um assunto a ser discutido diante de tantos ouvidos. Guardas, retirem-se do salão! Capitão, permaneça ao meu lado.',
+  },
 };
 
-export const KING_DIALOGUE_SEQUENCE: KingDialogueClipKey[] = ['king_intro_1'];
+export const KING_DIALOGUE_SEQUENCE: KingDialogueClipKey[] = [
+  'king_intro_1',
+  'lucas_king_reply_1',
+  'king_speech_2',
+  'arthur_speech_3',
+  'king_speech_4',
+  'arthur_speech_5',
+  'king_speech_6',
+];
 
 class SoundEngine {
   private ctx: AudioContext | null = null;

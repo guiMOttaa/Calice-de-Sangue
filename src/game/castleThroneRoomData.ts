@@ -45,6 +45,12 @@ export const THRONE_CHAMPION_LOCAL_X = sc(554);
 export const THRONE_CHAMPION_LOCAL_Y = sc(212);
 export const THRONE_CHAMPION_NAME = 'Comandante da Guarda Real';
 
+// Prince Arthur standing symmetrically on the opposite (left) side of the King's throne
+export const THRONE_PRINCE_LOCAL_X = sc(405);
+export const THRONE_PRINCE_LOCAL_Y = sc(212);
+export const THRONE_PRINCE_ENTRANCE_LOCAL_Y = sc(410);
+export const THRONE_PRINCE_NAME = 'Príncipe Arthur';
+
 export interface ThroneGuardDef {
   id: string;
   name: string;
@@ -159,6 +165,12 @@ export const THRONE_CHAMPION_LINES: string[] = [
   'Comando a Guarda Real há vinte invernos. Se o Rei confiou em deixá-lo entrar, faça por merecer.',
 ];
 
+export const THRONE_PRINCE_LINES: string[] = [
+  'As profecias falam pouco... mas suas roupas e seu jeito lembram muito os irmãos Valdrek.',
+  'Meu pai costuma ser duro, forasteiro. Mas se ele dispensou a guarda, é porque decidiu ouvi-lo.',
+  'Permaneça atento nesta corte. Nem todo silêncio no castelo significa paz.',
+];
+
 export const THRONE_GUARD_LINES: string[] = [
   'Silêncio e respeito diante de Sua Majestade.',
   'Mantenha-se sobre o tapete real ao se aproximar do trono.',
@@ -184,6 +196,25 @@ export const THRONE_ROOM_FLAMES: Array<{
   { lx: sc(754), ly: sc(343), radius: sc(74), phase: 5.2, isBrazier: true },
 ];
 
+export type ThroneGuardMotionState =
+  | 'standing'
+  | 'kneeling'
+  | 'rising'
+  | 'exiting'
+  | 'gone';
+
+export interface ThroneGuardRuntimeState {
+  id: string;
+  lx: number;
+  ly: number;
+  facing: 'left' | 'right' | 'down';
+  kneelAmount: number;
+  state: ThroneGuardMotionState;
+  stateTimer: number;
+  walkCycle: number;
+  exitDelay: number;
+}
+
 export interface CastleThroneRoomRuntimeState {
   kingSpeechText: string | null;
   kingSpeechTimer: number;
@@ -191,10 +222,42 @@ export interface CastleThroneRoomRuntimeState {
   championSpeechText: string | null;
   championSpeechTimer: number;
   championLineIndex: number;
+  princeVisible: boolean;
+  princeLx: number;
+  princeLy: number;
+  princeFacing: 'left' | 'right';
+  princeWalkCycle: number;
+  princeIsMoving: boolean;
+  princeIsSpeaking: boolean;
+  princeSpeechText: string | null;
+  princeSpeechTimer: number;
+  princeLineIndex: number;
   activeGuardSpeakerId: string | null;
   guardSpeechText: string | null;
   guardSpeechTimer: number;
   guardLineIndex: number;
+  guardsDismissed: boolean;
+  guardDismissSeqActive: boolean;
+  guardRuntime: ThroneGuardRuntimeState[];
+}
+
+function createInitialGuardRuntime(): ThroneGuardRuntimeState[] {
+  // Bottom row (index 6,7) exits first, then moving cleanly up to the dais officers (index 0,1)
+  return THRONE_ROOM_GUARDS.map((g, idx) => {
+    const rowFromNorth = Math.floor(idx / 2); // 0..3
+    const rowFromSouth = 3 - rowFromNorth; // 3..0
+    return {
+      id: g.id,
+      lx: g.lx,
+      ly: g.ly,
+      facing: g.facing,
+      kneelAmount: 0,
+      state: 'standing',
+      stateTimer: 0,
+      walkCycle: 0,
+      exitDelay: rowFromSouth * 0.22,
+    };
+  });
 }
 
 export function createInitialCastleThroneRoomState(): CastleThroneRoomRuntimeState {
@@ -205,11 +268,53 @@ export function createInitialCastleThroneRoomState(): CastleThroneRoomRuntimeSta
     championSpeechText: null,
     championSpeechTimer: 0,
     championLineIndex: 0,
+    princeVisible: false,
+    princeLx: THRONE_PRINCE_LOCAL_X,
+    princeLy: THRONE_PRINCE_ENTRANCE_LOCAL_Y,
+    princeFacing: 'right',
+    princeWalkCycle: 0,
+    princeIsMoving: false,
+    princeIsSpeaking: false,
+    princeSpeechText: null,
+    princeSpeechTimer: 0,
+    princeLineIndex: 0,
     activeGuardSpeakerId: null,
     guardSpeechText: null,
     guardSpeechTimer: 0,
     guardLineIndex: 0,
+    guardsDismissed: false,
+    guardDismissSeqActive: false,
+    guardRuntime: createInitialGuardRuntime(),
   };
+}
+
+export function startThroneGuardsDismissal(state: CastleThroneRoomRuntimeState): void {
+  if (state.guardsDismissed || state.guardDismissSeqActive) return;
+  state.guardDismissSeqActive = true;
+  state.activeGuardSpeakerId = null;
+  state.guardSpeechText = null;
+  state.guardSpeechTimer = 0;
+  for (const gr of state.guardRuntime) {
+    if (gr.state === 'standing') {
+      gr.state = 'kneeling';
+      gr.stateTimer = 0;
+    }
+  }
+}
+
+export function setThronePostAudienceState(state: CastleThroneRoomRuntimeState): void {
+  state.princeVisible = true;
+  state.princeLx = THRONE_PRINCE_LOCAL_X;
+  state.princeLy = THRONE_PRINCE_LOCAL_Y;
+  state.princeFacing = 'right';
+  state.princeIsMoving = false;
+  state.princeIsSpeaking = false;
+  state.guardsDismissed = true;
+  state.guardDismissSeqActive = false;
+  for (const gr of state.guardRuntime) {
+    gr.state = 'gone';
+    gr.kneelAmount = 0;
+  }
 }
 
 export function updateCastleThroneRoomState(
@@ -228,6 +333,12 @@ export function updateCastleThroneRoomState(
       state.championSpeechText = null;
     }
   }
+  if (state.princeSpeechTimer > 0) {
+    state.princeSpeechTimer = Math.max(0, state.princeSpeechTimer - dt);
+    if (state.princeSpeechTimer === 0) {
+      state.princeSpeechText = null;
+    }
+  }
   if (state.guardSpeechTimer > 0) {
     state.guardSpeechTimer = Math.max(0, state.guardSpeechTimer - dt);
     if (state.guardSpeechTimer === 0) {
@@ -235,9 +346,55 @@ export function updateCastleThroneRoomState(
       state.activeGuardSpeakerId = null;
     }
   }
+
+  // Update lined-up Royal Guards kneeling in veneration, rising, and marching out of the hall
+  if (state.guardDismissSeqActive) {
+    let anyActive = false;
+    const exitBottomY = CASTLE_THRONE_ROOM_MAP_H + 34;
+
+    for (const gr of state.guardRuntime) {
+      if (gr.state === 'gone') continue;
+      anyActive = true;
+      gr.stateTimer += dt;
+
+      if (gr.state === 'kneeling') {
+        gr.kneelAmount = Math.min(1, gr.stateTimer / 0.46);
+        if (gr.stateTimer >= 1.65 + gr.exitDelay) {
+          gr.state = 'rising';
+          gr.stateTimer = 0;
+        }
+      } else if (gr.state === 'rising') {
+        gr.kneelAmount = Math.max(0, 1 - gr.stateTimer / 0.34);
+        if (gr.stateTimer >= 0.38) {
+          gr.kneelAmount = 0;
+          gr.state = 'exiting';
+          gr.stateTimer = 0;
+          gr.facing = 'down';
+        }
+      } else if (gr.state === 'exiting') {
+        gr.facing = 'down';
+        gr.walkCycle += dt * 1.48;
+        gr.ly += 108 * dt;
+        // Guide gently onto the outer lanes of the royal blue carpet exit without clipping Lucas
+        const targetExitX =
+          gr.lx < THRONE_ROOM_CARPET_CENTER_LX
+            ? THRONE_ROOM_CARPET_CENTER_LX - 26
+            : THRONE_ROOM_CARPET_CENTER_LX + 26;
+        gr.lx += (targetExitX - gr.lx) * Math.min(1, dt * 1.4);
+        if (gr.ly >= exitBottomY) {
+          gr.state = 'gone';
+        }
+      }
+    }
+
+    if (!anyActive) {
+      state.guardDismissSeqActive = false;
+      state.guardsDismissed = true;
+    }
+  }
 }
 
-export function getCastleThroneRoomColliders(): Rect[] {
+export function getCastleThroneRoomColliders(state?: CastleThroneRoomRuntimeState): Rect[] {
   const ox = CASTLE_THRONE_ROOM_MAP_X;
   const oy = CASTLE_THRONE_ROOM_MAP_Y;
 
@@ -268,14 +425,29 @@ export function getCastleThroneRoomColliders(): Rect[] {
     h: 13,
   });
 
-  // Solid standing footprints for all 8 ceremonial Royal Guards
-  for (const g of THRONE_ROOM_GUARDS) {
+  // Solid standing footprint for Prince Arthur on the opposite (left) side of the King's dais
+  if (state?.princeVisible) {
     rects.push({
-      x: ox + g.lx - 9,
-      y: oy + g.ly - 8,
-      w: 18,
-      h: 11,
+      x: ox + state.princeLx - 10,
+      y: oy + state.princeLy - 9,
+      w: 20,
+      h: 12,
     });
+  }
+
+  // Solid standing footprints for ceremonial Royal Guards still standing in the chamber
+  if (!state?.guardsDismissed && !state?.guardDismissSeqActive) {
+    for (let i = 0; i < THRONE_ROOM_GUARDS.length; i++) {
+      const g = THRONE_ROOM_GUARDS[i];
+      const gr = state?.guardRuntime[i];
+      if (gr && gr.state !== 'standing') continue;
+      rects.push({
+        x: ox + g.lx - 9,
+        y: oy + g.ly - 8,
+        w: 18,
+        h: 11,
+      });
+    }
   }
 
   return rects;
@@ -306,7 +478,9 @@ export function clampCastleThroneRoomPlayerPosition(worldX: number, worldY: numb
   };
 }
 
-export function buildCastleThroneRoomInteractables(): Interactable[] {
+export function buildCastleThroneRoomInteractables(
+  state?: CastleThroneRoomRuntimeState
+): Interactable[] {
   const ox = CASTLE_THRONE_ROOM_MAP_X;
   const oy = CASTLE_THRONE_ROOM_MAP_Y;
   const list: Interactable[] = [];
@@ -349,21 +523,48 @@ export function buildCastleThroneRoomInteractables(): Interactable[] {
     cueY: champY - 58,
   });
 
-  // 8 Ceremonial Royal Guards flanking the carpet
-  for (const g of THRONE_ROOM_GUARDS) {
-    const gx = ox + g.lx;
-    const gy = oy + g.ly;
+  // Prince Arthur standing on the opposite (left) side of the King's throne
+  if (state?.princeVisible) {
+    const princeX = ox + state.princeLx;
+    const princeY = oy + state.princeLy;
     list.push({
-      id: g.id,
-      label: `Falar com ${g.name}`,
-      kind: 'throne_guard',
-      x: gx,
-      y: gy - 4,
-      radius: 34,
-      hitBox: { x: gx - 14, y: gy - 42, w: 28, h: 46 },
-      cueX: gx + (g.facing === 'right' ? -10 : 10),
-      cueY: gy - 46,
+      id: 'throne_prince',
+      label: `Falar com ${THRONE_PRINCE_NAME}`,
+      kind: 'throne_prince',
+      x: princeX - 4,
+      y: princeY + 8,
+      radius: 36,
+      hitBox: {
+        x: princeX - 18,
+        y: princeY - 54,
+        w: 36,
+        h: 58,
+      },
+      cueX: princeX - 4,
+      cueY: princeY - 56,
     });
+  }
+
+  // Ceremonial Royal Guards flanking the carpet (removed once dismissed by the King)
+  if (!state?.guardsDismissed && !state?.guardDismissSeqActive) {
+    for (let i = 0; i < THRONE_ROOM_GUARDS.length; i++) {
+      const g = THRONE_ROOM_GUARDS[i];
+      const gr = state?.guardRuntime[i];
+      if (gr && gr.state !== 'standing') continue;
+      const gx = ox + g.lx;
+      const gy = oy + g.ly;
+      list.push({
+        id: g.id,
+        label: `Falar com ${g.name}`,
+        kind: 'throne_guard',
+        x: gx,
+        y: gy - 4,
+        radius: 34,
+        hitBox: { x: gx - 14, y: gy - 42, w: 28, h: 46 },
+        cueX: gx + (g.facing === 'right' ? -10 : 10),
+        cueY: gy - 46,
+      });
+    }
   }
 
   // South exit along the royal blue carpet back to the West Corridor

@@ -11,11 +11,16 @@ import {
   THRONE_KING_FOOT_LOCAL_Y,
   THRONE_KING_LOCAL_X,
   THRONE_KING_SEAT_LOCAL_Y,
+  THRONE_PRINCE_NAME,
   THRONE_ROOM_CARPET_CENTER_LX,
   THRONE_ROOM_FLAMES,
   THRONE_ROOM_GUARDS,
 } from './castleThroneRoomData';
-import { drawDetailedStairSentinelGuard, drawRoyalChampionGuard } from './courtyardSprites';
+import {
+  drawDetailedPatrolGuard,
+  drawDetailedStairSentinelGuard,
+  drawRoyalChampionGuard,
+} from './courtyardSprites';
 import { PlazaRenderParams } from './plazaRenderer';
 
 const S = CASTLE_THRONE_ROOM_ART_SCALE;
@@ -50,6 +55,26 @@ function pxRect(
 ): void {
   ctx.fillStyle = color;
   ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+}
+
+function drawPixelLine(
+  ctx: CanvasRenderingContext2D,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  width: number,
+  color: string
+): void {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+  ctx.restore();
 }
 
 /**
@@ -277,6 +302,321 @@ function drawSeatedKing(
   pxRect(ctx, cx - 0.9, crownY + 3.8, 1.8, 1.6, '#3b82f6');
   pxRect(ctx, cx - 4.0, crownY + 4.0, 1.3, 1.3, crimsonHi);
   pxRect(ctx, cx + 2.7, crownY + 4.0, 1.3, 1.3, crimsonHi);
+
+  ctx.restore();
+}
+
+/**
+ * Draws Prince Arthur based directly on Pricipe_053dee40.png:
+ * noble golden wavy hair, indigo-blue velvet doublet with gold trim & twin shoulder cords,
+ * round gilded lion brooch, dark leather belt, and a large flowing royal-blue cape
+ * bearing a crisp golden heraldic royal crest that sways gently like a breeze passes through it.
+ */
+function drawPrinceArthur(
+  ctx: CanvasRenderingContext2D,
+  footX: number,
+  footY: number,
+  facing: 'left' | 'right',
+  isMoving: boolean,
+  walkCycle: number,
+  isSpeaking: boolean,
+  time: number
+): void {
+  const dir = facing === 'right' ? 1 : -1;
+  const scale = 1.07;
+  const breath = Math.sin(time * 2.1 + 0.9) * 0.42;
+  const stepPhase = walkCycle * Math.PI * 2;
+  const walkBob = isMoving ? -Math.abs(Math.sin(stepPhase)) * 1.45 : breath;
+  const stride = isMoving ? Math.sin(stepPhase) * 3.8 : 0;
+  const nod = isSpeaking ? Math.sin(time * 6.8) * 0.52 : 0;
+  const blinkCycle = (time + 1.9) % 4.4;
+  const isBlinking = blinkCycle > 4.24;
+
+  // Palette matching Pricipe_053dee40.png
+  const outline = '#17111a';
+  const capeHi = '#434eb8';
+  const capeMid = '#283082';
+  const capeFold = '#1d2263';
+  const capeDark = '#121542';
+  const doubletHi = '#3a347d';
+  const doubletMid = '#27225a';
+  const doubletDark = '#17143b';
+  const goldHi = '#ffe588';
+  const goldMid = '#d8a232';
+  const goldDark = '#8b5e18';
+  const leatherMid = '#4c3021';
+  const leatherDark = '#2d1c13';
+  const skinHi = '#f0cba8';
+  const skinMid = '#ddb18a';
+  const skinShade = '#b5845d';
+  const hairHi = '#f7d26e';
+  const hairMid = '#d69d34';
+  const hairDark = '#8e5d18';
+
+  ctx.save();
+  // Grounded elliptical shadow
+  ctx.fillStyle = 'rgba(10, 6, 14, 0.48)';
+  ctx.beginPath();
+  ctx.ellipse(footX, footY + 1, 12.2, 4.4, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.translate(Math.round(footX), Math.round(footY));
+  ctx.scale(dir * scale, scale);
+
+  // 1. LARGE FLOWING ROYAL-BLUE CAPE with gentle multi-segment breeze ripple + crisp gold border & crest
+  const windAmp = isMoving ? 2.9 : 1.75;
+  const capeTopY = -28.5 + walkBob;
+  const capeBotY = -1.5 + walkBob * 0.25;
+  const capeHeight = capeBotY - capeTopY;
+  const segments = 9;
+
+  const waveAt = (t: number): number => {
+    const baseBillow = (isMoving ? 6.2 : 3.2) * t;
+    const ripple =
+      Math.sin(time * (isMoving ? 6.4 : 2.9) - t * 3.1) * windAmp * Math.pow(t, 1.15) +
+      Math.sin(time * (isMoving ? 9.8 : 4.5) - t * 5.0) * (windAmp * 0.32) * t;
+    return baseBillow + ripple;
+  };
+
+  // Cape outer silhouette (dark navy outline -> rich blue body -> inner fold shading -> gold trim)
+  const drawCapeShape = (inset: number, fill: string) => {
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    // Anchor at right side of collar / left shoulder brooch sweeping down and far behind
+    const startFrontX = 2.0 - inset;
+    const startBackX = -7.5 + inset;
+    ctx.moveTo(startBackX, capeTopY + inset * 0.6);
+    ctx.lineTo(startFrontX, capeTopY + inset * 0.6);
+
+    // Front inner flowing edge drifting behind the shoulder
+    for (let i = 1; i <= segments; i++) {
+      const t = i / segments;
+      const y = capeTopY + t * capeHeight - inset * 0.5;
+      const wv = waveAt(t) * 0.32;
+      const x = 1.5 - t * 5.8 - wv - inset * 0.7;
+      ctx.lineTo(x, y);
+    }
+
+    // Bottom scalloped hem with gentle wind curve
+    const endW = waveAt(1);
+    const botFrontX = -4.3 - endW * 0.32 - inset * 0.6;
+    const botBackX = -15.8 - endW + inset * 0.8;
+    const midBotX = (botFrontX + botBackX) * 0.5;
+    const midBotY = capeBotY + Math.sin(time * 3.2) * 0.65 - inset;
+    ctx.quadraticCurveTo(midBotX, midBotY + 1.2, botBackX, capeBotY - 0.6 - inset * 0.6);
+
+    // Rear billowing silhouette sweeping back up to the shoulder
+    for (let i = segments - 1; i >= 0; i--) {
+      const t = i / segments;
+      const y = capeTopY + t * capeHeight;
+      const wv = waveAt(t);
+      const x = -7.5 - t * 8.3 - wv + inset;
+      ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fill();
+  };
+
+  drawCapeShape(0, outline);
+  drawCapeShape(0.85, capeDark);
+  drawCapeShape(1.45, capeMid);
+
+  // Sculpted velvet fabric fold highlights sweeping with the breeze
+  ctx.save();
+  ctx.beginPath();
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const y = capeTopY + t * capeHeight + 1.5;
+    const wv = waveAt(t);
+    const x = -7.0 - t * 5.8 - wv * 0.72;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.lineWidth = 2.6;
+  ctx.strokeStyle = capeHi;
+  ctx.lineCap = 'round';
+  ctx.stroke();
+
+  ctx.beginPath();
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const y = capeTopY + t * capeHeight + 2.2;
+    const wv = waveAt(t);
+    const x = -4.2 - t * 5.6 - wv * 0.56;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.lineWidth = 1.9;
+  ctx.strokeStyle = capeFold;
+  ctx.stroke();
+
+  // Crisp royal gold embroidered border along the outer billowing edge & bottom hem
+  ctx.beginPath();
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const y = capeTopY + t * capeHeight + (i === 0 ? 1.1 : 0);
+    const wv = waveAt(t);
+    const x = -6.7 - t * 8.3 - wv + 1.65;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  const hemEndW = waveAt(1);
+  ctx.lineTo(-4.8 - hemEndW * 0.32 - 0.8, capeBotY - 1.35);
+  ctx.lineWidth = 1.35;
+  ctx.strokeStyle = goldMid;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(-14.6 - hemEndW + 1.7, capeBotY - 1.7);
+  ctx.lineTo(-5.0 - hemEndW * 0.32 - 0.9, capeBotY - 1.6);
+  ctx.lineWidth = 0.85;
+  ctx.strokeStyle = goldHi;
+  ctx.stroke();
+  ctx.restore();
+
+  // Crisp Golden Heraldic Royal Lion & Crown Emblem centered cleanly on the blue cape!
+  const crestT = 0.44;
+  const crestWave = waveAt(crestT);
+  const crestX = Math.round((-8.2 - crestT * 5.6 - crestWave * 0.72) * 2) / 2;
+  const crestY = Math.round((capeTopY + crestT * capeHeight) * 2) / 2;
+  ctx.save();
+  ctx.translate(crestX, crestY);
+  // Slight organic tilt matching cloth breeze sway
+  ctx.rotate((isMoving ? 0.14 : 0.06) + Math.sin(time * 2.9 - 1.2) * (isMoving ? 0.08 : 0.04));
+  // Subtle dark royal-blue backing medallion for crystal-clear silhouette contrast
+  ctx.fillStyle = capeDark;
+  ctx.beginPath();
+  ctx.moveTo(-3.4, -3.8);
+  ctx.lineTo(3.4, -3.8);
+  ctx.lineTo(3.4, 1.0);
+  ctx.lineTo(0, 4.4);
+  ctx.lineTo(-3.4, 1.0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = goldDark;
+  ctx.lineWidth = 0.7;
+  ctx.stroke();
+  // Crisp symmetric golden royal crown above shield
+  ctx.fillStyle = goldHi;
+  ctx.fillRect(-2.0, -5.2, 4.0, 1.0);
+  ctx.fillRect(-2.0, -6.1, 0.9, 1.0);
+  ctx.fillRect(-0.45, -6.5, 0.9, 1.4);
+  ctx.fillRect(1.1, -6.1, 0.9, 1.0);
+  // Clean sculpted rampant golden lion icon (crisp geometric pixel silhouette — never blobby!)
+  ctx.fillStyle = goldHi;
+  ctx.fillRect(-0.4, -2.6, 1.9, 1.6); // Lion head
+  ctx.fillRect(-0.2, -1.0, 1.6, 2.2); // Chest / torso
+  ctx.fillRect(1.1, -1.2, 1.3, 0.8); // Raised front paw
+  ctx.fillRect(-0.9, 1.0, 1.0, 1.8); // Rear standing leg
+  ctx.fillRect(0.6, 1.1, 1.2, 1.2); // Forward stepped leg
+  // Swept golden lion tail
+  ctx.fillStyle = goldMid;
+  ctx.fillRect(-1.8, -0.4, 1.0, 1.5);
+  ctx.fillRect(-2.2, -1.5, 0.9, 1.2);
+  // Bright crest jewel accent
+  ctx.fillStyle = '#fff3bf';
+  ctx.fillRect(0.1, -2.1, 0.8, 0.7);
+  ctx.restore();
+
+  // 2. Boots & Noble Riding Trousers
+  const drawBoot = (x: number, yOff: number, shade: boolean) => {
+    pxRect(ctx, x - 2.6, -12 + yOff, 5.2, 9.5, shade ? doubletDark : doubletMid);
+    pxRect(ctx, x - 3.0, -4.8 + yOff, 6.2, 5.4, outline);
+    pxRect(ctx, x - 2.1, -3.8 + yOff, 4.4, 3.4, shade ? leatherDark : leatherMid);
+    pxRect(ctx, x - 1.6, -3.9 + yOff, 3.2, 1.0, goldMid); // Gold boot cuff trim
+  };
+  drawBoot(-2.6 - stride * 0.65, isMoving ? -Math.max(0, -Math.sin(stepPhase)) * 1.4 : 0, true);
+  drawBoot(2.6 + stride * 0.65, isMoving ? -Math.max(0, Math.sin(stepPhase)) * 1.4 : 0, false);
+
+  // 3. Indigo-Blue Royal Velvet Doublet & Ornate Gold Trim
+  const torsoY = -28.5 + walkBob;
+  pxRect(ctx, -6.5, torsoY, 13, 17, outline);
+  pxRect(ctx, -5.5, torsoY + 1, 11, 15, doubletMid);
+  pxRect(ctx, -5.5, torsoY + 1, 2.5, 14, doubletDark);
+  pxRect(ctx, 2.8, torsoY + 1, 2.7, 14, doubletHi);
+
+  // Ornate standing royal collar with gold braid
+  pxRect(ctx, -4.2, torsoY - 2.2, 8.4, 3.4, outline);
+  pxRect(ctx, -3.2, torsoY - 1.4, 6.4, 2.2, doubletMid);
+  pxRect(ctx, -3.2, torsoY - 1.5, 6.4, 0.9, goldHi);
+
+  // Vertical gold front trim & royal frog clasps
+  pxRect(ctx, -0.7, torsoY + 1.2, 1.4, 14.5, goldMid);
+  for (let cy = 0; cy < 4; cy++) {
+    pxRect(ctx, -1.7, torsoY + 3.0 + cy * 3.0, 3.4, 1.1, goldHi);
+  }
+
+  // Small crisp golden royal lion pin on left chest
+  pxRect(ctx, 2.0, torsoY + 5.2, 2.2, 2.6, goldHi);
+  pxRect(ctx, 2.4, torsoY + 4.4, 1.2, 1.0, goldMid);
+
+  // Dark leather belt with square ornate golden buckle
+  pxRect(ctx, -5.8, torsoY + 12.2, 11.6, 2.8, outline);
+  pxRect(ctx, -4.9, torsoY + 12.8, 9.8, 1.6, leatherMid);
+  pxRect(ctx, -1.8, torsoY + 12.1, 3.6, 3.0, goldHi);
+  pxRect(ctx, -0.9, torsoY + 12.8, 1.8, 1.5, leatherDark);
+
+  // Lower indigo tunic skirt tails with gold embroidered hem below belt
+  pxRect(ctx, -6.2, torsoY + 15.0, 12.4, 4.4, outline);
+  pxRect(ctx, -5.2, torsoY + 15.2, 10.4, 3.2, doubletMid);
+  pxRect(ctx, -5.2, torsoY + 17.5, 10.4, 1.0, goldMid);
+
+  // 4. Cape Drape Collar across Front Shoulder, Twin Braided Gold Cords & Round Lion Brooch!
+  pxRect(ctx, -7.2, torsoY + 0.2, 8.2, 4.2, outline);
+  pxRect(ctx, -6.3, torsoY + 0.9, 6.6, 2.8, capeMid);
+  pxRect(ctx, -6.2, torsoY + 1.0, 6.0, 1.0, capeHi);
+  // Twin braided golden shoulder cords curving elegantly across the chest
+  drawPixelLine(ctx, -2.5, torsoY + 2.6, 4.4, torsoY + 3.2, 1.1, goldHi);
+  drawPixelLine(ctx, -2.0, torsoY + 3.8, 4.2, torsoY + 4.0, 0.9, goldMid);
+  // Prominent round golden lion shoulder brooch clasping the blue cape
+  pxRect(ctx, -4.8, torsoY + 0.8, 3.8, 3.8, outline);
+  pxRect(ctx, -4.0, torsoY + 1.5, 2.2, 2.4, goldHi);
+  pxRect(ctx, -3.4, torsoY + 2.1, 1.0, 1.2, goldDark);
+
+  // 5. Noble Arms (swing subtly when walking)
+  const armSwing = isMoving ? Math.sin(stepPhase) * 2.2 : 0;
+  // Front sleeve with gold cuff
+  pxRect(ctx, -1.6 + armSwing * 0.4, torsoY + 3.0, 4.4, 9.6, outline);
+  pxRect(ctx, -0.7 + armSwing * 0.4, torsoY + 3.8, 2.6, 7.6, doubletMid);
+  pxRect(ctx, -0.7 + armSwing * 0.4, torsoY + 9.4, 2.6, 1.6, goldHi);
+  pxRect(ctx, -0.2 + armSwing * 0.4, torsoY + 11.2, 2.2, 2.2, skinMid);
+
+  // 6. Noble Head & Wavy Golden-Blond Hair (matching Pricipe_053dee40.png)
+  const headY = torsoY - 12.2 + nod;
+  // Hair back silhouette
+  pxRect(ctx, -6.8, headY - 1.5, 12.8, 10.5, outline);
+  pxRect(ctx, -5.8, headY - 0.6, 10.8, 8.6, hairDark);
+  pxRect(ctx, -5.6, headY - 0.4, 6.4, 7.6, hairMid);
+
+  // Face
+  pxRect(ctx, -1.8, headY + 1.2, 6.8, 8.6, skinMid);
+  pxRect(ctx, -0.6, headY + 1.6, 5.2, 4.6, skinHi);
+  pxRect(ctx, -1.8, headY + 7.2, 6.4, 1.8, skinShade);
+
+  // Wavy golden hair crown & swept-back side locks
+  pxRect(ctx, -5.6, headY - 2.6, 11.8, 4.4, outline);
+  pxRect(ctx, -4.6, headY - 1.8, 9.8, 3.0, hairMid);
+  pxRect(ctx, -3.6, headY - 2.0, 8.0, 1.6, hairHi);
+  pxRect(ctx, 2.6, headY - 0.8, 3.0, 2.2, hairHi); // Swept golden forelock
+  pxRect(ctx, -5.2, headY + 1.8, 3.6, 4.8, hairMid);
+  pxRect(ctx, -4.8, headY + 2.2, 1.8, 3.4, hairHi);
+
+  // Expressive brow & eyes (with periodic blink)
+  pxRect(ctx, 0.4, headY + 3.0, 3.6, 1.0, '#5a3a18');
+  if (isBlinking) {
+    pxRect(ctx, 1.2, headY + 4.8, 2.2, 0.8, outline);
+  } else {
+    pxRect(ctx, 1.4, headY + 4.2, 1.6, 1.8, outline);
+    pxRect(ctx, 1.9, headY + 4.2, 0.7, 0.7, '#fff7e6');
+  }
+
+  // Mouth (gentle speaking animation when Prince speaks)
+  if (isSpeaking && Math.sin(time * 16) > 0) {
+    pxRect(ctx, 1.6, headY + 7.4, 2.0, 1.2, '#4a1c1c');
+  } else {
+    pxRect(ctx, 1.5, headY + 7.6, 2.1, 0.8, '#8a553e');
+  }
 
   ctx.restore();
 }
@@ -526,10 +866,11 @@ export function renderCastleThroneRoomScene(
   const kingSpeaking = Boolean(throneState?.kingSpeechText && (throneState.kingSpeechTimer ?? 0) > 0);
   drawSeatedKing(ctx, ox, oy, time, kingSpeaking);
 
-  // 3. Y-sorted entities: Elite Royal Champion beside the King (or marching escort Commander during cutscene), 8 Ceremonial Royal Guards flanking the carpet, protagonist, and foreground furniture
+  // 3. Y-sorted entities: Elite Royal Champion beside the King (or marching escort Commander during cutscene), Prince Arthur on the opposite side, 8 Ceremonial Royal Guards flanking the carpet, protagonist, and foreground furniture
   type ThroneDrawItem =
     | { kind: 'player'; sortY: number }
     | { kind: 'champion'; sortY: number }
+    | { kind: 'prince'; sortY: number }
     | { kind: 'escort_captain'; sortY: number }
     | { kind: 'guard'; sortY: number; guardIndex: number }
     | { kind: 'occluder'; sortY: number; occ: ThroneStaticOccluder };
@@ -547,8 +888,15 @@ export function renderCastleThroneRoomScene(
     items.push({ kind: 'champion', sortY: oy + THRONE_CHAMPION_LOCAL_Y });
   }
 
+  if (throneState?.princeVisible) {
+    items.push({ kind: 'prince', sortY: oy + throneState.princeLy });
+  }
+
   for (let i = 0; i < THRONE_ROOM_GUARDS.length; i++) {
-    items.push({ kind: 'guard', sortY: oy + THRONE_ROOM_GUARDS[i].ly, guardIndex: i });
+    const gr = throneState?.guardRuntime[i];
+    if (gr?.state === 'gone' || throneState?.guardsDismissed) continue;
+    const ly = gr ? gr.ly : THRONE_ROOM_GUARDS[i].ly;
+    items.push({ kind: 'guard', sortY: oy + ly, guardIndex: i });
   }
   if (bgImg && bgImg.naturalWidth > 0) {
     for (const occ of THRONE_STATIC_OCCLUDERS) {
@@ -591,13 +939,53 @@ export function renderCastleThroneRoomScene(
         champSpeaking,
         time
       );
+    } else if (item.kind === 'prince' && throneState) {
+      const princeBubbleSpeaking = Boolean(
+        throneState.princeSpeechText && throneState.princeSpeechTimer > 0
+      );
+      drawPrinceArthur(
+        ctx,
+        ox + throneState.princeLx,
+        oy + throneState.princeLy,
+        throneState.princeFacing,
+        throneState.princeIsMoving,
+        throneState.princeWalkCycle,
+        throneState.princeIsSpeaking || princeBubbleSpeaking,
+        time
+      );
     } else if (item.kind === 'guard') {
       const g = THRONE_ROOM_GUARDS[item.guardIndex];
-      const gx = ox + g.lx;
-      const gy = oy + g.ly;
+      const gr = throneState?.guardRuntime[item.guardIndex];
+      const gx = ox + (gr ? gr.lx : g.lx);
+      const gy = oy + (gr ? gr.ly : g.ly);
       const isSpeaking =
         throneState?.activeGuardSpeakerId === g.id && (throneState.guardSpeechTimer ?? 0) > 0;
-      drawDetailedStairSentinelGuard(ctx, gx, gy, g.facing, g.officer, 0, isSpeaking, time);
+      if (gr && gr.state === 'exiting') {
+        drawDetailedPatrolGuard(
+          ctx,
+          gx,
+          gy,
+          gr.facing,
+          g.officer,
+          'halberd',
+          gr.walkCycle,
+          true,
+          false,
+          time
+        );
+      } else {
+        drawDetailedStairSentinelGuard(
+          ctx,
+          gx,
+          gy,
+          gr && gr.facing !== 'down' ? gr.facing : g.facing,
+          g.officer,
+          0,
+          isSpeaking,
+          time,
+          gr ? gr.kneelAmount : 0
+        );
+      }
     } else if (item.kind === 'occluder' && bgImg) {
       // Only re-draw foreground prop if the player is behind its sortY so we keep crisp pixel perfection
       if (player.y + 10 < item.sortY) {
@@ -647,6 +1035,19 @@ export function renderCastleThroneRoomScene(
         THRONE_CHAMPION_NAME,
         throneState.championSpeechText,
         throneState.championSpeechTimer,
+        viewMinX,
+        viewMaxX,
+        true
+      );
+    }
+    if (throneState.princeVisible && throneState.princeSpeechText && throneState.princeSpeechTimer > 0) {
+      drawThroneSpeechBubble(
+        ctx,
+        ox + throneState.princeLx,
+        oy + throneState.princeLy - 56,
+        THRONE_PRINCE_NAME,
+        throneState.princeSpeechText,
+        throneState.princeSpeechTimer,
         viewMinX,
         viewMaxX,
         true

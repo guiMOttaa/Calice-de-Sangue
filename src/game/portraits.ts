@@ -927,6 +927,7 @@ const BLACKSMITH_PORTRAIT_URL = '/assets/aistudio/image_d38445b0.png';
 const SCRIBE_PORTRAIT_URL = '/assets/aistudio/Escritor_d4bb8158.jfif';
 const KNIGHT_CAPTAIN_PORTRAIT_URL = '/assets/aistudio/image_7adb0994.png';
 const KING_PORTRAIT_URL = '/assets/aistudio/image_9b386dbc.png';
+const PRINCE_ARTHUR_PORTRAIT_URL = '/assets/aistudio/Pricipe_053dee40.png';
 
 export const KNIGHT_YOUNG_DIALOGUE_FRAMES: NpcPortraitFrames = {
   closed: '/assets/aistudio/image_9c400127.png',
@@ -1397,6 +1398,8 @@ let cachedKnightCaptainArt: NpcPortraitFrames | null = null;
 let knightCaptainLoadingPromise: Promise<NpcPortraitFrames | null> | null = null;
 let cachedKingArt: NpcPortraitFrames | null = null;
 let kingLoadingPromise: Promise<NpcPortraitFrames | null> | null = null;
+let cachedPrinceArthurArt: NpcPortraitFrames | null = null;
+let princeArthurLoadingPromise: Promise<NpcPortraitFrames | null> | null = null;
 let knightYoungPreloaded = false;
 let royalCommanderPreloaded = false;
 
@@ -1650,6 +1653,62 @@ export function loadKingPortraitFrames(): Promise<NpcPortraitFrames | null> {
   return kingLoadingPromise;
 }
 
+export function loadPrinceArthurPortraitFrames(): Promise<NpcPortraitFrames | null> {
+  if (cachedPrinceArthurArt) return Promise.resolve(cachedPrinceArthurArt);
+  if (princeArthurLoadingPromise) return princeArthurLoadingPromise;
+  if (typeof Image === 'undefined') return Promise.resolve(null);
+
+  princeArthurLoadingPromise = new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        // Original 1159x1356 RGBA (transparent); 0.40x upper bust crop keeping golden hair, lion brooch, blue-gold cape & belt
+        const w = 464;
+        const h = 440;
+        const base = document.createElement('canvas');
+        base.width = w;
+        base.height = h;
+        const bctx = base.getContext('2d')!;
+        bctx.imageSmoothingEnabled = true;
+        bctx.imageSmoothingQuality = 'high';
+        bctx.drawImage(img, 0, 0, 1159, 1100, 0, 0, w, h);
+
+        // Measured directly on 1159x1356 RGBA: lip slit dark curve spans x=664..738 (cx=702 -> 280.8), y=332.5 (-> 133.0); chin ends at y=404 (-> 161.6)
+        const geo: KnightMouthGeometry = {
+          cx: 280.8,
+          lipSlitY: 133.0,
+          jawLeft: 262.4,
+          jawRight: 297.6,
+          jawTop: 133.0,
+          jawBot: 172,
+          jawFadeBot: 160,
+          rxHalf: 10.5,
+          rxOpen: 12.8,
+          cavityHalfH: 3.8,
+          cavityOpenH: 7.4,
+          shiftHalf: 3.0,
+          shiftOpen: 5.8,
+          teethWidth: 13.0,
+          lowerLipTint: 'rgba(148, 86, 72, 0.46)',
+        };
+
+        cachedPrinceArthurArt = {
+          closed: synthesizeKnightMouthFrame(base, 'closed', geo),
+          halfOpen: synthesizeKnightMouthFrame(base, 'halfOpen', geo),
+          open: synthesizeKnightMouthFrame(base, 'open', geo),
+        };
+        resolve(cachedPrinceArthurArt);
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = PRINCE_ARTHUR_PORTRAIT_URL;
+  });
+
+  return princeArthurLoadingPromise;
+}
+
 export function getKnightCaptainPortraitFrames(): NpcPortraitFrames {
   if (cachedKnightCaptainArt) return cachedKnightCaptainArt;
   return {
@@ -1676,11 +1735,21 @@ export function getKingPortraitFrames(): NpcPortraitFrames {
   };
 }
 
+export function getPrinceArthurPortraitFrames(): NpcPortraitFrames {
+  if (cachedPrinceArthurArt) return cachedPrinceArthurArt;
+  return {
+    closed: PRINCE_ARTHUR_PORTRAIT_URL,
+    halfOpen: PRINCE_ARTHUR_PORTRAIT_URL,
+    open: PRINCE_ARTHUR_PORTRAIT_URL,
+  };
+}
+
 export function preloadKnightPortraits(): void {
   void loadKnightCaptainPortraitFrames();
   void loadKnightYoungPortraitFrames();
   void loadRoyalCommanderPortraitFrames();
   void loadKingPortraitFrames();
+  void loadPrinceArthurPortraitFrames();
 }
 
 export function getMerchantPortraits(shopId: PlazaShopId): MerchantPortraitData {

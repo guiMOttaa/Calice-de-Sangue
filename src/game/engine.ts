@@ -129,12 +129,19 @@ import {
   clampCastleThroneRoomPlayerPosition,
   createInitialCastleThroneRoomState,
   getCastleThroneRoomColliders,
+  setThronePostAudienceState,
+  startThroneGuardsDismissal,
   THRONE_CHAMPION_LINES,
   THRONE_CHAMPION_LOCAL_X,
   THRONE_CHAMPION_LOCAL_Y,
   THRONE_CHAMPION_NAME,
   THRONE_GUARD_LINES,
   THRONE_KING_LINES,
+  THRONE_PRINCE_ENTRANCE_LOCAL_Y,
+  THRONE_PRINCE_LINES,
+  THRONE_PRINCE_LOCAL_X,
+  THRONE_PRINCE_LOCAL_Y,
+  THRONE_PRINCE_NAME,
   THRONE_ROOM_GUARDS,
   updateCastleThroneRoomState,
 } from './castleThroneRoomData';
@@ -1064,6 +1071,9 @@ export class GameEngine {
     };
     this.westStreetCapture = this.createEmptyWestStreetCapture();
     this.dungeonCaptain = this.createEmptyDungeonCaptain();
+    if (this.progress.dungeonCaptainCutsceneCompleted) {
+      setThronePostAudienceState(this.castleThroneRoomState);
+    }
     if (
       restoredZone === 'castle_mausoleum' &&
       this.castleMausoleumState.playerImprisoned &&
@@ -3985,12 +3995,24 @@ export class GameEngine {
     }
 
     const clip = KING_DIALOGUE_CLIPS[key];
+    const tr = this.castleThroneRoomState;
     dc.escortSubPhase = 2;
     dc.phaseTimer = 0;
     dc.dialogueStep = stepIndex;
     dc.lineAudioDone = false;
     dc.lineDuration = clip.duration;
     dc.captainIsSpeaking = false;
+
+    // Prince Arthur enters smoothly up the left side of the carpet right when his first voice line plays!
+    if (key === 'arthur_speech_3' && !tr.princeVisible) {
+      tr.princeVisible = true;
+      tr.princeLx = THRONE_PRINCE_LOCAL_X;
+      tr.princeLy = THRONE_PRINCE_ENTRANCE_LOCAL_Y;
+      tr.princeFacing = 'right';
+      tr.princeIsMoving = true;
+      tr.princeWalkCycle = 0;
+    }
+    tr.princeIsSpeaking = clip.speakerId === 'prince_arthur';
 
     this.dialogue = {
       active: true,
@@ -4061,6 +4083,14 @@ export class GameEngine {
     this.player.isMoving = false;
     this.player.facingX = 0;
     this.player.facingY = -1;
+
+    const tr = this.castleThroneRoomState;
+    tr.princeVisible = true;
+    tr.princeLx = THRONE_PRINCE_LOCAL_X;
+    tr.princeLy = THRONE_PRINCE_LOCAL_Y;
+    tr.princeFacing = 'right';
+    tr.princeIsMoving = false;
+    tr.princeIsSpeaking = false;
 
     this.dungeonCaptain = this.createEmptyDungeonCaptain();
     this.cameraX = this.player.x;
@@ -4861,6 +4891,24 @@ export class GameEngine {
       this.cameraY += (camTargetY - this.cameraY) * camLerp;
       this.clampCastleThroneRoomCamera();
 
+      // Animate Prince Arthur gliding north up the left flank of the carpet to his throne post opposite the Captain
+      const tr = this.castleThroneRoomState;
+      if (tr.princeVisible) {
+        const dyPrince = tr.princeLy - THRONE_PRINCE_LOCAL_Y;
+        if (dyPrince > 0.6) {
+          const princeSpeed = 62;
+          tr.princeLy = Math.max(THRONE_PRINCE_LOCAL_Y, tr.princeLy - princeSpeed * dt);
+          tr.princeFacing = 'right';
+          tr.princeIsMoving = true;
+          tr.princeWalkCycle += dt * 1.25;
+        } else {
+          tr.princeLx = THRONE_PRINCE_LOCAL_X;
+          tr.princeLy = THRONE_PRINCE_LOCAL_Y;
+          tr.princeFacing = 'right';
+          tr.princeIsMoving = false;
+        }
+      }
+
       if (playerArrived && captainArrived) {
         if (dc.escortSubPhase === 0) {
           dc.escortSubPhase = 1;
@@ -4868,16 +4916,23 @@ export class GameEngine {
         } else if (dc.escortSubPhase === 1 && dc.phaseTimer >= 0.65) {
           // Kick off the King's opening voiced dialogue sequence
           this.startThroneKingLine(0);
-        } else if (
-          dc.escortSubPhase === 2 &&
-          (dc.lineAudioDone || dc.phaseTimer >= dc.lineDuration + 0.35)
-        ) {
-          const nextStep = dc.dialogueStep + 1;
-          if (nextStep < KING_DIALOGUE_SEQUENCE.length) {
-            this.startThroneKingLine(nextStep);
-          } else {
-            this.closeDialogue();
-            this.finishDungeonCaptainAtThroneRoom();
+        } else if (dc.escortSubPhase === 2) {
+          const activeKey = KING_DIALOGUE_SEQUENCE[dc.dialogueStep];
+          // Trigger lined-up guards kneeling in reverence and exiting right when King says "Guardas, retirem-se do salão!"
+          if (activeKey === 'king_speech_6' && dc.phaseTimer >= 4.85) {
+            startThroneGuardsDismissal(tr);
+          }
+
+          if (dc.lineAudioDone || dc.phaseTimer >= dc.lineDuration + 0.35) {
+            const nextStep = dc.dialogueStep + 1;
+            if (nextStep < KING_DIALOGUE_SEQUENCE.length) {
+              this.startThroneKingLine(nextStep);
+            } else {
+              // Ensure guards have started leaving cleanly before handing back control
+              startThroneGuardsDismissal(tr);
+              this.closeDialogue();
+              this.finishDungeonCaptainAtThroneRoom();
+            }
           }
         }
       }
@@ -5748,7 +5803,7 @@ export class GameEngine {
       return getCastleWestCorridorColliders();
     }
     if (this.progress.currentZone === 'castle_throne_room') {
-      return getCastleThroneRoomColliders();
+      return getCastleThroneRoomColliders(this.castleThroneRoomState);
     }
     if (isHouseInteriorZone(this.progress.currentZone)) {
       return getHouseInteriorColliders(this.progress.currentZone);
@@ -5945,7 +6000,7 @@ export class GameEngine {
       return buildCastleWestCorridorInteractables(this.castleWestCorridorState);
     }
     if (this.progress.currentZone === 'castle_throne_room') {
-      return buildCastleThroneRoomInteractables();
+      return buildCastleThroneRoomInteractables(this.castleThroneRoomState);
     }
     if (isHouseInteriorZone(this.progress.currentZone)) {
       return getHouseInteriorInteractables(this.progress.currentZone);
@@ -7070,6 +7125,18 @@ export class GameEngine {
         tr.championSpeechTimer = 4.2;
         soundEngine.playUiClick();
         this.pushSubtitle(line, 4.2, THRONE_CHAMPION_NAME);
+        break;
+      }
+
+      case 'throne_prince': {
+        this.orientToward(item.x, item.y, 'talk');
+        const tr = this.castleThroneRoomState;
+        const line = THRONE_PRINCE_LINES[tr.princeLineIndex % THRONE_PRINCE_LINES.length];
+        tr.princeLineIndex = (tr.princeLineIndex + 1) % THRONE_PRINCE_LINES.length;
+        tr.princeSpeechText = line;
+        tr.princeSpeechTimer = 4.4;
+        soundEngine.playUiClick();
+        this.pushSubtitle(line, 4.4, THRONE_PRINCE_NAME);
         break;
       }
 
