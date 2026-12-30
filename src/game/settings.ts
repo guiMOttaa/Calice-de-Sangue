@@ -28,6 +28,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   subtitleBgOpacity: 0.88,
   monoAudio: false,
   colorblindMode: 'none',
+  leftHandedControls: false,
   controls: { ...DEFAULT_KEY_BINDINGS },
 };
 
@@ -84,6 +85,10 @@ export function loadGameSettings(): GameSettings {
       colorblindMode: isValidColorblindMode(parsed.colorblindMode)
         ? parsed.colorblindMode
         : DEFAULT_GAME_SETTINGS.colorblindMode,
+      leftHandedControls:
+        typeof parsed.leftHandedControls === 'boolean'
+          ? parsed.leftHandedControls
+          : DEFAULT_GAME_SETTINGS.leftHandedControls,
       controls,
     };
   } catch {

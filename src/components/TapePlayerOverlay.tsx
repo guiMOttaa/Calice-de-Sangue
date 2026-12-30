@@ -1328,22 +1328,7 @@ export function TapePlayerOverlay({
           <div className="mt-4 h-5 text-center">
             {statusNotice ? (
               <p className="text-xs text-[#e7cf9e]">{statusNotice}</p>
-            ) : activeTape ? (
-              <p className="font-mono text-[11px] text-[#b4bac6] tabular-nums">
-                {activeTape.glitchTitle ? (
-                  <GlitchTapeText text={activeTape.title} className="text-[#cfc9c9]" />
-                ) : (
-                  activeTape.title
-                )}{' '}
-                · {formatClock(elapsedSec)} / {formatClock(activeTape.durationSec)}
-              </p>
-            ) : (
-              <p className="text-xs text-[#9ca4b5]">
-                {tapes.length > 0
-                  ? 'Selecione uma fita em "Fitas Salvas"'
-                  : 'Tocador de Fita Portátil'}
-              </p>
-            )}
+            ) : null}
           </div>
         </motion.div>
 

@@ -670,6 +670,7 @@ export interface GameSettings {
   subtitleBgOpacity: number;
   monoAudio: boolean;
   colorblindMode: ColorblindMode;
+  leftHandedControls: boolean;
   controls: KeyBindings;
 }
 

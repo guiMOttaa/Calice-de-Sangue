@@ -896,7 +896,7 @@ class SoundEngine {
   }
 
   private getAbandonedManorTargetVolume(): number {
-    return this.muted ? 0 : Math.min(1, 0.18 * this.musicVolume);
+    return this.muted ? 0 : Math.min(1, 0.065 * this.musicVolume);
   }
 
   private updateAbandonedManorAudioLevel(): void {
@@ -947,7 +947,7 @@ class SoundEngine {
     void audio.play().catch(() => {});
 
     const fadeStart = performance.now();
-    const fadeDurationMs = 650;
+    const fadeDurationMs = 1400;
     this.abandonedManorFadeTimer = window.setInterval(() => {
       if (!this.abandonedManorRunning || !this.abandonedManorAudioEl) {
         if (this.abandonedManorFadeTimer !== null) {

@@ -3,6 +3,7 @@ import { Hand, Power } from 'lucide-react';
 
 interface TouchControlsProps {
   compact: boolean;
+  leftHanded?: boolean;
   hasPrimaryTarget: boolean;
   hasSecondaryTarget: boolean;
   onMove: (vx: number, vy: number) => void;
@@ -12,17 +13,19 @@ interface TouchControlsProps {
 
 export function TouchControls({
   compact,
+  leftHanded = false,
   hasPrimaryTarget,
   hasSecondaryTarget,
   onMove,
   onPrimaryInteract,
   onSecondaryInteract,
 }: TouchControlsProps) {
-  const baseRef = useRef<HTMLDivElement | null>(null);
   const pointerIdRef = useRef<number | null>(null);
+  const originRef = useRef<{ x: number; y: number } | null>(null);
   const onMoveRef = useRef(onMove);
   onMoveRef.current = onMove;
 
+  const [origin, setOrigin] = useState<{ x: number; y: number } | null>(null);
   const [knobOffset, setKnobOffset] = useState({ x: 0, y: 0 });
   const [joyActive, setJoyActive] = useState(false);
 
@@ -30,20 +33,30 @@ export function TouchControls({
   const knobSize = compact ? 42 : 52;
   const maxRadius = (baseSize - knobSize) * 0.56;
 
+  const resetJoystick = () => {
+    pointerIdRef.current = null;
+    originRef.current = null;
+    setOrigin(null);
+    setJoyActive(false);
+    setKnobOffset({ x: 0, y: 0 });
+    onMoveRef.current(0, 0);
+  };
+
   useEffect(() => {
     return () => {
       onMoveRef.current(0, 0);
     };
   }, []);
 
+  useEffect(() => {
+    resetJoystick();
+  }, [leftHanded]);
+
   const updateJoystickFromPoint = (clientX: number, clientY: number) => {
-    const el = baseRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    const dx = clientX - cx;
-    const dy = clientY - cy;
+    const center = originRef.current;
+    if (!center) return;
+    const dx = clientX - center.x;
+    const dy = clientY - center.y;
     const dist = Math.hypot(dx, dy);
     const clampedDist = Math.min(dist, maxRadius);
     const angle = Math.atan2(dy, dx);
@@ -61,62 +74,91 @@ export function TouchControls({
     }
   };
 
-  const resetJoystick = () => {
-    pointerIdRef.current = null;
-    setJoyActive(false);
-    setKnobOffset({ x: 0, y: 0 });
-    onMoveRef.current(0, 0);
-  };
+  const restingPositionClass = leftHanded
+    ? compact
+      ? 'bottom-3 right-4'
+      : 'bottom-6 right-7'
+    : compact
+      ? 'bottom-3 left-4'
+      : 'bottom-6 left-7';
+
+  const buttonsPositionClass = leftHanded
+    ? compact
+      ? 'bottom-3.5 left-4 flex-row-reverse gap-3'
+      : 'bottom-6 left-7 flex-row-reverse gap-4'
+    : compact
+      ? 'bottom-3.5 right-4 flex-row gap-3'
+      : 'bottom-6 right-7 flex-row gap-4';
+
+  const zoneClass = leftHanded
+    ? `right-0 bottom-0 ${compact ? 'h-[72vh] w-[48vw]' : 'h-[62vh] w-[48vw]'}`
+    : `left-0 bottom-0 ${compact ? 'h-[72vh] w-[48vw]' : 'h-[62vh] w-[48vw]'}`;
 
   return (
     <div
       aria-label="Controles de toque"
       className="pointer-events-none fixed inset-0 z-25 select-none"
     >
-      {/* Left Hand: Analog Virtual Joystick */}
+      {/* Floating Analog Virtual Joystick Touch Zone */}
       <div
-        className={`pointer-events-auto fixed touch-none select-none ${
-          compact ? 'bottom-3 left-4' : 'bottom-6 left-7'
-        }`}
+        role="application"
+        aria-label="Área do joystick de movimento"
+        onPointerDown={(e) => {
+          if (pointerIdRef.current !== null) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const startOrigin = { x: e.clientX, y: e.clientY };
+          pointerIdRef.current = e.pointerId;
+          originRef.current = startOrigin;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          setOrigin(startOrigin);
+          setJoyActive(true);
+          setKnobOffset({ x: 0, y: 0 });
+          onMoveRef.current(0, 0);
+        }}
+        onPointerMove={(e) => {
+          if (pointerIdRef.current !== e.pointerId) return;
+          e.preventDefault();
+          updateJoystickFromPoint(e.clientX, e.clientY);
+        }}
+        onPointerUp={(e) => {
+          if (pointerIdRef.current !== e.pointerId) return;
+          e.preventDefault();
+          if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+            e.currentTarget.releasePointerCapture(e.pointerId);
+          }
+          resetJoystick();
+        }}
+        onPointerCancel={(e) => {
+          if (pointerIdRef.current !== e.pointerId) return;
+          resetJoystick();
+        }}
+        onLostPointerCapture={() => {
+          if (pointerIdRef.current !== null) {
+            resetJoystick();
+          }
+        }}
+        className={`pointer-events-auto fixed z-20 touch-none select-none ${zoneClass}`}
       >
         <div
-          ref={baseRef}
-          role="application"
-          aria-label="Joystick de movimento"
-          onPointerDown={(e) => {
-            if (pointerIdRef.current !== null) return;
-            e.preventDefault();
-            e.stopPropagation();
-            pointerIdRef.current = e.pointerId;
-            e.currentTarget.setPointerCapture(e.pointerId);
-            setJoyActive(true);
-            updateJoystickFromPoint(e.clientX, e.clientY);
-          }}
-          onPointerMove={(e) => {
-            if (pointerIdRef.current !== e.pointerId) return;
-            e.preventDefault();
-            updateJoystickFromPoint(e.clientX, e.clientY);
-          }}
-          onPointerUp={(e) => {
-            if (pointerIdRef.current !== e.pointerId) return;
-            e.preventDefault();
-            if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-              e.currentTarget.releasePointerCapture(e.pointerId);
-            }
-            resetJoystick();
-          }}
-          onPointerCancel={(e) => {
-            if (pointerIdRef.current !== e.pointerId) return;
-            resetJoystick();
-          }}
-          onLostPointerCapture={() => {
-            resetJoystick();
-          }}
-          style={{ width: baseSize, height: baseSize }}
-          className={`relative flex items-center justify-center rounded-full border backdrop-blur-[2px] transition-colors duration-150 ${
-            joyActive
+          aria-hidden="true"
+          style={
+            joyActive && origin
+              ? {
+                  width: baseSize,
+                  height: baseSize,
+                  left: origin.x - baseSize / 2,
+                  top: origin.y - baseSize / 2,
+                }
+              : {
+                  width: baseSize,
+                  height: baseSize,
+                }
+          }
+          className={`pointer-events-none fixed flex items-center justify-center rounded-full border backdrop-blur-[2px] transition-colors duration-150 ${
+            joyActive && origin
               ? 'border-[#d8a24a]/65 bg-[#0b0e14]/78 shadow-[0_0_24px_rgba(216,162,74,0.22)]'
-              : 'border-white/18 bg-[#080a0f]/64 shadow-[0_8px_24px_rgba(0,0,0,0.6)]'
+              : `${restingPositionClass} border-white/18 bg-[#080a0f]/58 shadow-[0_8px_24px_rgba(0,0,0,0.55)]`
           }`}
         >
           {/* Subtle cardinal axis guides */}
@@ -164,11 +206,9 @@ export function TouchControls({
         </div>
       </div>
 
-      {/* Right Hand: Yellow Primary & Blue Secondary Action Buttons */}
+      {/* Action Buttons: Yellow Primary & Blue Secondary (mirrored in left-handed mode) */}
       <div
-        className={`pointer-events-auto fixed flex items-end touch-none select-none ${
-          compact ? 'bottom-3.5 right-4 gap-3' : 'bottom-6 right-7 gap-4'
-        }`}
+        className={`pointer-events-auto fixed z-30 flex items-end touch-none select-none ${buttonsPositionClass}`}
       >
         {/* Blue Button: Secondary Interaction (TV, Desk Lamp, etc.) */}
         <button

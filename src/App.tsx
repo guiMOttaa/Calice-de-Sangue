@@ -509,6 +509,7 @@ export default function App() {
           {showTouchControls && (
             <TouchControls
               compact={touch.isShortLandscape}
+              leftHanded={settings.leftHandedControls}
               hasPrimaryTarget={hud.hasPrimaryTarget}
               hasSecondaryTarget={hud.hasSecondaryTarget}
               onMove={handleTouchMove}

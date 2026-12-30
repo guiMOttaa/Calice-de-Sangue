@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Volume2, Captions, Mic, Keyboard, RotateCcw, Eye, AudioLines, X } from 'lucide-react';
+import { Volume2, Captions, Mic, Keyboard, RotateCcw, Eye, AudioLines, ArrowLeftRight, X } from 'lucide-react';
 import { motion } from 'motion/react';
 import { COLORBLIND_OPTIONS } from '../game/accessibility';
 import { soundEngine } from '../game/audio';
@@ -235,6 +235,11 @@ export function SettingsModal({
   const toggleMonoAudio = () => {
     soundEngine.playUiClick();
     onChange({ ...settings, monoAudio: !settings.monoAudio });
+  };
+
+  const toggleLeftHandedControls = () => {
+    soundEngine.playUiClick();
+    onChange({ ...settings, leftHandedControls: !settings.leftHandedControls });
   };
 
   const setColorblindMode = (colorblindMode: ColorblindMode) => {
@@ -653,6 +658,42 @@ export function SettingsModal({
             </div>
           ) : (
             <div className="flex flex-col gap-4">
+              {touch.isTouch && (
+                <div className="flex items-center justify-between gap-3 border border-white/10 bg-[#10141c] px-3.5 py-2.5">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 text-xs font-medium text-[#dfd7c8]">
+                      <ArrowLeftRight className="h-3.5 w-3.5 text-[#d8a24a]" />
+                      <span>Modo Canhoto</span>
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-[#8d96a6]">
+                      {settings.leftHandedControls
+                        ? 'Joystick à direita e botões à esquerda'
+                        : 'Joystick à esquerda e botões à direita (padrão)'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={settings.leftHandedControls}
+                    aria-label="Modo Canhoto"
+                    onClick={toggleLeftHandedControls}
+                    className={`flex shrink-0 cursor-pointer items-center gap-2 border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      settings.leftHandedControls
+                        ? 'border-[#d8a24a]/75 bg-[#201911] text-[#f4e2be]'
+                        : 'border-white/15 bg-[#151a25] text-[#9ea7b5] hover:border-white/30 hover:text-[#e4ded2]'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`inline-block h-2 w-2 rounded-full transition-colors ${
+                        settings.leftHandedControls ? 'bg-[#e6b665]' : 'bg-[#5c6575]'
+                      }`}
+                    />
+                    <span>{settings.leftHandedControls ? 'Ativo' : 'Padrão'}</span>
+                  </button>
+                </div>
+              )}
+
               <p className="text-xs leading-relaxed text-[#949eaf]">
                 Clique em qualquer tecla para alterá-la. Pressione <span className="font-mono text-[#dfd7c8]">Esc</span> para cancelar a edição.
               </p>
